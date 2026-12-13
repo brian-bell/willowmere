@@ -5,7 +5,7 @@ import { Matrix4, Skeleton } from "three";
  * sends them again in every render that draws the figure, and the sun's map is a
  * render of its own (src/game/shadow-pass.js). The second time falls in the
  * middle of the main pass, which a tile-based GPU then has to store and load
- * back whole: about a millisecond, however small the figure.
+ * back whole: half a millisecond or more, however small the figure.
  */
 export class PosedSkeleton extends Skeleton {
   #sent = [];
