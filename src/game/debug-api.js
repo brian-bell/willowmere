@@ -16,10 +16,9 @@ export function createDebugApi(g) {
   // Applies the benchmark overrides, or the defaults for anything not overridden.
   function applyTune() {
     const q = g.quality(),
-      { overrides, sun, composer, world } = g;
+      { overrides, sunShadow, composer, world } = g;
     const shadowUpdate = overrides.shadowUpdate ?? true;
-    if (!shadowUpdate && sun.shadow.autoUpdate) sun.shadow.needsUpdate = true;
-    sun.shadow.autoUpdate = shadowUpdate;
+    sunShadow.setLive(shadowUpdate);
     g.bloom.enabled = overrides.bloom ?? q !== "performance";
     const samples = overrides.samples ?? 4;
     for (const target of [composer.renderTarget1, composer.renderTarget2])
@@ -194,6 +193,8 @@ export function createDebugApi(g) {
       // Jobs each region's builder queued, by region id, once it has loaded.
       regions: g.streamer.loaded,
     }),
+    /** Shader programs for other numbers of lamps still to compile or draw with. */
+    getRehearsal: () => g.rehearsal.pending,
     getDiagnostics: () => {
       const { scene, renderer, world, composer, overrides, camera } = g,
         resolution = g.scaler.state;
@@ -210,9 +211,8 @@ export function createDebugApi(g) {
           pool: world.lanterns.length,
           lamps: world.lamps.length,
           pointLights: scene.children.filter((o) => o.isPointLight).length,
-          lit: world.lanterns.map((light) => light.position.toArray()),
-          // By day the pool is switched off at once (src/village/lamps.js).
-          dark: world.lanterns.every((light) => light.distance < 0 && light.intensity === 0),
+          // Where the pool's lights that are switched on stand.
+          lit: world.lanterns.filter((l) => l.visible).map((l) => l.position.toArray()),
           lampPositions: world.lamps.map((lamp) => lamp.toArray()),
         },
         resolution: {
@@ -236,7 +236,7 @@ export function createDebugApi(g) {
           format:
             composer.renderTarget1.texture.type === THREE.HalfFloatType ? "RGBA16F" : "R11F_G11F_B10F",
           bloom: g.bloom.enabled,
-          shadowUpdate: g.sun.shadow.autoUpdate,
+          shadowUpdate: g.sunShadow.diagnostics().live,
           water: overrides.water ?? true,
           foliage: world.bushes.group.visible,
           fields: overrides.fields ?? true,

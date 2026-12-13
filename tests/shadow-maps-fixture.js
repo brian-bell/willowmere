@@ -1,9 +1,8 @@
 import * as THREE from "three";
-import "../src/shader-chunks.js";
-import { useDepthShadowMaps } from "../src/shadow-maps.js";
+import { createShadowPass } from "../src/game/shadow-pass.js";
 
-// A box over a lit floor, drawn with the game's shadow maps. Served by Vite and
-// imported in a page by tests/shadow-maps.spec.js.
+// A box over a lit floor, its shadow map drawn by the game's shadow pass. Served
+// by Vite and imported in a page by tests/shadow-maps.spec.js.
 const SIZE = 64;
 
 export async function renderShadow(lightKind) {
@@ -11,8 +10,7 @@ export async function renderShadow(lightKind) {
   canvas.width = canvas.height = SIZE;
   const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true });
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  useDepthShadowMaps(renderer);
+  renderer.shadowMap.type = THREE.PCFShadowMap;
   const scene = new THREE.Scene(),
     camera = new THREE.OrthographicCamera(-4, 4, 4, -4, 0.1, 40);
   camera.position.set(0, 20, 0);
@@ -42,7 +40,13 @@ export async function renderShadow(lightKind) {
   box.material.colorWrite = false;
   box.material.depthWrite = false;
   scene.add(floor, box);
-  renderer.render(scene, camera);
+  const pass = createShadowPass(light, scene),
+    shape = { before() {}, after() {} },
+    draw = (reaches = () => true) => {
+      pass.draw(renderer, reaches, shape);
+      renderer.render(scene, camera);
+    };
+  draw();
   const gl = renderer.getContext(),
     error = gl.getError(),
     // A row across the middle of the picture, from left to right.
@@ -54,31 +58,20 @@ export async function renderShadow(lightKind) {
       for (let x = 0; x < SIZE; x++) row.push(pixels[(SIZE / 2) * SIZE * 4 + x * 4]);
       return row;
     },
-    row = readRow();
-  const map = light.shadow.map,
-    framebuffer = renderer.properties.get(map).__webglFramebuffer;
-  gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
-  const colorAttachment = gl.getFramebufferAttachmentParameter(
-    gl.FRAMEBUFFER,
-    gl.COLOR_ATTACHMENT0,
-    gl.FRAMEBUFFER_ATTACHMENT_OBJECT_TYPE,
-  );
-  const result = {
-    error,
-    row,
-    depthOnly: colorAttachment === gl.NONE,
-    sampler: map.texture.isDepthTexture === true,
-    complete: gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE,
-    textures: renderer.info.memory.textures,
-  };
-  gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    row = readRow(),
+    map = light.shadow.map,
+    colour = new Uint8Array(map.width * map.height * 4);
+  renderer.readRenderTargetPixels(map, 0, 0, map.width, map.height, colour);
+  const result = { error, row, mapColours: new Set(colour).size };
+  draw(() => false);
+  result.rowWithoutCasters = readRow();
+  result.stillCasts = box.castShadow;
   // A light that resizes drops its map, and gets a new one of the new size.
-  const old = map;
   light.shadow.mapSize.setScalar(16);
   light.shadow.map.dispose();
   light.shadow.map = null;
-  renderer.render(scene, camera);
-  result.resized = light.shadow.map !== old && light.shadow.map.width === 16;
+  draw();
+  result.resized = light.shadow.map !== map && light.shadow.map.width === 16;
   result.errorAfterResize = gl.getError();
   // A lost context comes back with no GL objects and a new shadow renderer.
   light.shadow.mapSize.setScalar(32);
@@ -98,10 +91,9 @@ export async function renderShadow(lightKind) {
   const restored = event("webglcontextrestored");
   context.restoreContext();
   await restored;
-  renderer.render(scene, camera);
+  draw();
   result.errorAfterRestore = gl.getError();
   result.rowAfterRestore = readRow();
-  result.sampledAfterRestore = light.shadow.map.texture.isDepthTexture === true;
   renderer.dispose();
   return result;
 }

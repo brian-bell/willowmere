@@ -41,7 +41,7 @@ const objects = [];
 scene.updateMatrixWorld(true);
 scene.traverse((o) => objects.push({ type: o.type, name: o.name, id: o.id, visible: o.visible, cast: o.castShadow, recv: o.receiveShadow, order: o.renderOrder, frustum: o.frustumCulled, m: h(o.matrixWorld.elements.map(r)), geo: o.geometry ? h(geo(o.geometry)) : null, mat: o.material ? mat(o.material) : null, count: o.count, inst: o.instanceMatrix ? arr(o.instanceMatrix.array) : null, ic: o.instanceColor ? arr(o.instanceColor.array) : null, light: o.isLight ? [o.color.getHex(), r(o.intensity), r(o.distance)] : null }));
 for (let i = 1; i <= 6; i++) world.update(0.045, i * 0.045);
-world.placeLanterns(10, -5);
+world.lightLanterns(0, { x: 10, z: -5 });
 const animatedState = [];
 scene.updateMatrixWorld(true);
 scene.traverse((o) => animatedState.push([o.id, h(o.matrixWorld.elements.map(r)), o.visible, o.material && !Array.isArray(o.material) ? r(o.material.opacity) : null, o.isPoints ? arr(o.geometry.attributes.position.array) : null]));

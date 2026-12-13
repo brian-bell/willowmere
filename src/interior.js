@@ -56,6 +56,9 @@ export function createInterior({
   camera.rotation.order = "YXZ";
   const pmrem = new T.PMREMGenerator(renderer);
   const environment = new RoomEnvironment();
+  // Three lowers this room by 3.5 m, which brings its ceiling lamps nearer and
+  // over-lights ours: their colours are tuned to the room standing at zero.
+  environment.position.y = 0;
   const environmentTarget = pmrem.fromScene(environment, 0.04);
   environment.dispose();
   pmrem.dispose();

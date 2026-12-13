@@ -2,8 +2,6 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
-import "./shader-chunks.js";
-import { useDepthShadowMaps } from "./shadow-maps.js";
 import { sceneTargetOptions } from "./scene-target.js";
 import "./style.css";
 import { applyIcons } from "./icons.js";
@@ -18,6 +16,7 @@ import { createEffects } from "./effects.js";
 import { createPlayerVisibility } from "./visibility.js";
 import { createSky } from "./sky.js";
 import { createStreamer } from "./streaming.js";
+import { createRehearsal } from "./game/rehearsal.js";
 import { createFishing } from "./fishing.js";
 import { createNavigation } from "./game/navigation.js";
 import { createActivities } from "./game/activities.js";
@@ -90,8 +89,7 @@ const scaler = createResolutionScaler({
   resolution = scaler.state;
 renderer.setPixelRatio(resolution.ceiling);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const shadowMaps = useDepthShadowMaps(renderer);
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -133,14 +131,14 @@ scene.add(sun.target);
 const sky = createSky(THREE, sun);
 scene.add(sky.mesh);
 const showSky = () => (sky.mesh.visible = firstPerson && (overrides.sky ?? true));
-const sunShadow = createSunShadow({ sun, overviewCamera, firstPersonCamera }),
-  shadowCamera = sunShadow.camera;
 const fill = new THREE.DirectionalLight("#dae9ec", 0.6);
 fill.position.set(15, 14, -20);
 scene.add(fill);
 const world = createWorld(THREE, scene),
   life = createLife(THREE, scene, world.terrainHeight, world.water),
   audio = createAudio();
+const sunShadow = createSunShadow({ scene, sun, overviewCamera, firstPersonCamera }),
+  shadowCamera = sunShadow.camera;
 // The doe and fawn roam beyond the village, so they stream in like it.
 const deer = createDeer(THREE, {
   groundHeight: world.terrainHeight,
@@ -148,8 +146,6 @@ const deer = createDeer(THREE, {
   avoid: () => life.npcs,
   water: world.water,
 });
-// Shrubs cast the sun's shadow with their coarse leaves.
-shadowMaps.around(scene, world.bushes.shadowLevel);
 const sceneTarget = new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
   samples: 4,
   ...sceneTargetOptions(renderer, 4),
@@ -163,6 +159,7 @@ composer.addPass(new BloomOutputPass(bloom));
 renderer.info.autoReset = false;
 // Everything beyond the village streams in after the first outdoor frames.
 const streamer = createStreamer(renderer, scene, { target: composer.readBuffer });
+const rehearsal = createRehearsal(renderer, scene, world);
 let openCountryRequested = false;
 // Lit windows and lamp glass brighten at blue hour, streamed regions' too.
 const glowMaterials = world.glowMaterials;
@@ -930,11 +927,7 @@ function animate(now) {
   scene.fog.color.copy(scene.background);
   if (motion) skyTime += dt;
   sky.update(duskMix, skyTime, scene.fog.color);
-  world.placeLanterns?.(
-    firstPerson ? p.x : overview.viewTarget.x,
-    firstPerson ? p.z : overview.viewTarget.z,
-  );
-  world.lightLanterns(duskMix);
+  world.lightLanterns(duskMix, firstPerson ? p : overview.viewTarget, camera);
   renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.95, duskMix);
   effects.update(dt, motion);
   if (frame % 8 === 0) interactions.scan();
@@ -951,6 +944,7 @@ function animate(now) {
   life.setCastShadows(fineDetail);
   deer.setCastShadows(fineDetail);
   streamer.update(p.x, p.z, camera);
+  if (openCountryRequested && !streamer.pending) rehearsal.step(camera);
   sunShadow.fit({ firstPerson, yaw, targetYaw: overview.targetYaw });
   scene.updateMatrixWorld();
   renderer.info.reset();
@@ -962,6 +956,8 @@ function animate(now) {
       sun,
       target: composer.readBuffer,
     });
+  // Shrubs cast with their coarse leaves.
+  sunShadow.draw(renderer, world.bushes.shadowLevel);
   composer.render();
   if (frame === 3) $("#loading").classList.add("loaded");
   // Every region's builder, the open country's included, loads once the
@@ -992,6 +988,7 @@ window.__willowmere = createDebugApi({
   life,
   deer,
   streamer,
+  rehearsal,
   fishing,
   activities,
   overview,
