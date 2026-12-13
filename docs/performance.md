@@ -309,35 +309,36 @@ Three.js 0.180 to 0.187, and the end of `src/shader-chunks.js` and `src/shadow-m
 - **Bloom.** `BloomOutputPass` carries its own short shader instead of editing `OutputPass`'s.
 - **Rooms.** Three moved the model room that `RoomEnvironment` lights a scene from, which brightened the windmill by 8 levels; the rooms put it back, and the pub study, closer to 0.180 without, does not. The rooms' lamps are as they were. Rooms and the pub study draw their shadow maps once, and again after the browser resets a lost WebGL context.
 
-Mean frame intervals on an Apple M5, Chrome 159, 1600 × 1000 CSS pixels at device scale 2, high, `?resolution=fixed`, uncapped, on the dev server. Both versions were open at once and took turns, there and back, with the other paused, each as often straight after itself as after the other; the change is the median of the rounds' own.
+Mean frame intervals on an Apple M5, Chrome 159, 1600 × 1000 CSS pixels at device scale 2, high, `?resolution=fixed`, uncapped, on the dev server and on battery, where both ran about a third slower than on mains power. Both versions were open at once and took turns, there and back, with the other paused, each as often straight after itself as after the other; the change is the median of the rounds' own.
 
 | View | 0.180 ms | 0.187 ms | Change |
 | --- | --- | --- | --- |
-| Village spawn | 5.05 | 5.27 | +4.5% |
-| Market square | 2.97 | 3.17 | +6.8% |
-| Marsh boardwalk | 4.43 | 5.00 | +12.9% |
-| Village spawn, first person | 3.36 | 3.72 | +10.1% |
-| Market square, first person | 6.04 | 6.26 | +6.3% |
-| Village spawn at blue hour | 6.70 | 7.24 | +7.7% |
-| Market square at blue hour | 3.76 | 4.09 | +8.9% |
-| Old wood at blue hour | 4.99 | 6.05 | +21.5% |
-| Village spawn at blue hour, first person | 3.76 | 4.21 | +12.0% |
-| Market square at blue hour, first person | 6.32 | 6.85 | +6.3% |
-| Old wood at blue hour, first person | 4.33 | 3.63 | −16.8% |
-| The bakery | 7.81 | 8.40 | +6.3% |
-| Rosewood | 4.45 | 4.65 | +4.2% |
-| The Drowsy Heron | 8.02 | 7.92 | −1.4% |
-| The windmill | 8.25 | 8.39 | +1.2% |
-| The post office | 5.54 | 5.93 | +7.0% |
-| Thistledown | 4.73 | 4.83 | +1.6% |
-| The Copper Kettle | 5.69 | 6.12 | +7.6% |
-| Willow Mill | 5.25 | 5.77 | +9.8% |
+| Village spawn | 6.61 | 7.07 | +7.0% |
+| Market square | 3.83 | 4.20 | +9.3% |
+| Marsh boardwalk | 5.91 | 6.63 | +12.8% |
+| Old wood | 6.29 | 7.43 | +17.5% |
+| Village spawn, first person | 4.18 | 4.67 | +9.6% |
+| Market square, first person | 7.66 | 7.99 | +4.2% |
+| Village spawn at blue hour | 8.38 | 9.11 | +8.5% |
+| Market square at blue hour | 4.75 | 5.24 | +8.0% |
+| Old wood at blue hour | 6.84 | 7.96 | +15.7% |
+| Village spawn at blue hour, first person | 5.06 | 5.65 | +9.4% |
+| Market square at blue hour, first person | 8.93 | 9.60 | +7.6% |
+| Old wood at blue hour, first person | 6.74 | 5.29 | −22.6% |
+| The bakery | 11.12 | 11.86 | +6.3% |
+| Rosewood | 6.13 | 6.35 | +3.6% |
+| The Drowsy Heron | 11.97 | 11.93 | −0.4% |
+| The windmill | 8.27 | 8.44 | +1.6% |
+| The post office | 5.61 | 6.33 | +3.0% |
+| Thistledown | 5.21 | 4.93 | +1.7% |
+| The Copper Kettle | 10.01 | 10.61 | +5.5% |
+| Willow Mill | 8.76 | 9.56 | +8.9% |
 
-What it costs is inside Three's shaders and out of public API's reach: 0.2–0.6 ms a frame outdoors, by day and at blue hour alike. The old wood at blue hour is the one view outside that, and the one that differs between runs: from above it cost 0.5 ms in one and 1.1 in another, and at eye level 0.187 was the quicker in both. With the sun's shadow off, the two versions take the same time. Three's filter takes five fetches and works out where in every fragment; the patch took four at fixed places.
+What it costs is inside Three's shaders and out of public API's reach: 0.3–0.7 ms a frame outdoors, by day and at blue hour alike. The old wood is the exception, and its figure moves from run to run: twelve readings from above spread from −0.1 to 1.1 ms, with the same draws and triangles in both versions. With the sun's shadow off, the two versions take the same time. Three's filter takes five fetches and works out where in every fragment; the patch took four at fixed places.
 
 Draws and triangles are unchanged. Frame-locked at 2000 × 1250 over 32 views (15 outdoors, eight rooms, nine of the studies), two runs of 0.180 matched to the pixel. Against it, 0.187 is an even 1–2 levels of 255 darker outdoors and in the rooms, because Three now takes the light a surface mirrors out of what it scatters. Its rewritten environment maps also spread a room's light a little differently: the windmill is 2.6 levels lighter, and in the pub study's parlour 1% of pixels are more than 16 levels apart. Everywhere else at most 0.5% are, on the edges of shadows.
 
-`getSceneFingerprint()` lists the same 1,307 objects in the same order, and field by field every transform, flag, colour, texture and instance is equal but for three things. The six lamps are not `visible`. The shader key of each of the 713 lit outdoor meshes gains the lamps' mark. And 251 meshes that hold spheres, tori or lathes hash differently, because Three rounds those formulas differently now and gives a lathe's ends normals of full length; three of them weld to a few vertices fewer. Paired triangle by triangle in the world, no corner moved by more than 0.004 mm but one on each of fifteen heads: the underside of the hair, up to 0.65 mm, which is shaped by the angle around a sphere's pole, where the angle is only rounding.
+`getSceneFingerprint()` lists the same 1,307 objects in the same order, and field by field every transform, flag, colour, texture and instance is equal but for three things. The six lamps are not `visible`. The shader key of each of the 713 lit outdoor meshes gains the lamps' mark. And 251 meshes that hold spheres, tori or lathes hash differently, because Three rounds those formulas differently now and gives a lathe's ends normals of full length; three of them weld into fewer vertices. Paired triangle by triangle in the world, no corner moved by more than 0.005 mm but one on each of fifteen heads: the underside of the hair, inside the head, by up to 0.65 mm. It is shaped and coloured by the angle around a sphere's pole, where the angle is only rounding.
 
 Tried and dropped: Three's lights switched on only while the view can show them (the green and the market still took half as long again), splitting the scene by layers so only what a lamp reaches pays for it (each change of the number of lights within a frame makes Three look up every lit material again, 1.3 ms), a light probe grid, and a spot light with a painted map for the pools of light (both change the look).
 
