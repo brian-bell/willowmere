@@ -39,6 +39,20 @@ for (const kind of ["tree", "reed"])
     expect(mapColours).toBe(1);
   });
 
+// Sent again in the middle of the view, they cost a whole frame's store and load (src/posed-skeleton.js).
+for (const [kind, figures] of [
+  ["deer", 2],
+  ["schoolchildren", 1],
+])
+  test(`the moving ${kind} send their bones to the GPU once a frame, for the map and the view alike`, async ({ page }) => {
+    await page.goto("/package.json");
+    const frames = await page.evaluate(async (kind) => {
+      const { countBoneUploads } = await import("/tests/shadow-maps-fixture.js");
+      return countBoneUploads(kind);
+    }, kind);
+    expect(frames).toEqual(Array(4).fill(Array(figures).fill(1)));
+  });
+
 // Both hold their maps from one frame to the next, so nothing else redraws them.
 for (const [name, url] of [
   ["room", "/?interior=bakery&resolution=fixed"],

@@ -10,6 +10,7 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { weldVertices } from "../geometry-weld.js";
 import { createPeople } from "../people/index.js";
+import { PosedSkeleton } from "../posed-skeleton.js";
 import { createMatch, MATCH } from "../game/school.js";
 import { SCHOOL as S, PITCH } from "./school-layout.js";
 import { SCHOOL_CHILDREN } from "../content/school.js";
@@ -305,7 +306,7 @@ function* build(T, { groundHeight, player, obstacles }) {
   far.castShadow = false;
   far.visible = false;
   near.updateMatrixWorld(true);
-  const skeleton = new T.Skeleton(bones);
+  const skeleton = new PosedSkeleton(bones);
   near.bind(skeleton);
   far.bind(skeleton, near.bindMatrix);
   // Now bound, the swinger can sit on the first seat.

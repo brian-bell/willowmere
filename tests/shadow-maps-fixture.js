@@ -1,6 +1,8 @@
 import * as THREE from "three";
+import { createDeer } from "../src/deer.js";
 import { createShadowPass } from "../src/game/shadow-pass.js";
 import { createReeds } from "../src/reeds.js";
+import { createKids } from "../src/regions/school-kids.js";
 import { createTrees } from "../src/trees.js";
 
 // Casters over a lit floor, their shadow map drawn by the game's shadow pass.
@@ -83,6 +85,43 @@ export function renderWindShadow(kind) {
   const result = { row: readRow(), mapColours: mapColours() };
   renderer.dispose();
   return result;
+}
+
+/** How often each moving figure's bones go to the GPU, frame by frame, when the map and the view both draw it. */
+export function countBoneUploads(kind) {
+  const { scene, renderer, draw } = stage("directional");
+  let meshes, move;
+  if (kind === "deer") {
+    const deer = createDeer(THREE, { groundHeight: () => 0, colliders: [], avoid: () => [], seed: 3 });
+    meshes = deer.meshes;
+    move = () => deer.update(1 / 30, null);
+  } else {
+    const builder = createKids(THREE, { groundHeight: () => 0, obstacles: [] });
+    meshes = builder.step(Infinity);
+    move = (frame) => builder.kids.update(1 / 30, frame, false);
+  }
+  const skinned = meshes.filter((mesh) => mesh.isSkinnedMesh && mesh.visible);
+  // They roam the whole map, so both renders draw them wherever they are.
+  for (const mesh of skinned) mesh.frustumCulled = false;
+  scene.add(...skinned);
+  const gl = renderer.getContext(),
+    sent = [];
+  for (const name of ["texImage2D", "texSubImage2D"]) {
+    const upload = gl[name];
+    gl[name] = (...args) => {
+      sent.push(args.at(-1));
+      return upload.apply(gl, args);
+    };
+  }
+  const frames = [];
+  for (let frame = 0; frame < 4; frame++) {
+    move(frame);
+    sent.length = 0;
+    draw();
+    frames.push(skinned.map(({ skeleton }) => sent.filter((data) => data === skeleton.boneTexture.image.data).length));
+  }
+  renderer.dispose();
+  return frames;
 }
 
 export async function renderShadow(lightKind) {

@@ -1,5 +1,6 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createHerd } from "./game/deer.js";
+import { PosedSkeleton } from "./posed-skeleton.js";
 
 // The doe and her fawn: their bodies, and how they move. Where they go and
 // what they do is src/game/deer.js; this builds each as one skinned mesh, so
@@ -211,7 +212,7 @@ function buildDeer(T, material, look) {
   mesh.castShadow = true;
   mesh.receiveShadow = true;
   mesh.updateMatrixWorld(true);
-  mesh.bind(new T.Skeleton(bones));
+  mesh.bind(new PosedSkeleton(bones));
   // Culling reads this sphere, computed once in the rest pose and grown to
   // hold a lowered head or a bound's stretch.
   mesh.computeBoundingSphere();
