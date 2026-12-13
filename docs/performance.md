@@ -309,32 +309,32 @@ Three.js 0.180 to 0.187, and the end of `src/shader-chunks.js` and `src/shadow-m
 - **Bloom.** `BloomOutputPass` carries its own short shader instead of editing `OutputPass`'s.
 - **Rooms.** Three moved the model room that `RoomEnvironment` lights a scene from, which brightened the windmill by 8 levels; the rooms put it back, and the pub study, closer to 0.180 without, does not. The rooms' lamps are as they were, and so is when their shadow maps are drawn: the bakery's two in turn, a few times a second, for what moves in it, and the other rooms' on entry, on a resize and when the quality or reduced motion changes. The rooms and the pub study now also draw them again after the browser resets a lost WebGL context.
 
-Mean frame intervals on an Apple M5, Chrome 159, 1600 × 1000 CSS pixels at device scale 2, high, `?resolution=fixed`, uncapped, on the dev server and on battery, where both ran about a third slower than on mains power. Both versions were open at once and took turns, there and back, with the other paused, each as often straight after itself as after the other; the change is the median of the rounds' own. Listing the casters as they join came after these readings and took another 0.02–0.05 ms of JavaScript off a frame.
+Mean frame intervals on an Apple M5, Chrome 159, 1600 × 1000 CSS pixels at device scale 2, high, `?resolution=fixed`, uncapped, on the dev server. Both versions were open at once and took turns, there and back, with the other paused, each as often straight after itself as after the other. Each view had seven rounds; the change is the median of the rounds' own, beside the lowest and highest. Both versions ran slower here than at the computer's best, when 0.180 draws the spawn in 5.0 ms, so compare the columns, not this table with another run's.
 
-| View | 0.180 ms | 0.187 ms | Change |
-| --- | --- | --- | --- |
-| Village spawn | 6.61 | 7.07 | +7.0% |
-| Market square | 3.83 | 4.20 | +9.3% |
-| Marsh boardwalk | 5.91 | 6.63 | +12.8% |
-| Old wood | 6.29 | 7.43 | +17.5% |
-| Village spawn, first person | 4.18 | 4.67 | +9.6% |
-| Market square, first person | 7.66 | 7.99 | +4.2% |
-| Village spawn at blue hour | 8.38 | 9.11 | +8.5% |
-| Market square at blue hour | 4.75 | 5.24 | +8.0% |
-| Old wood at blue hour | 6.84 | 7.96 | +15.7% |
-| Village spawn at blue hour, first person | 5.06 | 5.65 | +9.4% |
-| Market square at blue hour, first person | 8.93 | 9.60 | +7.6% |
-| Old wood at blue hour, first person | 6.74 | 5.29 | −22.6% |
-| The bakery | 11.12 | 11.86 | +6.3% |
-| Rosewood | 6.13 | 6.35 | +3.6% |
-| The Drowsy Heron | 11.97 | 11.93 | −0.4% |
-| The windmill | 8.27 | 8.44 | +1.6% |
-| The post office | 5.61 | 6.33 | +3.0% |
-| Thistledown | 5.21 | 4.93 | +1.7% |
-| The Copper Kettle | 10.01 | 10.61 | +5.5% |
-| Willow Mill | 8.76 | 9.56 | +8.9% |
+| View | 0.180 ms | 0.187 ms | Change, ms | Rounds |
+| --- | --- | --- | --- | --- |
+| Village spawn | 6.67 | 7.23 | +0.50 | +0.29 to +0.59 |
+| Market square | 4.02 | 4.38 | +0.38 | +0.35 to +0.45 |
+| Marsh boardwalk | 7.44 | 8.21 | +0.72 | +0.59 to +0.86 |
+| Old wood | 8.01 | 8.82 | +0.60 | +0.08 to +0.96 |
+| Village spawn, first person | 5.17 | 5.80 | +0.60 | +0.35 to +0.86 |
+| Market square, first person | 9.38 | 9.50 | +0.07 | −0.21 to +0.46 |
+| Village spawn at blue hour | 9.66 | 10.59 | +0.93 | +0.73 to +1.14 |
+| Market square at blue hour | 5.71 | 6.15 | +0.47 | +0.23 to +0.54 |
+| Old wood at blue hour | 8.93 | 9.67 | +0.79 | +0.50 to +1.04 |
+| Village spawn at blue hour, first person | 6.45 | 6.88 | +0.45 | +0.14 to +0.54 |
+| Market square at blue hour, first person | 10.30 | 10.73 | +0.25 | −0.75 to +0.93 |
+| Old wood at blue hour, first person | 8.26 | 8.21 | −0.05 | −0.27 to +0.30 |
+| The bakery | 14.82 | 15.65 | +0.78 | +0.24 to +1.42 |
+| Rosewood | 7.23 | 7.42 | +0.21 | +0.04 to +0.42 |
+| The Drowsy Heron | 16.15 | 16.05 | −0.05 | −0.54 to +0.64 |
+| The windmill | 15.19 | 15.25 | −0.03 | −0.50 to +0.44 |
+| The post office | 10.21 | 10.78 | +0.62 | +0.15 to +0.76 |
+| Thistledown | 8.22 | 8.22 | +0.02 | −0.10 to +0.28 |
+| The Copper Kettle | 13.84 | 14.21 | +0.34 | +0.19 to +0.84 |
+| Willow Mill | 11.10 | 11.79 | +0.79 | +0.07 to +1.37 |
 
-What it costs is inside Three's shaders and out of public API's reach: 0.3–0.7 ms a frame outdoors, by day and at blue hour alike. The old wood is the exception, and its figure moves from run to run: twelve readings from above spread from −0.1 to 1.1 ms, with the same draws and triangles in both versions. With the sun's shadow off, the two versions take the same time. Three's filter takes five fetches and works out where in every fragment; the patch took four at fixed places.
+No view takes 1 ms longer, and the green and the market pay at most 0.43 ms more for the upgrade at blue hour than by day. The cost is inside Three's shaders and out of public API's reach. With the sun's shadow off, the two versions take the same time: Three's filter takes five fetches and works out where in every fragment, and the patch took four at fixed places. The old wood's figure moves from run to run: twelve earlier readings from above spread from −0.1 to 1.1 ms, with the same draws and triangles in both versions.
 
 Draws and triangles are the same: frame-locked at 2000 × 1250, the same frame of each of 26 views (15 outdoors, the eight rooms, three of the pub study) submits exactly as many in both versions, 725 draws and 2.69M triangles at the spawn. In pictures of those and of six views of the water and tree studies, two runs of 0.180 matched to the pixel. Against it, 0.187 is an even 1–2 levels of 255 darker outdoors and in the rooms, because Three now takes the light a surface mirrors out of what it scatters. Its rewritten environment maps also spread a room's light a little differently: the windmill is 2.6 levels lighter, and in the pub study's parlour 1% of pixels are more than 16 levels apart. Everywhere else about 0.5% at most are, on the edges of shadows.
 
