@@ -41,6 +41,7 @@ function stage(lightKind) {
     scene,
     light,
     draw(reaches = () => true) {
+      pass.prepare(scene);
       pass.draw(renderer, reaches, shape);
       renderer.render(scene, camera);
     },

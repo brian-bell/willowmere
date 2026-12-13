@@ -984,9 +984,13 @@ function animate(now) {
 }
 updateUI();
 // What is here by now, and what joins later. The streamer compiles its pieces
-// before they join, so it asks for itself.
-world.lightByLamps(scene);
-scene.addEventListener("childadded", ({ child }) => world.lightByLamps(child));
+// before they join, so it gives them the lamps' light itself.
+function join(object) {
+  world.lightByLamps(object);
+  sunShadow.prepare(object);
+}
+join(scene);
+scene.addEventListener("childadded", ({ child }) => join(child));
 requestAnimationFrame(animate);
 window.__willowmere = createDebugApi({
   scene,

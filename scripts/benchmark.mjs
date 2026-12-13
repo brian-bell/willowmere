@@ -251,9 +251,9 @@ try {
       await page.locator("#quality").selectOption(quality);
       await page.locator("#settings-dialog .close-modal").click();
       // Revisions before the tuning hook can still run the presets.
-      const render = await page.evaluate((tune) => {
-        if (!window.__willowmere.tune) return null;
-        return window.__willowmere.tune({
+      const tuned = await page.evaluate((tune) => {
+        if (!window.__willowmere.tune) return false;
+        window.__willowmere.tune({
           shadowUpdate: null,
           water: null,
           bloom: null,
@@ -264,8 +264,9 @@ try {
           fields: null,
           ...tune,
         });
+        return true;
       }, tune);
-      if (ablate && !render)
+      if (ablate && !tuned)
         throw Error("This revision has no window.__willowmere.tune.");
       await setHour(day);
       await setView(view);
@@ -279,7 +280,7 @@ try {
         window.__benchmarkRecording = false;
         return window.__benchmarkSamples;
       });
-      raw[name] ??= { quality, view, day, tune, render, samples: [], frameMs: [] };
+      raw[name] ??= { quality, view, day, tune, samples: [], frameMs: [] };
       raw[name].samples.push(...samples);
       raw[name].frameMs.push(
         ...samples.slice(1).map((s, i) => s.now - samples[i].now),
@@ -300,7 +301,7 @@ try {
       view: row.view,
       day: row.day,
       tune: row.tune,
-      render: row.render,
+      render: row.samples.at(-1).render,
       frames: row.samples.length,
       frameMs: summary(row.frameMs),
       cpuMs: summary(row.samples.map((s) => s.cpuMs)),

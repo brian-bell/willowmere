@@ -265,6 +265,8 @@ export function createSunShadow({ scene, sun, overviewCamera, firstPersonCamera 
     fit,
     /** Picks the map size for a quality and view. */
     setMapSize,
+    /** Takes what joins the scene, whole, before its shadow first draws. */
+    prepare: pass.prepare,
     /**
      * Draws the map for the view last fitted; `shape` switches what casts
      * around it ({ before, after }).

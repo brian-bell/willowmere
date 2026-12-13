@@ -99,23 +99,26 @@ test("the open country and the pocket south of the mill are reachable", async ({
   for (const length of routes) expect(length).toBeGreaterThan(1);
 });
 
+const pickHour = (page, hour) =>
+  page.evaluate((hour) => {
+    const select = document.querySelector("#day-select");
+    select.value = hour;
+    select.dispatchEvent(new Event("change"));
+    return window.__willowmere.getStreaming().pending;
+  }, hour);
+const lampsAre = (page, dark) =>
+  page.waitForFunction(
+    (dark) => window.__willowmere.getDiagnostics().lanterns.dark === dark,
+    dark,
+  );
+
 test("lamps share a fixed pool of point lights", async ({ page }) => {
   await page.goto("/?resolution=fixed");
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
-  const diagnostics = () => page.evaluate(() => window.__willowmere.getDiagnostics()),
-    pickHour = (hour) =>
-      page.evaluate((hour) => {
-        const select = document.querySelector("#day-select");
-        select.value = hour;
-        select.dispatchEvent(new Event("change"));
-      }, hour),
-    lampsAre = (dark) =>
-      page.waitForFunction(
-        (dark) => window.__willowmere.getDiagnostics().lanterns.dark === dark,
-        dark,
-      );
-  const { lanterns: before } = await diagnostics();
+  const lanterns = () =>
+    page.evaluate(() => window.__willowmere.getDiagnostics().lanterns);
+  const before = await lanterns();
   expect(before.pointLights).toBe(before.pool);
   expect(before.dark).toBe(true);
   // The village has no more lamps than the pool, so from the green every
@@ -131,23 +134,51 @@ test("lamps share a fixed pool of point lights", async ({ page }) => {
           Math.hypot(p[0] - lamp[0], p[1] - lamp[1], p[2] - lamp[2]) < 1e-3,
       ),
     ).toBe(true);
+  await pickHour(page, "dusk");
+  await lampsAre(page, false);
+  expect((await lanterns()).pointLights).toBe(before.pool);
+});
 
-  // Blue hour can begin while the open country is still streaming in. Neither
-  // that nor the day's return has any lit material compile again, which would
-  // stall a frame.
-  await pickHour("dusk");
-  await lampsAre(false);
-  await page.waitForFunction(() => !window.__willowmere.getStreaming().pending);
-  await page.keyboard.down("d");
-  await page.waitForTimeout(1500);
-  await page.keyboard.up("d");
-  await page.waitForTimeout(1000);
-  const dusk = await diagnostics();
-  await pickHour("day");
-  await lampsAre(true);
-  const day = await diagnostics();
-  expect(dusk.lanterns.pointLights).toBe(before.pool);
-  expect(day.programs).toBe(dusk.programs);
+// A lit material that compiles again stalls a frame. What streams in compiles
+// shaders of its own at any hour, so blue hour counts against the same visit by day.
+test("blue hour, begun while the map streams in, compiles no lit shader the day does without", async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    localStorage.clear();
+    const { shaderSource } = WebGL2RenderingContext.prototype;
+    window.__litShaders = new Set();
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+      if (source.includes("RE_Direct")) window.__litShaders.add(source);
+      return shaderSource.call(this, shader, source);
+    };
+  });
+  const programs = () => page.evaluate(() => window.__willowmere.getDiagnostics().programs);
+  /** Visits by day, or from blue hour's start, until the map is in; returns the lit shaders compiled. */
+  const visit = async (dusk) => {
+    await page.goto("/?resolution=fixed");
+    await page.waitForFunction(() => window.__willowmere);
+    await page.locator("#start").click();
+    if (dusk) {
+      expect(await pickHour(page, "dusk")).toBeGreaterThan(0);
+      await lampsAre(page, false);
+    }
+    await page.waitForFunction(() => !window.__willowmere.getStreaming().pending);
+    await page.keyboard.down("d");
+    await page.waitForTimeout(1500);
+    await page.keyboard.up("d");
+    await page.waitForTimeout(1000);
+    return page.evaluate(() => [...window.__litShaders]);
+  };
+  const byDay = new Set(await visit(false));
+  expect(byDay.size).toBeGreaterThan(0);
+  const atDusk = await visit(true);
+  expect(atDusk.filter((source) => !byDay.has(source)).length).toBe(0);
+  // Nor does the day's return compile anything.
+  const compiled = await programs();
+  await pickHour(page, "day");
+  await lampsAre(page, true);
+  expect(await programs()).toBe(compiled);
 });
 
 test("a lantern lights the ground in its reach at blue hour, and only there", async ({ page }) => {
@@ -199,11 +230,7 @@ test("a lantern lights the ground in its reach at blue hour, and only there", as
   // The view settles on the player first.
   await page.waitForTimeout(1500);
   const day = await contrast();
-  await page.evaluate(() => {
-    const select = document.querySelector("#day-select");
-    select.value = "dusk";
-    select.dispatchEvent(new Event("change"));
-  });
+  await pickHour(page, "dusk");
   // The light eases in over a few seconds.
   await page.waitForTimeout(4000);
   const dusk = await contrast();
