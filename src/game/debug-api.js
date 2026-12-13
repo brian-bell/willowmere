@@ -193,8 +193,6 @@ export function createDebugApi(g) {
       // Jobs each region's builder queued, by region id, once it has loaded.
       regions: g.streamer.loaded,
     }),
-    /** Shader programs for other numbers of lamps still to compile or draw with. */
-    getRehearsal: () => g.rehearsal.pending,
     getDiagnostics: () => {
       const { scene, renderer, world, composer, overrides, camera } = g,
         resolution = g.scaler.state;
@@ -211,8 +209,9 @@ export function createDebugApi(g) {
           pool: world.lanterns.length,
           lamps: world.lamps.length,
           pointLights: scene.children.filter((o) => o.isPointLight).length,
-          // Where the pool's lights that are switched on stand.
-          lit: world.lanterns.filter((l) => l.visible).map((l) => l.position.toArray()),
+          // Where the pool's lights stand.
+          lit: world.lanterns.map((light) => light.position.toArray()),
+          dark: world.lanterns.every((light) => light.intensity === 0),
           lampPositions: world.lamps.map((lamp) => lamp.toArray()),
         },
         resolution: {

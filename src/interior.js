@@ -74,6 +74,8 @@ export function createInterior({
     for (const light of shadowLights) light.shadow.needsUpdate = true;
     shadowClock = 0;
   }
+  // A lost WebGL context takes every map's contents with it.
+  canvas.addEventListener("webglcontextrestored", refreshShadows);
   function openRoom(id) {
     if (!rooms.has(id)) {
       const built = ROOMS[id]({ state, save });

@@ -85,7 +85,7 @@ export function createWorld(T, scene) {
   const { flowerMats } = buildBuildings(kit, { contact });
   buildFountain(kit);
   const { fence } = buildFurniture(kit);
-  const { lamps, lampsByDistance, lanterns, lightLanterns, withLanterns, litCounts } = buildLamps(kit);
+  const { lamps, lampsByDistance, lanterns, placeLanterns, lightLanterns, lightByLamps } = buildLamps(kit);
   const { trees, bushes, blades, inRoad, isBlocked, reeds } = buildPlants(kit, {
     contact,
     dum,
@@ -224,9 +224,13 @@ export function createWorld(T, scene) {
     animatedChunks: grid.animatedChunks,
     lanterns,
     lamps,
+    placeLanterns,
     lightLanterns,
-    withLanterns,
-    litCounts,
+    /**
+     * Gives an object's lit materials the lamps' light. Whatever joins the
+     * scene needs it before it first compiles (src/village/lamp-light.js).
+     */
+    lightByLamps,
     /** Lamps a region streamed in, at the glass's height; the light pool visits them too. */
     addLamps(points) {
       for (const { x, z } of points) {

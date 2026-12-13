@@ -28,6 +28,54 @@ for (const light of ["directional", "spot"])
     expect(result.rowAfterRestore).toEqual(row);
   });
 
+for (const kind of ["tree", "reed"])
+  test(`a ${kind}'s leaves in the wind cast a shadow, and write no colour to its map either`, async ({ page }) => {
+    await page.goto("/package.json");
+    const { row, mapColours } = await page.evaluate(async (kind) => {
+      const { renderWindShadow } = await import("/tests/shadow-maps-fixture.js");
+      return renderWindShadow(kind);
+    }, kind);
+    expect(Math.max(...row)).toBeGreaterThan(Math.min(...row) + 30);
+    expect(mapColours).toBe(1);
+  });
+
+// Both hold their maps from one frame to the next, so nothing else redraws them.
+for (const [name, url] of [
+  ["room", "/?interior=bakery&resolution=fixed"],
+  ["pub study", "/pub-study.html"],
+])
+  test(`a still ${name} draws its shadow maps again after a lost context`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(url);
+    await page.waitForFunction(
+      () => window.__pubStudy || window.__willowmere?.getInterior().active,
+    );
+    await page.waitForTimeout(1000);
+    const { still, most } = await page.evaluate(async () => {
+      const drawCalls = () =>
+          (window.__pubStudy?.diagnostics() ?? window.__willowmere.getInterior()).drawCalls,
+        still = drawCalls(),
+        canvas = document.querySelector("canvas"),
+        context = canvas.getContext("webgl2").getExtension("WEBGL_lose_context"),
+        event = (name) =>
+          new Promise((resolve) => canvas.addEventListener(name, resolve, { once: true })),
+        lost = event("webglcontextlost");
+      context.loseContext();
+      await lost;
+      await new Promise((resolve) => setTimeout(resolve));
+      const restored = event("webglcontextrestored");
+      context.restoreContext();
+      await restored;
+      let most = 0;
+      for (let frame = 0; frame < 10; frame++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        most = Math.max(most, drawCalls());
+      }
+      return { still, most };
+    });
+    expect(most).toBeGreaterThan(still);
+  });
+
 test("first person draws only the casters it can see the shadows of", async ({
   page,
 }) => {

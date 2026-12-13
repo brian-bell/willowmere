@@ -57,6 +57,8 @@ const trees = YARD.trees.map(({ x, z, placement }) => {
 });
 
 setting.refreshShadows();
+// A lost WebGL context takes both maps' contents with it.
+renderer.domElement.addEventListener("webglcontextrestored", setting.refreshShadows);
 
 const target = new T.WebGLRenderTarget(innerWidth, innerHeight, {
   samples: 4,

@@ -103,36 +103,51 @@ test("lamps share a fixed pool of point lights", async ({ page }) => {
   await page.goto("/?resolution=fixed");
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
-  // The programs for every number of lamps are readied once the map is in.
-  await page.waitForFunction(() => window.__willowmere.getRehearsal() === 0, null, {
-    timeout: 120000,
-  });
-  const diagnostics = () => page.evaluate(() => window.__willowmere.getDiagnostics());
-  const before = await diagnostics();
-  expect(before.lanterns.pointLights).toBe(before.lanterns.pool);
-  // Dark by day, at no cost to any lit fragment.
-  expect(before.lanterns.lit).toEqual([]);
+  const diagnostics = () => page.evaluate(() => window.__willowmere.getDiagnostics()),
+    pickHour = (hour) =>
+      page.evaluate((hour) => {
+        const select = document.querySelector("#day-select");
+        select.value = hour;
+        select.dispatchEvent(new Event("change"));
+      }, hour),
+    lampsAre = (dark) =>
+      page.waitForFunction(
+        (dark) => window.__willowmere.getDiagnostics().lanterns.dark === dark,
+        dark,
+      );
+  const { lanterns: before } = await diagnostics();
+  expect(before.pointLights).toBe(before.pool);
+  expect(before.dark).toBe(true);
+  // The village has no more lamps than the pool, so from the green every
+  // village lamp is lit (the market lane's lamps may have streamed in, further off).
+  const villageLamps = before.lampPositions.filter(
+    ([x, , z]) => Math.abs(x) <= 24 && Math.abs(z) <= 21,
+  );
+  expect(villageLamps.length).toBeLessThanOrEqual(before.pool);
+  for (const lamp of villageLamps)
+    expect(
+      before.lit.some(
+        (p) =>
+          Math.hypot(p[0] - lamp[0], p[1] - lamp[1], p[2] - lamp[2]) < 1e-3,
+      ),
+    ).toBe(true);
 
-  await page.evaluate(() => {
-    const select = document.querySelector("#day-select");
-    select.value = "dusk";
-    select.dispatchEvent(new Event("change"));
-  });
-  await page.waitForTimeout(500);
-  const lit = await diagnostics();
-  // The green's default view holds the six lamps nearest the player, all alight.
-  const [x, , z] = lit.position,
-    away = (lamp) => Math.hypot(lamp[0] - x, lamp[2] - z),
-    nearest = lit.lanterns.lampPositions.sort((a, b) => away(a) - away(b)).slice(0, 6);
-  expect(lit.lanterns.lit).toHaveLength(6);
-  expect(lit.lanterns.lit).toEqual(expect.arrayContaining(nearest));
-  // Nor does the pool compile anything as it follows the player.
+  // Blue hour can begin while the open country is still streaming in. Neither
+  // that nor the day's return has any lit material compile again, which would
+  // stall a frame.
+  await pickHour("dusk");
+  await lampsAre(false);
+  await page.waitForFunction(() => !window.__willowmere.getStreaming().pending);
   await page.keyboard.down("d");
   await page.waitForTimeout(1500);
   await page.keyboard.up("d");
-  const after = await diagnostics();
-  expect(after.lanterns.pointLights).toBe(before.lanterns.pool);
-  expect(after.programs).toBe(before.programs);
+  await page.waitForTimeout(1000);
+  const dusk = await diagnostics();
+  await pickHour("day");
+  await lampsAre(true);
+  const day = await diagnostics();
+  expect(dusk.lanterns.pointLights).toBe(before.pool);
+  expect(day.programs).toBe(dusk.programs);
 });
 
 test("a lantern lights the ground in its reach at blue hour, and only there", async ({ page }) => {

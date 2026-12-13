@@ -1,11 +1,13 @@
 import * as THREE from "three";
 import { createShadowPass } from "../src/game/shadow-pass.js";
+import { createReeds } from "../src/reeds.js";
+import { createTrees } from "../src/trees.js";
 
-// A box over a lit floor, its shadow map drawn by the game's shadow pass. Served
-// by Vite and imported in a page by tests/shadow-maps.spec.js.
+// Casters over a lit floor, their shadow map drawn by the game's shadow pass.
+// Served by Vite and imported in a page by tests/shadow-maps.spec.js.
 const SIZE = 64;
 
-export async function renderShadow(lightKind) {
+function stage(lightKind) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = SIZE;
   const renderer = new THREE.WebGLRenderer({ canvas, preserveDrawingBuffer: true });
@@ -30,6 +32,60 @@ export async function renderShadow(lightKind) {
     new THREE.MeshStandardMaterial({ color: "#888" }),
   );
   floor.receiveShadow = true;
+  scene.add(floor);
+  const pass = createShadowPass(light, scene),
+    shape = { before() {}, after() {} };
+  return {
+    canvas,
+    renderer,
+    scene,
+    light,
+    draw(reaches = () => true) {
+      pass.draw(renderer, reaches, shape);
+      renderer.render(scene, camera);
+    },
+    /** A row across the middle of the picture, from left to right. */
+    readRow() {
+      const gl = renderer.getContext(),
+        pixels = new Uint8Array(SIZE * SIZE * 4),
+        row = [];
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
+      for (let x = 0; x < SIZE; x++) row.push(pixels[(SIZE / 2) * SIZE * 4 + x * 4]);
+      return row;
+    },
+    /** How many different values the map's colour holds: one if nothing wrote any. */
+    mapColours() {
+      const { map } = light.shadow,
+        colour = new Uint8Array(map.width * map.height * 4);
+      renderer.readRenderTargetPixels(map, 0, 0, map.width, map.height, colour);
+      return new Set(colour).size;
+    },
+  };
+}
+
+/** The shadow of something the wind moves, which brings its own depth material. */
+export function renderWindShadow(kind) {
+  const { scene, renderer, draw, readRow, mapColours } = stage("directional"),
+    { group } =
+      kind === "tree"
+        ? createTrees([[0, 0, 1]])
+        : createReeds([-1, 0, 1].map((x) => ({ x, z: 0, height: 2 })), () => 0);
+  // Only the wind's own casters, which never draw in the view.
+  group.traverse((object) => {
+    if (!object.isMesh) return;
+    object.castShadow &&= !!object.customDepthMaterial;
+    object.material = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
+  });
+  scene.add(group);
+  draw();
+  const result = { row: readRow(), mapColours: mapColours() };
+  renderer.dispose();
+  return result;
+}
+
+export async function renderShadow(lightKind) {
+  const { canvas, renderer, scene, light, draw, readRow, mapColours } = stage(lightKind);
   const box = new THREE.Mesh(
     new THREE.BoxGeometry(2, 0.2, 2),
     new THREE.MeshBasicMaterial({ color: "#000" }),
@@ -39,30 +95,13 @@ export async function renderShadow(lightKind) {
   // Seen from above, the box would hide its own shadow; it casts but isn't drawn.
   box.material.colorWrite = false;
   box.material.depthWrite = false;
-  scene.add(floor, box);
-  const pass = createShadowPass(light, scene),
-    shape = { before() {}, after() {} },
-    draw = (reaches = () => true) => {
-      pass.draw(renderer, reaches, shape);
-      renderer.render(scene, camera);
-    };
+  scene.add(box);
   draw();
   const gl = renderer.getContext(),
     error = gl.getError(),
-    // A row across the middle of the picture, from left to right.
-    readRow = () => {
-      const pixels = new Uint8Array(SIZE * SIZE * 4),
-        row = [];
-      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-      gl.readPixels(0, 0, SIZE, SIZE, gl.RGBA, gl.UNSIGNED_BYTE, pixels);
-      for (let x = 0; x < SIZE; x++) row.push(pixels[(SIZE / 2) * SIZE * 4 + x * 4]);
-      return row;
-    },
     row = readRow(),
     map = light.shadow.map,
-    colour = new Uint8Array(map.width * map.height * 4);
-  renderer.readRenderTargetPixels(map, 0, 0, map.width, map.height, colour);
-  const result = { error, row, mapColours: new Set(colour).size };
+    result = { error, row, mapColours: mapColours() };
   draw(() => false);
   result.rowWithoutCasters = readRow();
   result.stillCasts = box.castShadow;
@@ -73,10 +112,12 @@ export async function renderShadow(lightKind) {
   draw();
   result.resized = light.shadow.map !== map && light.shadow.map.width === 16;
   result.errorAfterResize = gl.getError();
-  // A lost context comes back with no GL objects and a new shadow renderer.
   light.shadow.mapSize.setScalar(32);
   light.shadow.map.dispose();
   light.shadow.map = null;
+  draw();
+  // A lost context comes back with no GL objects. The light keeps its map, whose
+  // contents went with them.
   const context = gl.getExtension("WEBGL_lose_context"),
     event = (name) =>
       new Promise((resolve, reject) => {

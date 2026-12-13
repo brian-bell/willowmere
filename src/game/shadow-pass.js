@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { LIGHTS_ONLY, createLightsOnlyCamera } from "./lights-only.js";
 
 // The sun's shadow map, drawn in a step of its own before the main pass. Between
 // the two, what casts can differ from what the view draws: casters whose shadow
@@ -9,22 +8,28 @@ import { LIGHTS_ONLY, createLightsOnlyCamera } from "./lights-only.js";
 // Only a map's depth is ever read. Leaving its colour alone saves the GPU a
 // fragment shader wherever something casts. Each way of drawing has a material of
 // its own, because Three looks a material's program up again whenever it passes
-// from one way to another, and finds a new one if the number of lights changed.
+// from one way to another.
 const depthOnly = new Map();
 function depthOnlyFor({ isInstancedMesh, instanceColor, isSkinnedMesh }) {
   const way = [isInstancedMesh, !!instanceColor, isSkinnedMesh].join();
   if (!depthOnly.has(way)) depthOnly.set(way, new THREE.MeshDepthMaterial({ colorWrite: false }));
   return depthOnly.get(way);
 }
+// A layer that only lights are on, so the render that makes Three update the map
+// draws nothing. Every light is on it, because Three looks every lit material's
+// program up again whenever the number of lights changes from one render to the next.
+const LIGHTS_ONLY = 31;
 const castsWhole = (material) => !material.alphaTest && !material.alphaToCoverage;
 
 /** Draws `sun`'s map when `draw` is called, and never as part of another render. */
 export function createShadowPass(sun, scene) {
   const { shadow } = sun,
-    camera = createLightsOnlyCamera(scene),
+    camera = new THREE.Camera(),
     target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }),
     sphere = new THREE.Sphere(),
     held = [];
+  scene.traverse((object) => object.isLight && object.layers.enable(LIGHTS_ONLY));
+  camera.layers.set(LIGHTS_ONLY);
   // Casters are picked by the shadow camera's layers once it is on any but the
   // first, so they stay the scene's own.
   shadow.camera.layers.enable(LIGHTS_ONLY);

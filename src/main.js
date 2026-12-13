@@ -16,7 +16,6 @@ import { createEffects } from "./effects.js";
 import { createPlayerVisibility } from "./visibility.js";
 import { createSky } from "./sky.js";
 import { createStreamer } from "./streaming.js";
-import { createRehearsal } from "./game/rehearsal.js";
 import { createFishing } from "./fishing.js";
 import { createNavigation } from "./game/navigation.js";
 import { createActivities } from "./game/activities.js";
@@ -158,8 +157,10 @@ composer.addPass(bloom);
 composer.addPass(new BloomOutputPass(bloom));
 renderer.info.autoReset = false;
 // Everything beyond the village streams in after the first outdoor frames.
-const streamer = createStreamer(renderer, scene, { target: composer.readBuffer });
-const rehearsal = createRehearsal(renderer, scene, world);
+const streamer = createStreamer(renderer, scene, {
+  target: composer.readBuffer,
+  prepare: world.lightByLamps,
+});
 let openCountryRequested = false;
 // Lit windows and lamp glass brighten at blue hour, streamed regions' too.
 const glowMaterials = world.glowMaterials;
@@ -814,6 +815,9 @@ function animate(now) {
   elapsed += dt;
   frame++;
   if (interior?.active) {
+    // The Drowsy Heron's planting shares its material with the village's, so the
+    // village's lamps would light the room wherever their coordinates meet.
+    world.lightLanterns(0);
     interior.update(dt, elapsed, motion);
     return;
   }
@@ -927,7 +931,11 @@ function animate(now) {
   scene.fog.color.copy(scene.background);
   if (motion) skyTime += dt;
   sky.update(duskMix, skyTime, scene.fog.color);
-  world.lightLanterns(duskMix, firstPerson ? p : overview.viewTarget, camera);
+  world.placeLanterns?.(
+    firstPerson ? p.x : overview.viewTarget.x,
+    firstPerson ? p.z : overview.viewTarget.z,
+  );
+  world.lightLanterns(duskMix);
   renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.95, duskMix);
   effects.update(dt, motion);
   if (frame % 8 === 0) interactions.scan();
@@ -944,7 +952,6 @@ function animate(now) {
   life.setCastShadows(fineDetail);
   deer.setCastShadows(fineDetail);
   streamer.update(p.x, p.z, camera);
-  if (openCountryRequested && !streamer.pending) rehearsal.step(camera);
   sunShadow.fit({ firstPerson, yaw, targetYaw: overview.targetYaw });
   scene.updateMatrixWorld();
   renderer.info.reset();
@@ -976,6 +983,10 @@ function animate(now) {
   }
 }
 updateUI();
+// What is here by now, and what joins later. The streamer compiles its pieces
+// before they join, so it asks for itself.
+world.lightByLamps(scene);
+scene.addEventListener("childadded", ({ child }) => world.lightByLamps(child));
 requestAnimationFrame(animate);
 window.__willowmere = createDebugApi({
   scene,
@@ -988,7 +999,6 @@ window.__willowmere = createDebugApi({
   life,
   deer,
   streamer,
-  rehearsal,
   fishing,
   activities,
   overview,

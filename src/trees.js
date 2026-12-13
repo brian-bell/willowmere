@@ -164,8 +164,9 @@ export function createTrees(placements, groundHeight = () => 0) {
     side: T.DoubleSide,
   });
   const depthMaterial = new T.MeshDepthMaterial({
-    depthPacking: T.RGBADepthPacking,
     side: T.DoubleSide,
+    // A shadow map keeps depth alone (src/game/shadow-pass.js).
+    colorWrite: false,
   });
   // Leaves on raised ground (GROUND_LIFT) carry the ground's height under
   // their tree, so shelter still counts from the ground, not from sea level.
