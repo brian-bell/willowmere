@@ -146,6 +146,7 @@ test("fetch, dig, feed the fish, fit a piece and nap", async ({ page }) => {
   await page.waitForFunction(() => window.__willowmere.getState().rosewood.treasures.length === 1, null, { timeout: 20000 });
   await expect(page.locator("#bakery-note")).toContainText("brass button");
   expect((await state()).coins).toBe(before.coins + 3);
+  await expect(page.locator("#coin-count")).toHaveText(`${before.coins + 3}`);
   // The fish, the jigsaw and a nap.
   await stand(page, -2.45, 3.6, -2.45, 5.5, -0.3);
   await expect(page.locator("#bakery-interact")).toContainText("Feed the fish");

@@ -67,7 +67,10 @@ export function createInterior({
   }
   // A lost WebGL context takes every map's contents with it.
   canvas.addEventListener("webglcontextrestored", refreshShadows);
-  const save = () => events.emit("save");
+  const save = () => {
+    events.emit("quest");
+    events.emit("save");
+  };
   const hear = (sound) => events.emit("sound", { cue: sound ?? "chime" });
   function openRoom(id, create) {
     if (!rooms.has(id)) {
