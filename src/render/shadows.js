@@ -5,6 +5,7 @@
 
 import { ShadowNode } from "three/webgpu";
 import { createCasters } from "../game/casters.js";
+import { showWhole } from "./whole.js";
 
 class FrameShadowNode extends ShadowNode {
   constructor(light, around) {
@@ -25,14 +26,28 @@ export function createFrameShadow(sun, scene) {
   let shown = "",
     resizes = 0,
     reachesView,
-    shaping;
+    shaping,
+    // The first map takes in every caster, so that no later one stops a frame
+    // to compile what it is the first to draw. The next frame draws its own.
+    first = true,
+    restore;
   shadow.autoUpdate = false;
   shadow.shadowNode = new FrameShadowNode(sun, {
     before() {
+      if (first) {
+        restore = showWhole(scene);
+        return;
+      }
       casters.hold(reachesView);
       shaping.before();
     },
     after() {
+      if (first) {
+        restore();
+        first = false;
+        shown = "";
+        return;
+      }
       shaping.after();
       casters.release();
     },

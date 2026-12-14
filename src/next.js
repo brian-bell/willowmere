@@ -239,6 +239,8 @@ function draw({ dt, time, alpha }) {
   pipeline.render();
   if (++frames === 3) $("#loading").classList.add("loaded");
 }
+// The loading screen stays up meanwhile.
+await pipeline.compile([overviewCamera, firstPersonCamera]);
 const loop = createLoop({ step, draw }),
   timer = new THREE.Timer();
 // Time away from the page is not played.
