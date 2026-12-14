@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { createResolutionScaler, startingQuality } from "../src/game/resolution.js";
+import { testOnEach } from "./pages.js";
 
 // Runs the scaler over synthetic frames. `frameTime(ratio)` gives each frame's
 // interval at the current pixel ratio; returns each ratio applied and when.
@@ -74,10 +75,8 @@ const resolution = (page) =>
 test.describe("dense screens", () => {
   test.use({ deviceScaleFactor: 2 });
 
-  test("start on balanced and cap every quality's pixel ratio", async ({
-    page,
-  }) => {
-    await page.goto("/?resolution=fixed");
+  testOnEach("start on balanced and cap every quality's pixel ratio", async ({ page, address }) => {
+    await page.goto(`${address}resolution=fixed`);
     await page.waitForFunction(() => window.__willowmere?.getWater().frame > 3);
     expect(await resolution(page)).toMatchObject({
       quality: "balanced",
@@ -96,9 +95,7 @@ test.describe("dense screens", () => {
     }
   });
 
-  test("scaler steps down while frames run long and backs off failed step ups", async ({
-    page,
-  }) => {
+  testOnEach("scaler steps down while frames run long and backs off failed step ups", async ({ page, address }) => {
     // About 600 frames; slow machines render them at low real frame rates.
     test.setTimeout(240000);
     // Report synthetic frame times: 30 FPS above pixel ratio 1, 60 FPS at or
@@ -119,7 +116,7 @@ test.describe("dense screens", () => {
           callback(now);
         });
     });
-    await page.goto("/");
+    await page.goto(address);
     await page.waitForFunction(
       () => window.__willowmere?.getDiagnostics().resolution.pixelRatio === 1,
       null,
@@ -145,8 +142,8 @@ test.describe("dense screens", () => {
   });
 });
 
-test("1x screens start on high at native resolution", async ({ page }) => {
-  await page.goto("/?resolution=fixed");
+testOnEach("1x screens start on high at native resolution", async ({ page, address }) => {
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 3);
   expect(await resolution(page)).toMatchObject({
     quality: "high",

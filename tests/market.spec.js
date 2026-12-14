@@ -22,6 +22,7 @@ import {
   stallOffer,
 } from "../src/game/market.js";
 import { defaultState, loadState } from "../src/game/save.js";
+import { testOnEach } from "./pages.js";
 
 test("the lane runs from the mill road to the map's edge, flat and clear", { tag: "@logic" }, () => {
   // It leaves the village by the mill road and ends at the rim.
@@ -146,7 +147,7 @@ test("the stalls sell seeds and keepsakes in the afternoon only", { tag: "@logic
   expect(loaded.bought).toEqual({ lantern: false, pipHat: false, seeds: 0 });
 });
 
-test("the market lane streams in, and its residents take Finn's bread", async ({ page }) => {
+testOnEach("the market lane streams in, and its residents take Finn's bread", async ({ page, address }) => {
   test.setTimeout(1800000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -165,7 +166,7 @@ test("the market lane streams in, and its residents take Finn's bread", async ({
         }),
       );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await expect
     .poll(async () => (await page.evaluate(() => window.__willowmere.getStreaming())).pending, {

@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import * as T from "three";
 import { createLife } from "../src/life.js";
 import { createFlowerFactory } from "../src/flowers.js";
+import { testOnEach } from "./pages.js";
 
 test("character batches retain detailed geometry and moving joints", { tag: "@logic" }, () => {
   const scene = new T.Scene();
@@ -72,9 +73,7 @@ test("flower instances share bounded resources and grow independently", { tag: "
 // water reflection.
 const VILLAGE_TRIANGLES = 3.2e6;
 
-test("village keeps a draw-call budget with live water and a planted garden", async ({
-  page,
-}) => {
+testOnEach("village keeps a draw-call budget with live water and a planted garden", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -94,7 +93,7 @@ test("village keeps a draw-call budget with live water and a planted garden", as
       }),
     );
   });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 10);
   const samples = await page.evaluate(async () => {
     const values = [];
@@ -114,9 +113,7 @@ test("village keeps a draw-call budget with live water and a planted garden", as
   expect(errors).toEqual([]);
 });
 
-test("the village's edges keep its budget with every region streamed in beside them", async ({
-  page,
-}) => {
+testOnEach("the village's edges keep its budget with every region streamed in beside them", async ({ page, address }) => {
   test.setTimeout(2400000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -134,7 +131,7 @@ test("the village's edges keep its budget with every region streamed in beside t
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Software WebGL streams the whole map in slowly; a GPU takes seconds.
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {
@@ -172,9 +169,7 @@ test("the village's edges keep its budget with every region streamed in beside t
   expect(errors).toEqual([]);
 });
 
-test("the millpond keeps a tighter draw budget than the village's", async ({
-  page,
-}) => {
+testOnEach("the millpond keeps a tighter draw budget than the village's", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -191,7 +186,7 @@ test("the millpond keeps a tighter draw budget than the village's", async ({
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // The benchmark's viewpoint: the pond's south bank by the jetty, at the
   // default height, once the region has streamed in and the view arrived.
@@ -218,7 +213,7 @@ test("the millpond keeps a tighter draw budget than the village's", async ({
   expect(errors).toEqual([]);
 });
 
-test("the orchard hill keeps the same budget as the millpond", async ({ page }) => {
+testOnEach("the orchard hill keeps the same budget as the millpond", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -235,7 +230,7 @@ test("the orchard hill keeps the same budget as the millpond", async ({ page }) 
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {
     timeout: 600000,
@@ -258,7 +253,7 @@ test("the orchard hill keeps the same budget as the millpond", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("the market lane keeps the same budget as the millpond", async ({ page }) => {
+testOnEach("the market lane keeps the same budget as the millpond", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -276,7 +271,7 @@ test("the market lane keeps the same budget as the millpond", async ({ page }) =
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {
     timeout: 600000,
@@ -308,7 +303,7 @@ test("the market lane keeps the same budget as the millpond", async ({ page }) =
   expect(errors).toEqual([]);
 });
 
-test("the willow marsh keeps the same budget as the millpond", async ({ page }) => {
+testOnEach("the willow marsh keeps the same budget as the millpond", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -326,7 +321,7 @@ test("the willow marsh keeps the same budget as the millpond", async ({ page }) 
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // The benchmark's viewpoint: the boardwalk at the default height, with the
   // mere, its reeds, the willows and the hide in view, then zoomed out to
@@ -374,7 +369,7 @@ test("the willow marsh keeps the same budget as the millpond", async ({ page }) 
   expect(errors).toEqual([]);
 });
 
-test("the old wood keeps the same budget as the marsh", async ({ page }) => {
+testOnEach("the old wood keeps the same budget as the marsh", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -392,7 +387,7 @@ test("the old wood keeps the same budget as the marsh", async ({ page }) => {
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // The benchmark's viewpoint: the clearing at the default height, with the
   // trees all round it in view, then zoomed out to height 30, where the
@@ -442,7 +437,7 @@ test("the old wood keeps the same budget as the marsh", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("the allotments keep the same budget as the wood", async ({ page }) => {
+testOnEach("the allotments keep the same budget as the wood", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -464,7 +459,7 @@ test("the allotments keep the same budget as the wood", async ({ page }) => {
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // The benchmark's viewpoint: the cross path by the east beds at the
   // default height, then zoomed out to height 30, where the village's
@@ -509,7 +504,7 @@ test("the allotments keep the same budget as the wood", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("the stone quarry keeps the same budget as the wood", async ({ page }) => {
+testOnEach("the stone quarry keeps the same budget as the wood", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -527,7 +522,7 @@ test("the stone quarry keeps the same budget as the wood", async ({ page }) => {
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // The benchmark's viewpoint: the quarry floor by the block stacks, facing
   // the faces, at the default height, then zoomed out to height 30, where
@@ -574,7 +569,7 @@ test("the stone quarry keeps the same budget as the wood", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("the village school keeps the same budget as the wood", async ({ page }) => {
+testOnEach("the village school keeps the same budget as the wood", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -592,7 +587,7 @@ test("the village school keeps the same budget as the wood", async ({ page }) =>
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // The benchmark's viewpoint: the playground's edge by Miss Juniper, the
   // pitch and its eleven children in view, at the default height, then
@@ -633,9 +628,7 @@ test("the village school keeps the same budget as the wood", async ({ page }) =>
   expect(errors).toEqual([]);
 });
 
-test("zoomed out to the cap, the overview drops small detail and keeps the village's budget", async ({
-  page,
-}) => {
+testOnEach("zoomed out to the cap, the overview drops small detail and keeps the village's budget", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -653,7 +646,7 @@ test("zoomed out to the cap, the overview drops small detail and keeps the villa
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Every region is in view from the cap, so let the whole map stream in,
   // drawing little meanwhile so slow (software) renderers get there too.

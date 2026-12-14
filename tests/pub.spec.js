@@ -196,14 +196,14 @@ test("the inn's site keeps clear of the market and inside the map", { tag: "@log
 });
 
 // Stands at the inn's door in the game, with every region streamed in.
-async function atTheDoor(page) {
+async function atTheDoor(page, address) {
   await page.addInitScript(() => {
     localStorage.setItem(
       "willowmere.save.v1",
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [] }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {
     timeout: 600000,
@@ -218,11 +218,11 @@ async function enter(page, address) {
   await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
 }
 
-test("the inn's door opens the room, and lets you back out where you came in", async ({ page }) => {
+testOnEach("the inn's door opens the room, and lets you back out where you came in", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await atTheDoor(page);
+  await atTheDoor(page, address);
   // You can walk there from the market square.
   const route = await page.evaluate(
     ([from, to]) => window.__willowmere.findPath(from, to),
@@ -301,9 +301,9 @@ const sample = (page, hook) =>
     return values;
   }, hook);
 
-test("the inn keeps the regions' budget outside", async ({ page }) => {
+testOnEach("the inn keeps the regions' budget outside", async ({ page, address }) => {
   test.setTimeout(900000);
-  await atTheDoor(page);
+  await atTheDoor(page, address);
   await page.evaluate(() => window.__willowmere.moveTo(35, -8.2, Math.PI));
   let samples = await sample(page, "getDiagnostics");
   expect(Math.max(...samples.map((s) => s.drawCalls))).toBeLessThan(1000);

@@ -19,6 +19,7 @@ import { createMatch, MATCH } from "../src/game/school.js";
 import { createKids } from "../src/regions/school-kids.js";
 import { schoolJobs } from "../src/regions/school.js";
 import { SCHOOL_CHILDREN } from "../src/content/school.js";
+import { testOnEach } from "./pages.js";
 
 const bounds = { minX: S.fence.minX + 0.12, maxX: S.fence.maxX - 0.12, minZ: S.yard.minZ + 0.1, maxZ: S.fence.maxZ - 0.12 };
 const inside = (b, x, z, margin = 0) =>
@@ -240,7 +241,7 @@ test("the children are one skinned draw, a coarser one far out, posed from the m
   expect(JSON.stringify(kids.describe())).toBe(at);
 });
 
-test("the school streams in, Miss Juniper watches, and the children play", async ({ page }) => {
+testOnEach("the school streams in, Miss Juniper watches, and the children play", async ({ page, address }) => {
   test.setTimeout(1200000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -253,7 +254,7 @@ test("the school streams in, Miss Juniper watches, and the children play", async
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [] }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Standing on the touchline puts the school's jobs first in the queue.
   await page.evaluate(({ x, z }) => window.__willowmere.moveTo(x, z), { x: PITCH.x - 3, z: S.yard.maxZ + 0.5 });

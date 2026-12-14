@@ -1,19 +1,34 @@
 import { test, expect } from "@playwright/test";
 import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { showCameraControls } from "./camera-controls.js";
-import { blocks, frames, watchCompiling } from "./pages.js";
+import { PAGES, blocks, frames, watchCompiling } from "./pages.js";
 
-// /next.html draws the village's scenery on WebGPURenderer, on WebGPU or on its
-// WebGL 2 backend, and shows the world the game shows (docs/architecture.md,
-// "The new renderer").
+// /next.html plays the whole game on WebGPURenderer, on WebGPU or on its WebGL 2
+// backend, and shows the world the game shows (docs/architecture.md, "The new
+// renderer"). The game's own tests play it there too (testOnEach in pages.js).
+
+/** Where the two renderers' pictures are compared, with no people in view. */
+const PLACES = {
+  // Beside a lamp on the way to the kitchen garden: light, shade, leaves and
+  // sky by day, and the lamps at blue hour.
+  lamp: [-8, 14, -2.4],
+  river: [8.4, 12, 0.9],
+  // The millpond's weir, with the water falling over it.
+  weir: [12, -20.6, 3.14],
+  // Under the old wood's trees, where the light slants in.
+  wood: [-35.5, 0, -2],
+};
 
 const diagnostics = (page) => page.evaluate(() => window.__willowmere.getDiagnostics());
 
-/** Opens the new page with nothing moving by itself. */
-async function openStill(page, backend = "webgpu") {
+/** Opens one of the pages with the whole map in and nothing moving by itself. */
+async function openStill(page, on) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(`/next.html?resolution=fixed${BACKENDS[backend]}`);
+  await page.goto(`${PAGES[on]}resolution=fixed`);
   await expect(page.locator("#loading")).toHaveClass(/loaded/);
+  await page.waitForFunction(() => !window.__willowmere.getStreaming().pending);
+  // A visitor whose save says they have started is not asked again.
+  if (!(await page.locator("#game.playing").count())) await page.locator("#start").click();
   await showCameraControls(page);
 }
 
@@ -29,16 +44,18 @@ async function setQuality(page, quality) {
   await page.locator("#settings-dialog .close-modal").click();
 }
 
-/** Whether a part of the picture differs from one moment to the next. */
+/** Whether a part of the picture, without what lies over it, differs from one moment to the next. */
 async function changes(page, clip) {
+  const shoot = () =>
+    page.screenshot({ clip, style: "canvas ~ * { visibility: hidden }" });
   await frames(page, 4);
-  const before = await page.screenshot({ clip });
+  const before = await shoot();
   await page.waitForTimeout(400);
-  return !before.equals(await page.screenshot({ clip }));
+  return !before.equals(await shoot());
 }
 
 for (const backend of Object.keys(BACKENDS)) {
-  test(`the village draws on ${backend} in every view and quality with a clean console`, async ({
+  test(`the game draws on ${backend} in every view and quality with a clean console`, async ({
     page,
   }) => {
     await skipWithoutWebGPU(page, backend);
@@ -68,17 +85,18 @@ for (const backend of Object.keys(BACKENDS)) {
 
   // A first visitor's page stopped for three seconds when they first entered
   // first person, while WebGPU compiled what is seen only from there.
-  test(`${backend} compiles the scenery before its first picture, whatever comes into view later`, async ({
+  test(`${backend} compiles what it draws before it is seen, wherever the visitor goes`, async ({
     page,
   }) => {
     await skipWithoutWebGPU(page, backend);
     const compiled = await watchCompiling(page);
     await openStill(page, backend);
     await frames(page, 4);
-    // Fifty-odd when this was written; none would say that nothing is counted.
-    expect((await compiled()).length).toBeGreaterThan(30);
+    // Over a hundred when this was written; none would say that nothing is counted.
+    expect((await compiled()).length).toBeGreaterThan(60);
     await page.locator("#view-toggle").click();
-    for (const [x, z] of [[-2.8, 6.2], [8.2, 8.2], [-14, 12]])
+    // About the village, and then in each of the regions.
+    for (const [x, z] of [...Object.values(PLACES), [8.2, 8.2], [8.6, -25.8], [7.8, 31.2], [-6.5, 28.6], [-34, 34], [36.6, 27]])
       for (const heading of [0, 1.6, 3.1, 4.7]) {
         await page.evaluate((pose) => window.__willowmere.moveTo(...pose), [x, z, heading]);
         await frames(page, 4);
@@ -96,14 +114,10 @@ for (const backend of Object.keys(BACKENDS)) {
 
   test(`${backend} draws the same picture as the game`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
-    // Two places with no people in view: beside a lamp on the way to the kitchen
-    // garden, for light, shade, leaves and sky by day and the lamps at blue
-    // hour; and on the river's bank, for the water.
-    const places = { lamp: [-8, 14, -2.4], river: [8.4, 12, 0.9] };
     const shoot = async () => {
       const pictures = {},
         visit = async (hour) => {
-          for (const [place, pose] of Object.entries(places)) {
+          for (const [place, pose] of Object.entries(PLACES)) {
             await page.evaluate((pose) => window.__willowmere.moveTo(...pose), pose);
             await page.waitForTimeout(500);
             pictures[`${place} by ${hour}`] = await blocks(page);
@@ -121,15 +135,9 @@ for (const backend of Object.keys(BACKENDS)) {
     };
     await openStill(page, backend);
     const next = await shoot();
-    // The country around the village is not on the new page yet.
-    await page.route(
-      /\/src\/regions\/(millpond|orchard|market|heron|marsh|wood|allotments|quarry|barrows|school|outskirts)\.js/,
-      (route) => route.abort(),
-    );
-    await page.goto("/?resolution=fixed");
-    await page.waitForFunction(() => window.__willowmere);
-    await page.locator("#start").click();
-    await showCameraControls(page);
+    // In daylight and from above again.
+    await page.evaluate(() => localStorage.clear());
+    await openStill(page, "game");
     const game = await shoot();
     for (const [view, colours] of Object.entries(game)) {
       const { mean, most } = distance(colours, next[view]);
@@ -140,7 +148,7 @@ for (const backend of Object.keys(BACKENDS)) {
     }
   });
 
-  test(`${backend} draws each of the village's and the rooms' own materials as the game does`, async ({ page }) => {
+  test(`${backend} draws each of the village's, the regions' and the rooms' own materials as the game does`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
     // Any page on the dev server will do; the fixture brings its own renderers.
     await page.goto("/package.json");
@@ -150,9 +158,9 @@ for (const backend of Object.keys(BACKENDS)) {
     }, backend);
     for (const [specimen, colours] of Object.entries(game)) {
       const { mean, most } = distance(colours, next[specimen]);
-      // Measured: no difference on WebGL 2; on WebGPU half a level, and 19
-      // where the two smooth a thin blade's edge differently.
-      expect(mean, specimen).toBeLessThan(0.75);
+      // Measured: no difference on WebGL 2; on WebGPU up to nine tenths of a
+      // level, and 22 where the two smooth a thin blade's edge differently.
+      expect(mean, specimen).toBeLessThan(1.1);
       expect(most, specimen).toBeLessThan(30);
     }
   });
@@ -175,8 +183,31 @@ for (const backend of Object.keys(BACKENDS)) {
   });
 }
 
+// The engine plan: both pages read the same save.
+test("what is done on either page is there on the other", async ({ page }) => {
+  const state = () => page.evaluate(() => window.__willowmere.getState()),
+    play = async (on) => {
+      await openStill(page, on);
+      return state();
+    };
+  const fresh = await play("game");
+  expect(fresh.quests.mabel).toBe(false);
+  // Mabel's quest on the game's page…
+  await page.evaluate(() => window.__willowmere.moveTo(-5, 2));
+  await expect(page.locator("#interaction")).toContainText("Mabel");
+  await page.keyboard.press("e");
+  await page.locator("#dialogue-next").click();
+  const met = await state();
+  expect(met.quests.mabel).toBe(true);
+  // …counts on the new one, and the view taken there is the game's next.
+  expect(await play("webgl")).toEqual(met);
+  await page.locator("#view-toggle").click();
+  const left = await state();
+  expect(left.viewMode).toBe("first-person");
+  expect(await play("game")).toEqual(left);
+});
+
 test("the new page's scenery is the game's, object for object", async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
   const print = async () => {
     // What shows follows the zoom, and the lamps' lights go where the view is,
     // so both must have eased to the same height and place. A jump takes the
@@ -188,12 +219,9 @@ test("the new page's scenery is the game's, object for object", async ({ page })
       .toBeCloseTo(18, 2);
     return page.evaluate(() => window.__willowmere.getSceneryFingerprint());
   };
-  await page.goto("/next.html?resolution=fixed&backend=webgl");
-  await page.waitForFunction(() => window.__willowmere);
+  await openStill(page, "webgl");
   const next = await print();
-  await page.goto("/?resolution=fixed");
-  await page.waitForFunction(() => window.__willowmere);
-  await page.locator("#start").click();
+  await openStill(page, "game");
   const game = await print();
   // 374 objects when this was written; an empty list would equal another.
   expect(game.length).toBeGreaterThan(300);
@@ -203,31 +231,25 @@ test("the new page's scenery is the game's, object for object", async ({ page })
 test("the sun's map is drawn again only when something in it may have changed", async ({ page }) => {
   await openStill(page, "webgl");
   await page.locator("#view-toggle").click();
-  const draws = (count, pose) =>
-    page.evaluate(
-      async ({ count, pose }) => {
-        if (pose) window.__willowmere.moveTo(...pose);
-        const seen = [];
-        for (let i = 0; i < count; i++) {
-          await new Promise(requestAnimationFrame);
-          seen.push(window.__willowmere.getDiagnostics().drawCalls);
-        }
-        return seen;
-      },
-      { count, pose },
-    );
-  // At the grove, first along its edge and then back towards the village, but
-  // not its water, whose reflections would count too.
-  await draws(4, [-14, 12, 0]);
-  const [turning, ...after] = await draws(6, [-14, 12, -2.8]),
-    [still] = after;
-  expect(after).toEqual(Array(5).fill(still));
-  expect(turning).toBeGreaterThan(still);
-  await setMotion(page, true);
+  /** How many maps ten frames draw, the visitor turning to `heading` first if given. */
+  const maps = (heading) =>
+    page.evaluate(async (heading) => {
+      const { getDiagnostics, moveTo } = window.__willowmere,
+        before = getDiagnostics().shadow.maps;
+      if (heading !== undefined) moveTo(-14, 12, heading);
+      for (let i = 0; i < 10; i++) await new Promise(requestAnimationFrame);
+      return getDiagnostics().shadow.maps - before;
+    }, heading);
+  await maps(0);
+  expect(await maps()).toBe(0);
+  expect(await maps(-2.8)).toBeGreaterThan(0);
+  expect(await maps()).toBe(0);
   // Every frame draws it while the wind blows.
-  expect(new Set(await draws(5))).toEqual(new Set([turning]));
+  await setMotion(page, true);
+  expect(await maps()).toBe(10);
   await setMotion(page, false);
-  expect(new Set(await draws(5))).toEqual(new Set([still]));
+  await maps();
+  expect(await maps()).toBe(0);
 });
 
 test("what stands behind the eye sits the sun's map out", async ({ page }) => {

@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { testOnEach } from "./pages.js";
 
 for (const light of ["directional", "spot"])
   test(`a ${light} light's map, drawn depth only in its own pass, casts a soft-edged shadow`, async ({ page }) => {
@@ -90,11 +91,12 @@ for (const [name, url] of [
     expect(most).toBeGreaterThan(still);
   });
 
-test("first person draws only the casters it can see the shadows of", async ({
+testOnEach("first person draws only the casters it can see the shadows of", async ({
   page,
+  address,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {

@@ -5,6 +5,7 @@ import { createDeer } from "../src/deer.js";
 import { regionColliders } from "../src/regions/index.js";
 import { collides } from "../src/game/navigation.js";
 import { WORLD, inVillage, terrainHeight } from "../src/world-layout.js";
+import { testOnEach } from "./pages.js";
 
 const colliders = regionColliders();
 
@@ -153,7 +154,7 @@ test("the doe and fawn are one skinned draw each, stand on the ground and move t
   expect(deer.describe()).toEqual(at);
 });
 
-test("the deer stream in on the map and bolt from a visitor who walks up", async ({ page }) => {
+testOnEach("the deer stream in on the map and bolt from a visitor who walks up", async ({ page, address }) => {
   test.setTimeout(600000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -166,7 +167,7 @@ test("the deer stream in on the map and bolt from a visitor who walks up", async
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [] }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await page.waitForFunction(() => window.__willowmere.getDeer().every((d) => d.inScene), null, {
     timeout: 300000,

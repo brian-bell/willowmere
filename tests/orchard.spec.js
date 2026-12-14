@@ -12,6 +12,7 @@ import {
 import { WORLD, inVillage, terrainHeight } from "../src/world-layout.js";
 import { cropBasket } from "../src/game/allotments.js";
 import { collides as blockedBy } from "../src/game/navigation.js";
+import { testOnEach } from "./pages.js";
 
 test("the hill rises from the lawn and falls back to it before the village and the rim", { tag: "@logic" }, () => {
   const { ground, summit, height, lawn } = ORCHARD;
@@ -80,9 +81,7 @@ test("the path climbs from the village to the windmill, clear of trees and footi
   expect(orchardGrass(20, 10)).toBe(true);
 });
 
-test("the orchard hill streams in, and its trees and hives give fruit and honey", async ({
-  page,
-}) => {
+testOnEach("the orchard hill streams in, and its trees and hives give fruit and honey", async ({ page, address }) => {
   test.setTimeout(1500000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -90,7 +89,7 @@ test("the orchard hill streams in, and its trees and hives give fruit and honey"
     if (message.type() === "error") errors.push(message.text());
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await expect
     .poll(async () => (await page.evaluate(() => window.__willowmere.getStreaming())).pending, {
@@ -172,7 +171,7 @@ test("the orchard hill streams in, and its trees and hives give fruit and honey"
   expect(errors).toEqual([]);
 });
 
-test("far trees in first person draw crowns that still cast shadows", async ({ page }) => {
+testOnEach("far trees in first person draw crowns that still cast shadows", async ({ page, address }) => {
   test.setTimeout(900000);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.addInitScript(() => {
@@ -186,7 +185,7 @@ test("far trees in first person draw crowns that still cast shadows", async ({ p
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // From the bench on the hill, looking back over the village.
   await page.evaluate(() => window.__willowmere.moveTo(-21, -27.6, 0.65));

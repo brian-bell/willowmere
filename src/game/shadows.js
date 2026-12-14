@@ -283,6 +283,7 @@ export function createSunShadow({
     diagnostics: () => ({
       mapSize: sun.shadow.mapSize.x,
       live: pass.live,
+      maps: pass.maps,
       // The village's light-space extent, which shadow sizes are fractions of.
       reference: villageShadow.getSize(new THREE.Vector2()).toArray(),
       bounds: [shadowCamera.left, shadowCamera.right, shadowCamera.bottom, shadowCamera.top],

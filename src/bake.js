@@ -206,7 +206,7 @@ export function bakeScenery(T, scene, { chunkAt, chunkOf }, { skip, selfCulled }
     dynamic = dynamic || node.userData.dynamic;
     for (const child of [...node.children]) collect(child, dynamic);
     if (!node.isMesh && !node.isPoints) return;
-    // Lit materials brighten at blue hour; main.js finds them through their chunk.
+    // Lit materials brighten at blue hour; game.js finds them through their chunk.
     if (!Array.isArray(node.material) && node.material.emissive?.getHex() > 0) {
       chunkOf(node).glow.add(node.material);
       glowMaterials.add(node.material);

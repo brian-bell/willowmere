@@ -42,6 +42,9 @@ export const compileWhole = (renderer, scenePass, camera = scenePass.camera) =>
   inTurn(renderer, () => {
     const { camera: shown, scene } = scenePass,
       restore = showWhole(scene);
+    // A mirrored mesh takes a pipeline of its own, told by its matrix. The game
+    // brings the matrices up to date itself, with each frame, so three does not.
+    scene.updateMatrixWorld();
     scenePass.camera = camera;
     const compiled = takingDepth(renderer, () => scenePass.compileAsync(renderer));
     scenePass.camera = shown;

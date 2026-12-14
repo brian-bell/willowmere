@@ -32,7 +32,7 @@ const TAU = Math.PI * 2;
 // Spacing of the ground mesh's vertices, in metres.
 const GROUND_STEP = 0.4;
 
-// The sun's direction across the ground (main.js's sun stands at -16, 32, 15).
+// The sun's direction across the ground (src/game/daylight.js's sun stands at -16, 32, 15).
 const SUN = new Float32Array([-16, 32, 15].map((v) => v / Math.hypot(16, 32, 15)));
 
 const smooth = (a, b, x) => {

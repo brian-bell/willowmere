@@ -1,5 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { showCameraControls } from "./camera-controls.js";
+import { testOnEach } from "./pages.js";
 
 const shadow = (page) =>
   page.evaluate(() => window.__willowmere.getDiagnostics().shadow);
@@ -8,13 +9,11 @@ const extent = ({ bounds: [left, right, bottom, top] }) => [
   top - bottom,
 ];
 
-test("sun shadows fit the view in whole texels and keep eye-level detail", async ({
-  page,
-}) => {
+testOnEach("sun shadows fit the view in whole texels and keep eye-level detail", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await showCameraControls(page);

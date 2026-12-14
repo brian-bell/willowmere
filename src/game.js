@@ -738,6 +738,15 @@ export async function startGame(THREE, createPicture) {
     if (!states.inRoom) scaler.update(now, seconds * 1000);
     loop.advance(seconds, now);
   }
+  await picture.start({
+    frame,
+    restore() {
+      sun.shadow.needsUpdate = true;
+      return doors.interior?.restore();
+    },
+  });
+  // Once the village draws, on either page, so that whoever waits for the hooks
+  // can play.
   window.__willowmere = createDebugApi({
     scene,
     picture,
@@ -774,13 +783,6 @@ export async function startGame(THREE, createPicture) {
     },
     get interior() {
       return doors.interior;
-    },
-  });
-  await picture.start({
-    frame,
-    restore() {
-      sun.shadow.needsUpdate = true;
-      return doors.interior?.restore();
     },
   });
   const startRoom = new URLSearchParams(location.search).get("interior");

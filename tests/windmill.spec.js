@@ -339,14 +339,14 @@ test("the windows inside are the windows outside, each with a floor to look from
 });
 
 // Stands at the windmill's door in the game, with every region streamed in.
-async function atTheDoor(page) {
+async function atTheDoor(page, address) {
   await page.addInitScript(() => {
     localStorage.setItem(
       "willowmere.save.v1",
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [] }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {
     timeout: 600000,
@@ -481,11 +481,11 @@ testOnEach("the ladders climb the tower with the keys, and its brake and window 
   expect(errors).toEqual([]);
 });
 
-test("the door opens the tower, and outside its sails stand where the brake inside stopped them", async ({ page }) => {
+testOnEach("the door opens the tower, and outside its sails stand where the brake inside stopped them", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await atTheDoor(page);
+  await atTheDoor(page, address);
   const { windmill: w } = ORCHARD,
     door = { x: w.x + 1.6, z: w.z + 1.6 };
   await page.evaluate(({ x, z }) => window.__willowmere.moveTo(x, z, 0.8), door);

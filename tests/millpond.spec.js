@@ -12,6 +12,7 @@ import {
 import { createFishing, FISH } from "../src/fishing.js";
 import { sampleWaterField } from "../src/water.js";
 import { collides as blockedBy } from "../src/game/navigation.js";
+import { testOnEach } from "./pages.js";
 
 test("the pond's banks hide its water's edge and meet the lawn level", { tag: "@logic" }, () => {
   const { ground, surface, lawn } = MILLPOND;
@@ -140,16 +141,14 @@ test("a cast waits for a bite, which a timely press lands", { tag: "@logic" }, (
   expect(fishing.active).toBe(false);
 });
 
-test("the millpond streams in with its two water bodies and fishing jetty", async ({
-  page,
-}) => {
+testOnEach("the millpond streams in with its two water bodies and fishing jetty", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await expect
     .poll(async () => (await page.evaluate(() => window.__willowmere.getStreaming())).pending, {

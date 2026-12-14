@@ -37,6 +37,8 @@ export function createShadowPass(sun, scene) {
   return {
     /** Whether every `draw` updates the map; otherwise only one after `shadow.needsUpdate`. */
     live: true,
+    /** How many have been drawn. */
+    maps: 0,
     /** Takes what joins the scene, whole; one left out always casts, in Three's own way. */
     prepare(root) {
       root.traverse((object) => {
@@ -64,6 +66,7 @@ export function createShadowPass(sun, scene) {
       try {
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
+        this.maps++;
       } finally {
         shape.after();
         casters.release();

@@ -198,10 +198,8 @@ testOnEach("pause, photo, free look and returning visits do not leave stuck move
   expect(await page.locator("#bakery-view").count()).toBe(1);
 });
 
-test("bakery door in the village enters the room at walking height", async ({
-  page,
-}) => {
-  await page.goto("/");
+testOnEach("bakery door in the village enters the room at walking height", async ({ page, address }) => {
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   for (let segment = 0; segment < 20; segment++) {

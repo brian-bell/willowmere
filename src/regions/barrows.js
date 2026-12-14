@@ -25,7 +25,7 @@ import {
 import { MILLPOND } from "./millpond-layout.js";
 
 const TAU = Math.PI * 2;
-// The sun's direction across the ground (main.js's sun stands at -16, 32, 15).
+// The sun's direction across the ground (src/game/daylight.js's sun stands at -16, 32, 15).
 const SUN = [-16, 32, 15].map((v) => v / Math.hypot(16, 32, 15));
 // Spacing of the mounds' mesh vertices, in metres.
 const MOUND_STEP = 0.2;

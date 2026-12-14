@@ -1,5 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, Scene } from "three";
 import { casterReachesView, viewWedge } from "../src/game/caster-reach.js";
+import { createCasters } from "../src/game/casters.js";
 
 const FLOOR = -1.4;
 // Straight overhead, so a shadow falls directly under its caster.
@@ -74,4 +76,42 @@ test("a view spanning a half turn or more has no wedge", { tag: "@logic" }, () =
     { x: 0, z: 1 },
   ];
   expect(viewWedge({ x: 0, z: 0 }, { x: 0, z: -1 }, rays, 0.05, 0.5)).toEqual([]);
+});
+
+// With decorative motion off the new renderer keeps the sun's map until what
+// casts in it changes (docs/architecture.md, "The new renderer").
+test("a still world's casters are known to have changed when one comes, goes or moves", { tag: "@logic" }, () => {
+  const scene = new Scene(),
+    visitor = new Group(),
+    body = new Mesh(new BoxGeometry()),
+    flowers = new InstancedMesh(new BoxGeometry(), undefined, 4),
+    ground = new Mesh(new BoxGeometry()),
+    casters = createCasters(scene);
+  body.castShadow = flowers.castShadow = true;
+  visitor.add(body);
+  scene.add(visitor, flowers, ground);
+  for (const mesh of [body, flowers, ground]) casters.add(mesh);
+  const afterwards = (change) => {
+    change();
+    scene.updateMatrixWorld();
+    return [casters.changed(), casters.changed()];
+  };
+  afterwards(() => {});
+  const once = [true, false];
+  expect(afterwards(() => {})).toEqual([false, false]);
+  expect(afterwards(() => visitor.position.set(2, 0, 1)), "the visitor walked").toEqual(once);
+  expect(
+    afterwards(() => {
+      flowers.setMatrixAt(3, new Matrix4().makeTranslation(1, 0, 4));
+      flowers.instanceMatrix.needsUpdate = true;
+    }),
+    "a flower was planted",
+  ).toEqual(once);
+  expect(afterwards(() => (flowers.count = 2)), "two flowers were gathered").toEqual(once);
+  expect(afterwards(() => (visitor.visible = false)), "the visitor was hidden").toEqual(once);
+  expect(afterwards(() => scene.remove(flowers)), "the flowers were taken away").toEqual(once);
+  expect(afterwards(() => ground.position.set(0, -1, 0)), "what casts nothing moved").toEqual([
+    false,
+    false,
+  ]);
 });

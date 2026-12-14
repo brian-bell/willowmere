@@ -1,10 +1,9 @@
-import { test } from "@playwright/test";
-test("welcome quest, interaction, garden, journal, photo mode and persistence", async ({
-  page,
-}) => {
+import { testOnEach } from "./pages.js";
+
+testOnEach("welcome quest, interaction, garden, journal, photo mode and persistence", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await page.waitForTimeout(2500);

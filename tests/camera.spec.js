@@ -1,14 +1,15 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { showCameraControls } from "./camera-controls.js";
+import { testOnEach } from "./pages.js";
 
 const camera = (page) =>
   page.evaluate(() => window.__willowmere.getDiagnostics().camera);
 
-test("yaw wraps, preserves the other view settings, and keeps movement aligned with the view", async ({ page }) => {
+testOnEach("yaw wraps, preserves the other view settings, and keeps movement aligned with the view", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await showCameraControls(page);
@@ -78,10 +79,10 @@ test("yaw wraps, preserves the other view settings, and keeps movement aligned w
   expect(errors).toEqual([]);
 });
 
-test("map tilt preserves heading and zoom, clamps at both limits, and resets", async ({ page }) => {
+testOnEach("map tilt preserves heading and zoom, clamps at both limits, and resets", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await showCameraControls(page);
@@ -120,11 +121,11 @@ test("map tilt preserves heading and zoom, clamps at both limits, and resets", a
   expect(errors).toEqual([]);
 });
 
-test("pan controls move the view without moving the player and recenter independently", async ({ page }) => {
+testOnEach("pan controls move the view without moving the player and recenter independently", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await showCameraControls(page);
@@ -176,9 +177,9 @@ test("pan controls move the view without moving the player and recenter independ
   expect(errors).toEqual([]);
 });
 
-test("tilted map supports click-to-walk and fits mobile screens", async ({ page }) => {
+testOnEach("tilted map supports click-to-walk and fits mobile screens", async ({ page, address }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await showCameraControls(page);
@@ -228,9 +229,9 @@ test("tilted map supports click-to-walk and fits mobile screens", async ({ page 
 });
 
 
-test("map framing and first-person looking remain independent across view switches", async ({ page }) => {
+testOnEach("map framing and first-person looking remain independent across view switches", async ({ page, address }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await showCameraControls(page);
@@ -259,9 +260,9 @@ test("map framing and first-person looking remain independent across view switch
   expect(returned.targetPan).toEqual(framing.targetPan);
 });
 
-test("desktop folds the camera controls behind a button that stays put", async ({ page }) => {
+testOnEach("desktop folds the camera controls behind a button that stays put", async ({ page, address }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   const toggle = page.locator("#camera-toggle");

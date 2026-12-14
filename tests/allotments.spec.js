@@ -23,6 +23,7 @@ import {
 } from "../src/game/allotments.js";
 import { defaultState, loadState } from "../src/game/save.js";
 import { journalEntries } from "../src/content/journal.js";
+import { testOnEach } from "./pages.js";
 
 const A = ALLOTMENTS;
 
@@ -150,7 +151,7 @@ test("a bed is rented, sown, watered, grown and harvested into the basket", { ta
   });
 });
 
-test("the allotments stream in, and a bed is rented, grown, harvested and sold", async ({ page }) => {
+testOnEach("the allotments stream in, and a bed is rented, grown, harvested and sold", async ({ page, address }) => {
   test.setTimeout(1800000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -170,7 +171,7 @@ test("the allotments stream in, and a bed is rented, grown, harvested and sold",
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Standing at the carrot bed puts the allotments' jobs first in the
   // streamer's queue.

@@ -10,6 +10,7 @@ import {
 import { sampleWaterField, waterTimeStep } from "../src/water.js";
 import { clipUnder } from "../src/water-mirror.js";
 import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
+import { testOnEach } from "./pages.js";
 
 // docs/water.md says what the water does. The game's (src/water.js) and the new
 // renderer's (src/render/water.js) must both do it, and look the same.
@@ -222,45 +223,41 @@ async function exercisePools(page, initial) {
   await page.waitForTimeout(300);
 }
 
-test("every village pool shares the model across quality, lighting and paused motion", async ({
+testOnEach("every village pool shares the model across quality, lighting and paused motion", async ({
   page,
+  on,
+  address,
 }) => {
   const errors = watchConsole(page);
   // Refraction targets follow the drawing buffer, so keep its size fixed.
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await reflected(page, "high");
   await page.locator("#start").click();
   const initial = await getWater(page);
-  // Refraction comes from the composer's own scene pass, not a second scene render.
-  expect(initial.refractionSource).toBe("main pass");
-  // It resolves the parts of the screen the surfaces cover, not the whole frame.
-  expect(initial.refractionResolved).toBeGreaterThan(0);
-  expect(initial.refractionResolved).toBeLessThan(1);
+  if (on === "game") {
+    // Refraction comes from the composer's own scene pass, not a second scene render.
+    expect(initial.refractionSource).toBe("main pass");
+    // It resolves the parts of the screen the surfaces cover, not the whole frame.
+    expect(initial.refractionResolved).toBeGreaterThan(0);
+    expect(initial.refractionResolved).toBeLessThan(1);
+  }
   await exercisePools(page, initial);
-  const last = await getWater(page);
-  expect(last.refraction).toEqual([700, 950]);
-  expect(last.refractionSource).toBe("main pass");
+  if (on === "game") {
+    const last = await getWater(page);
+    expect(last.refraction).toEqual([700, 950]);
+    expect(last.refractionSource).toBe("main pass");
+  }
+  // Every pool still holds a fluid, moving inside its banks on its new grid.
+  for (const id of ["river", "fountain-lower", "fountain-upper"]) {
+    const field = await page.evaluate((id) => window.__willowmere.inspectWater(id), id);
+    expect(field.finite).toBe(true);
+    expect(field.maxVelocity).toBeGreaterThan(0);
+    expect(field.dryError).toBe(0);
+  }
   expect(errors).toEqual([]);
 });
 
-for (const [backend, query] of Object.entries(BACKENDS)) {
-  test(`the new page's pools share the model too, on ${backend}`, async ({ page }) => {
-    await skipWithoutWebGPU(page, backend);
-    const errors = watchConsole(page);
-    await page.goto(`/next.html?resolution=fixed${query}`);
-    await expect(page.locator("#loading")).toHaveClass(/loaded/);
-    await reflected(page, "high");
-    await exercisePools(page, await getWater(page));
-    // Every pool still holds a fluid, moving inside its banks on its new grid.
-    for (const id of ["river", "fountain-lower", "fountain-upper"]) {
-      const field = await page.evaluate((id) => window.__willowmere.inspectWater(id), id);
-      expect(field.finite).toBe(true);
-      expect(field.maxVelocity).toBeGreaterThan(0);
-      expect(field.dryError).toBe(0);
-    }
-    expect(errors).toEqual([]);
-  });
-
+for (const [backend, query] of Object.entries(BACKENDS))
   test(`the study renders each camera angle and blue hour with live, stable fields on ${backend}`, async ({
     page,
   }) => {
@@ -289,7 +286,6 @@ for (const [backend, query] of Object.entries(BACKENDS)) {
     await page.screenshot({ path: `output/water-blue-hour-${backend}.png` });
     expect(errors).toEqual([]);
   });
-}
 
 test("the game's water retains its optical model without float color attachments", async ({
   page,
@@ -311,11 +307,12 @@ test("the game's water retains its optical model without float color attachments
   ).toEqual([]);
 });
 
-test("first person's reflections draw only where each surface lies, in the same texture", async ({
+testOnEach("first person's reflections draw only where each surface lies, in the same texture", async ({
   page,
+  address,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {

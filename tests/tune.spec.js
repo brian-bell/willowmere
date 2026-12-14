@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { testOnEach } from "./pages.js";
 
 // Reads the diagnostics once frames have rendered with the current settings.
 // Water reflections are captured on a clock, at most one body's a frame (each
@@ -19,13 +20,11 @@ const diagnostics = (page) =>
 const tune = (page, settings) =>
   page.evaluate((settings) => window.__willowmere.tune(settings), settings);
 
-test("tune toggles each outdoor override and null restores the defaults", async ({
-  page,
-}) => {
+testOnEach("tune toggles each outdoor override and null restores the defaults", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 10);
   // Every comparison below is against the base frame, so the regions must have
   // finished streaming in first: their trees join the leaf count and their

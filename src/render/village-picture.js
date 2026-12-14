@@ -16,6 +16,7 @@ export async function createVillagePicture({ canvas, scene, cameras }) {
   let camera = cameras[0],
     bloom = true,
     samples = SAMPLES,
+    water = null,
     running = null;
   // The pipeline draws the scene into a multisampled target of its own, and only
   // a full-screen pass reaches the canvas.
@@ -28,6 +29,7 @@ export async function createVillagePicture({ canvas, scene, cameras }) {
           renderer = next;
           pipeline = createDrawing();
           if (!running) return;
+          water.restore();
           await running.restore();
           await begin();
         },
@@ -63,7 +65,7 @@ export async function createVillagePicture({ canvas, scene, cameras }) {
     },
     shading: tslShading,
     createSky,
-    createWater: createWaterSystem,
+    createWater: (...where) => (water = createWaterSystem(...where)),
     createLampLight,
     createShadowPass: createFrameShadow,
     setCamera(next) {
