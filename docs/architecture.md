@@ -10,11 +10,11 @@ Where Willowmere's code lives, how the world beyond the village plugs in, and ho
 - `pub-study.html` loads `src/pub-study.js`, the design study for The Drowsy Heron, the inn on the market square. It is part of the production build. See [The Drowsy Heron](#the-drowsy-heron).
 - The settings dialog lists the studies: a button into the bakery interior and links to the three study pages.
 
-All art and audio are generated in code. `vite.config.js` splits Three.js into its own chunk, and each region's builder loads with `import()`, so it gets a chunk of its own.
+All art and audio are generated in code. `vite.config.js` splits Three.js into its own chunk, and each region's builder and each walkable room loads with `import()`, so it gets a chunk of its own.
 
 ## The outdoor game
 
-`src/main.js` wires the outdoor game together: renderer, scene and lights, input, first person, the transitions into the walkable rooms and the frame loop. Each subsystem it coordinates is a factory in `src/game/`:
+`src/main.js` wires the outdoor game together: renderer, scene and lights, what each action and change of state does, the transitions into the walkable rooms, and the order of a step and of a picture. It runs on [the engine](#the-engine), and each subsystem it coordinates is a factory in `src/game/`:
 
 | Module | Owns |
 | --- | --- |
@@ -22,7 +22,8 @@ All art and audio are generated in code. `vite.config.js` splits Three.js into i
 | `overview-camera.js` | yaw, tilt, pan, zoom and follow |
 | `shadows.js`, `shadow-pass.js` | fitting the sun's shadow to the view, and drawing its map before the main pass |
 | `detail.js` | which levels of detail each zoom and distance draws, as pure thresholds |
-| `navigation.js` | collision and route finding |
+| `navigation.js` | where the map lets the player walk, and route finding |
+| `walk.js` | walking outdoors: along the screen's axes or a click's route from above, wherever the visitor faces at eye level, and the footfalls |
 | `save.js` | the visit's progress in browser storage: a versioned save, merged field by field into the defaults, with migrations for changed fields |
 | `hud.js` | toasts, the quest card, conversations and the journal |
 | `activities.js` | quests, flowers, fishing, the orchard harvest, the market's deliveries and stalls, birdwatching at the marsh's hide, pressing the old wood's flowers, the allotment beds, the quarry's fossils, the line Miss Juniper's pupils shout when the player scores |
@@ -36,11 +37,34 @@ All art and audio are generated in code. `vite.config.js` splits Three.js into i
 
 Game text lives in `src/content/` (journal, landmarks, neighbours, and one file per region with residents). Keep new logic out of `main.js`: add it to the module it belongs to, or a new one, and keep pure decisions free of three.js and the DOM so `@logic` tests can run them in Node.
 
+### The engine
+
+`src/engine/` holds what the village and the rooms share. Only `input.js` touches the DOM; the rest are pure and type-checked, and `tests/engine.spec.js` plays them without a browser.
+
+| Module | Owns |
+| --- | --- |
+| `loop.js` | the clock: 60 steps a second whatever the frame rate, then one picture |
+| `blend.js` | the picture between the last two steps: `mix`, `mixAngle` and `createTrack` |
+| `states.js` | where the visit stands (title, village, a room's door, a room), the village's view, the overlays on top (dialogue, journal, pause, photo), and which actions each accepts |
+| `actions.js` | the action map: what each key means, what is held, the thumbstick and turns of the head |
+| `input.js` | the keyboard and pointer adapters, pointer lock included |
+| `character.js` | the visitor's body: pace, collision and sliding, the ladder's line, where they look |
+| `colliders.js` | the collision test for every shape, and the grid that files the outdoor colliders by map chunk |
+| `events.js` | the three events modules tell each other: `quest`, `save` and `sound` |
+
+`renderer.setAnimationLoop` calls the loop with the time since the last frame. It runs the steps that time covers, then draws once, `alpha` of the way between the last two steps. **Rules go in a step** (`step(dt)`, always 1/60 s): walking, residents who turn or stroll, the deer, the football match, fishing, growing, notes that time out. **Looks go in the picture** (`draw` or `update`): a pose, a swaying branch, a colour easing toward dusk. A step never asks how long the frame was, so a slow computer sees fewer pictures of the same events. A frame counts for at most 0.25 s, and time with the page hidden is not played.
+
+Something that moves in steps keeps its last two: call `mark()` at the start of the step and draw `at(alpha)`, from `createTrack`. After a move that must not show as a slide, such as entering a room, call `jump()`.
+
+Input waits in a queue with the time it happened, and the step that covers that time takes it up, so a slow frame's steps each see the keys as they were. Presses (E, J, a tool) act at once. The head turns in the frame that brought the pointer's move; the next step then takes it up. Game code asks `actions` for an action and never for a key: to add one, name it in `KEYS`, say which states accept it in `states.js`, and answer it with `actions.on(name, …)`.
+
+A change of state goes through `states` (`knock`, `enter`, `leave`, `setView`, `open`, `close` and so on), which refuses one that cannot happen from where the visit stands. `main.js` listens with `states.on` to let go of every held key when the state changes.
+
 ### Touch mode
 
 iPhones, iPads (including iPads whose Safari reports a Mac) and other devices whose main pointer is a finger start in touch mode; settings' Controls choice, or `?touch=1` / `?touch=0`, overrides it. Touch mode puts the class `touch` on `<html>`, and every rule for it in the stylesheets hangs off that class, so a desktop, which never gets it, keeps the mouse and keyboard controls exactly as they are. Elements marked `touch-only` or `desktop-only` show in one mode only.
 
-In touch mode `touch-controls.js` reads the canvas instead of `main.js`'s mouse handlers: in the village view a tap walks or talks (on lifting, so a drag is not a tap), one finger pans, two pinch to zoom, twist to turn and slide up or down to tilt, and Reset view puts the view back; in first person, and in every room, a thumbstick takes a finger landing in the lower left, and any other finger looks around. The page itself neither scrolls, bounces nor zooms; `#game` is inset by the safe area, so the HUD clears the notch and the home bar while the scene fills the screen. `public/manifest.webmanifest` and the icons that `node scripts/make-icons.mjs` draws let the game open full screen from the Home Screen.
+In touch mode `touch-controls.js` reads the canvas instead of the engine's pointer adapter, and feeds the same actions: in the village view a tap walks or talks (on lifting, so a drag is not a tap), one finger pans, two pinch to zoom, twist to turn and slide up or down to tilt, and Reset view puts the view back; in first person, and in every room, a thumbstick takes a finger landing in the lower left, and any other finger looks around. The page itself neither scrolls, bounces nor zooms; `#game` is inset by the safe area, so the HUD clears the notch and the home bar while the scene fills the screen. `public/manifest.webmanifest` and the icons that `node scripts/make-icons.mjs` draws let the game open full screen from the Home Screen.
 
 ## The world
 
@@ -55,7 +79,7 @@ In touch mode `touch-controls.js` reads the canvas instead of `main.js`'s mouse 
 - People: a resident's definition (in `src/life.js`, or `src/content/` for those who stream in with a region) carries a look: `garment`, `hat`, `hairStyle`, `apron`, `carry` and so on, and an unknown name throws. `src/people/index.js` assembles a figure and animates it, `clothes.js` covers neck to boots, `heads.js` faces, hair and hats, `props.js` what is held or worn, `kit.js` the verbs they build with, and `shapes.js` the shared shapes. Clothes are laid over a body's profile (`panel`), so they follow its curve. Only `walks` keeps hips, knees and elbows; everyone else's fold into the parts that move, so a standing figure is five batches and a contact shadow. A shape's `tone` attribute paints pleats, combed hair and plaited straw into the vertex colours when the batches merge, for no draw or texture.
 - Presentation: `src/bloom.js` (quarter-resolution bloom), `src/scene-target.js` (the format of the target a scene draws into), `src/effects.js` (gathering, planting and watering particles), `src/visibility.js` (the player's silhouette behind scenery), `src/audio.js` (synthesized ambience), `src/icons.js` and `src/style.css`.
 - Water: `src/water.js`, `src/water-shaders.js` and `src/water-bounds.js` (the parts of the screen refraction resolves), described in [Water](water.md).
-- The walkable rooms: `src/interior.js` and `src/interior.css` (camera, input, interactions, postprocessing, pause menu, entry and exit, shared by every room), `src/interior-movement.js` (grounded movement, furniture collision and keeping to a ladder), `src/interior-ao.js` (the rooms' contact occlusion, which the pub's study also uses), `src/interior-kit.js` (the rooms' seeded random stream, materials, primitives, `paintFlat`, which folds flat colours into a few vertex-coloured materials, and the bake that merges a dressed room by material), and one builder per room: `src/bakery.js` (The Daily Loaf), `src/rosewood.js` (your cottage: hall, living room, bedroom, kitchen and back garden, and Bark), `src/pub/room.js` (The Drowsy Heron), `src/windmill/room.js` (the old windmill), `src/post-office/room.js` (the post office), `src/thistledown/room.js` (the B&B), `src/copper-kettle/room.js` (the tea room) and `src/mill/room.js` (Willow Mill). A room returns its scene, shadowing lights, walkable layout, the points E answers at, and `update`; it may add `interact(point)` for activities, `takeNote()` for things that happen on their own, `staticShadows` when nothing that moves casts a shadow, and `diagnostics()`. A new room is a builder plus one line in `ROOMS` in `src/interior.js` and in `INTERIOR_NAMES` in `src/main.js`; its words go in `src/content/<room>.js`.
+- The walkable rooms: `src/rooms.js` (the list of rooms, and what a room's builder returns), `src/interior.js` and `src/interior.css` (camera, interactions, postprocessing, pause menu, entry and exit, shared by every room), `src/interior-movement.js` (the engine's character at an indoor pace, inside a room's walls), `src/interior-ao.js` (the rooms' contact occlusion, which the pub's study also uses), `src/interior-kit.js` (the rooms' seeded random stream, materials, primitives, `paintFlat`, which folds flat colours into a few vertex-coloured materials, and the bake that merges a dressed room by material), and one builder per room: `src/bakery.js` (The Daily Loaf), `src/rosewood.js` (your cottage: hall, living room, bedroom, kitchen and back garden, and Bark), `src/pub/room.js` (The Drowsy Heron), `src/windmill/room.js` (the old windmill), `src/post-office/room.js` (the post office), `src/thistledown/room.js` (the B&B), `src/copper-kettle/room.js` (the tea room) and `src/mill/room.js` (Willow Mill). A room returns its scene, shadowing lights, walkable layout, the points E answers at, and `update`, which draws it; it may add `step(dt, walker)` for its rules, `interact(point)` for activities, `takeNote()` for things that happen on their own, `staticShadows` when nothing that moves casts a shadow, and `diagnostics()`. Each builder is a chunk of its own, fetched with `src/interior.js` when a door first opens. A new room is a builder plus one entry in `ROOMS` in `src/rooms.js`; its words go in `src/content/<room>.js`.
 
 ## Regions
 
@@ -64,7 +88,7 @@ Each area beyond the village (the millpond, the orchard hill, the inn, the marke
 A region has two halves:
 
 - **A layout module** (`*-layout.js`), loaded with the village and free of three.js. It exports the registry entry: label area, ground box, terrain height, decks, water, colliders, grass and planting masks, and `stream`. Anything whose shape matters before the meshes arrive lives here. Colliders can be a shape (`{ minX, maxX, minZ, maxZ, blocks(x, z, r) }`), which `blocked()` tests only inside its box.
-- **A builder** that `stream(T, world, game)` loads with `import()` once the village is on screen. It resolves to `{ jobs, ...api }`. Each job is `{ x, z, step(deadline) }`: `step` works until `performance.now()` passes the deadline and returns nothing to be called again, or the finished objects. The rest of the object goes to the region's game logic through `activities.regionLoaded`. `game` carries `life`, for residents (`life.addResident`), and `dusk()`, how far into blue hour the day is.
+- **A builder** that `stream(T, world, game)` loads with `import()` once the village is on screen. It resolves to `{ jobs, ...api }`. Each job is `{ x, z, step(deadline) }`: `step` works until `performance.now()` passes the deadline and returns nothing to be called again, or the finished objects. The rest of the object goes to the region's game logic through `activities.regionLoaded`. `game` carries `life`, for residents (`life.addResident`), `visitor`, whose `position` is where the player stands, `dusk()`, how far into blue hour the day is, and `between()`, how far the picture stands between the last two steps.
 
 Builders make their structures with the shared parts kit in `src/regions/kit.js` (painted boxes, posts, beams, rods and glass, merged into one vertex-coloured mesh plus one glass mesh) and their paths with `src/regions/lines.js`, rather than their own helpers. They register meshes with `world.addStreamed(mesh, { detail })`, animations with `world.animate(x, z, update)` and lamps with `world.addLamps`, seed their layout with `chunkRandom(cx, cz)` and seat placements on `terrainHeight(x, z)`. Trees on raised ground share the village trees' resources through `world.trees`, as `src/regions/orchard.js` shows. [Rendering performance](performance.md#checklist-for-changes) lists the rules that keep a streamed region cheap.
 
@@ -84,7 +108,7 @@ The map's south-west corner, south of the old wood and west of the allotments. `
 
 The map's south-east corner, south of the market lane and east of the marsh, on the open country's flat grass. `src/regions/school-layout.js` places the schoolroom (a tall stone room with a cross gable, a bellcote and a porch), the two-storey schoolhouse against its east gable, the tarmac playground in front, the football pitch beyond, the railings round the lot with the gate in their north side, and the path from the market's footpath to the gate; its colliders, grass and planting masks load with the village.
 
-`src/regions/school.js` streams in four jobs: the grounds (pitch stripes and lines, tarmac, chalked hopscotch and the gravel path), the schoolroom with its sign and Miss Juniper, the schoolhouse with the fences, swings, goals and the rest, and the children. `src/regions/school-kids.js` builds the eleven children a child per slice: each one's people-kit parts are bound rigidly to bones of one shared skeleton, so all of them draw as one skinned mesh up close and one coarser skinned mesh far out (`world.farDetail()` says which), with their contact shadows in one instanced mesh. Eight play the match in `src/game/school.js` (each side a keeper and three runners); the others are on a swing, with a skipping rope and at hopscotch. The match only moves while the pitch is in view. The player kicks the ball by walking into it, and a goal they score earns a line from `src/content/school.js`.
+`src/regions/school.js` streams in four jobs: the grounds (pitch stripes and lines, tarmac, chalked hopscotch and the gravel path), the schoolroom with its sign and Miss Juniper, the schoolhouse with the fences, swings, goals and the rest, and the children. `src/regions/school-kids.js` builds the eleven children a child per slice: each one's people-kit parts are bound rigidly to bones of one shared skeleton, so all of them draw as one skinned mesh up close and one coarser skinned mesh far out (`world.farDetail()` says which), with their contact shadows in one instanced mesh. Eight play the match in `src/game/school.js` (each side a keeper and three runners); the others are on a swing, with a skipping rope and at hopscotch. The match plays on out of sight, a step at a time; the children are posed only while the pitch is in view. The player kicks the ball by walking into it, and a goal they score earns a line from `src/content/school.js`.
 
 ## The Drowsy Heron
 
@@ -165,6 +189,8 @@ Browser tests drive the game through `window.__willowmere` (`src/game/debug-api.
 | Spec | Covers |
 | --- | --- |
 | `smoke` | the village loads, draws and starts without errors (CI) |
+| `engine` | the engine (logic): the same inputs give the same positions at any frame rate, each change of state, what each key means in each state, the collider grid and the events |
+| `rooms` | the build gives each room a chunk of its own (logic) |
 | `village` | the welcome quest, interactions, garden, journal, photo mode and saved progress |
 | `journal`, `save` | the journal's entries; saving, loading, old saves and blocked storage |
 | `camera`, `first-person`, `mobile` | the overview camera, first person, and the phone HUD and touch mode's gestures and thumbstick |
