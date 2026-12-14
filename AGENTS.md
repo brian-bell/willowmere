@@ -23,7 +23,7 @@ Willowmere is a browser game built with Three.js and Vite. The main page is `ind
 - `src/main.js` only wires the outdoor game together; its subsystems are factories in `src/game/`, and game text lives in `src/content/`. Keep new logic out of `main.js`: add it to the module it belongs to, or a new one, and keep pure decisions free of three.js and the DOM so `@logic` tests can run them.
 - Read the map's bounds, chunk grid, regions and terrain height from `src/world-layout.js` instead of hard-coding them.
 - A region beyond the village is a `*-layout.js` module, a builder that streams in, and one line in the registry `src/regions/index.js`. Builders make structures with the shared parts kit in `src/regions/kit.js` rather than their own helpers.
-- Read `docs/water.md` before changing `src/water.js` or `src/water-shaders.js`.
+- Read `docs/water.md` before changing the water: `src/water*.js` or `src/render/water*.js`.
 - Art and audio are generated in code. Keep changes compatible with the existing WebGL and browser-based test setup.
 
 ## Ship
