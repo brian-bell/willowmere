@@ -1,29 +1,10 @@
 import { test, expect } from "@playwright/test";
+import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { showCameraControls } from "./camera-controls.js";
 
 // /next.html draws the village's scenery on WebGPURenderer, on WebGPU or on its
 // WebGL 2 backend, and shows the world the game shows (docs/architecture.md,
 // "The new renderer").
-
-const BACKENDS = { webgpu: "", webgl: "&backend=webgl" };
-
-/** The page's errors and warnings from here on. */
-function watchConsole(page) {
-  const complaints = [];
-  page.on("pageerror", (error) => complaints.push(String(error)));
-  page.on("console", (message) => {
-    if (["error", "warning"].includes(message.type())) complaints.push(message.text());
-  });
-  return complaints;
-}
-
-async function skipWithoutWebGPU(page, backend) {
-  if (backend !== "webgpu") return;
-  // Asked on the server's own origin: WebGPU needs a secure context.
-  await page.goto("/package.json");
-  const adapter = await page.evaluate(async () => !!(await navigator.gpu?.requestAdapter()));
-  test.skip(!adapter, "This browser has no WebGPU.");
-}
 
 const diagnostics = (page) => page.evaluate(() => window.__willowmere.getDiagnostics());
 const frames = (page, count) =>
@@ -75,15 +56,6 @@ async function blocks(page) {
     context.drawImage(small, 0, 0);
     return [...context.getImageData(0, 0, width, height).data].filter((_, i) => i % 4 < 3);
   }, png.toString("base64"));
-}
-
-/** How far apart two pictures' blocks are, of 255: on average, and in the worst. */
-function distance(a, b) {
-  const apart = a.map((value, i) => Math.abs(value - b[i]));
-  return {
-    mean: apart.reduce((sum, value) => sum + value) / apart.length,
-    most: Math.max(...apart),
-  };
 }
 
 for (const backend of Object.keys(BACKENDS)) {
@@ -159,19 +131,28 @@ for (const backend of Object.keys(BACKENDS)) {
 
   test(`${backend} draws the same picture as the game`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
-    // Beside a lamp on the way to the kitchen garden, with no water or people
-    // in view: light, shade, leaves and sky by day, and the lamps at blue hour.
+    // Two places with no people in view: beside a lamp on the way to the kitchen
+    // garden, for light, shade, leaves and sky by day and the lamps at blue
+    // hour; and on the river's bank, for the water.
+    const places = { lamp: [-8, 14, -2.4], river: [8.4, 12, 0.9] };
     const shoot = async () => {
+      const pictures = {},
+        visit = async (hour) => {
+          for (const [place, pose] of Object.entries(places)) {
+            await page.evaluate((pose) => window.__willowmere.moveTo(...pose), pose);
+            await page.waitForTimeout(500);
+            pictures[`${place} by ${hour}`] = await blocks(page);
+          }
+        };
       await page.locator("#view-toggle").click();
-      await page.evaluate(() => window.__willowmere.moveTo(-8, 14, -2.4));
-      await page.waitForTimeout(500);
-      const day = await blocks(page);
+      await visit("day");
       await page.locator("#settings").click();
       await page.locator("#day-select").selectOption("dusk");
       await page.locator("#settings-dialog .close-modal").click();
       // The light eases over; after six seconds a ten-thousandth of it is left.
       await page.waitForTimeout(6000);
-      return { day, dusk: await blocks(page) };
+      await visit("dusk");
+      return pictures;
     };
     await openStill(page, backend);
     const next = await shoot();
@@ -185,12 +166,12 @@ for (const backend of Object.keys(BACKENDS)) {
     await page.locator("#start").click();
     await showCameraControls(page);
     const game = await shoot();
-    for (const hour of ["day", "dusk"]) {
-      const { mean, most } = distance(game[hour], next[hour]);
-      // Measured: half a level, and 23 in the block where some of the game's
-      // wildflowers stand.
-      expect(mean, hour).toBeLessThan(1);
-      expect(most, hour).toBeLessThan(40);
+    for (const [view, colours] of Object.entries(game)) {
+      const { mean, most } = distance(colours, next[view]);
+      // Measured: two thirds of a level, and 23 in the block where some of the
+      // game's wildflowers stand.
+      expect(mean, view).toBeLessThan(1);
+      expect(most, view).toBeLessThan(40);
     }
   });
 
@@ -270,9 +251,10 @@ test("the sun's map is drawn again only when something in it may have changed", 
       },
       { count, pose },
     );
-  // At the grove, first along its edge and then back over the village.
+  // At the grove, first along its edge and then back towards the village, but
+  // not its water, whose reflections would count too.
   await draws(4, [-14, 12, 0]);
-  const [turning, ...after] = await draws(6, [-14, 12, Math.PI]),
+  const [turning, ...after] = await draws(6, [-14, 12, -2.8]),
     [still] = after;
   expect(after).toEqual(Array(5).fill(still));
   expect(turning).toBeGreaterThan(still);

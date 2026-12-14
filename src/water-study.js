@@ -1,22 +1,21 @@
-import * as T from "three";
+import * as T from "three/webgpu";
+import { shadow } from "three/tsl";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { createWaterSystem } from "./water.js";
+import { createLampPool } from "./render/lamps.js";
+import { createPipeline } from "./render/pipeline.js";
+import { createRenderer } from "./render/renderer.js";
+import { tslShading } from "./render/shading.js";
+import { createWaterSystem } from "./render/water.js";
 import { createWorld } from "./world.js";
 
 const scene = new T.Scene();
 scene.background = new T.Color("#abc2a1");
 scene.fog = new T.FogExp2("#abc2a1", 0.003);
-const renderer = new T.WebGLRenderer({
-  antialias: true,
-  preserveDrawingBuffer: true,
-});
+// Only the pipeline's full-screen pass reaches the canvas.
+const renderer = await createRenderer({ antialias: false, depth: false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
 renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = T.SRGBColorSpace;
-renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 const camera = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 150);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -38,12 +37,20 @@ Object.assign(sun.shadow.camera, {
 });
 sun.shadow.bias = -0.00015;
 sun.shadow.normalBias = 0.035;
+// The water reads the shadow the scene is lit with, so they must share its node.
+sun.shadow.shadowNode = shadow(sun);
 const hemi = new T.HemisphereLight("#eaf2df", "#607b66", 1.5);
 const fill = new T.DirectionalLight("#dae9ec", 0.6);
 fill.position.set(15, 14, -20);
 scene.add(sun, sun.target, hemi, fill, new T.AmbientLight("#ccdabb", 0.22));
-const world = createWorld(T, scene, { createWater: createWaterSystem });
-world.lightByLamps(scene);
+const world = createWorld(T, scene, {
+    createWater: (scene) => createWaterSystem(scene, { sun }),
+    shading: tslShading,
+  }),
+  lampPool = createLampPool(world.lanterns),
+  pipeline = createPipeline(renderer, scene, camera);
+scene.add(lampPool.light);
+pipeline.setBloom(false);
 const views = {
   river: { position: [17.0, 6.5, 14.5], target: [12, 0, 8.4] },
   fountain: { position: [2.5, 3.7, 7.0], target: [-1, 0.65, 2.5] },
@@ -74,6 +81,7 @@ $("#light").onchange = (e) => {
   scene.background.set(dusk ? "#566782" : "#abc2a1");
   scene.fog.color.copy(scene.background);
   world.lightLanterns(dusk ? 1 : 0);
+  lampPool.update();
 };
 $("#quality").onchange = (e) => {
   world.water.setQuality(e.target.value);
@@ -141,9 +149,7 @@ addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
-renderer.info.autoReset = false;
-function animate(now) {
-  requestAnimationFrame(animate);
+renderer.setAnimationLoop((now) => {
   const dt = Math.min((now - last) / 1000, 0.045);
   last = now;
   if (document.hidden) return;
@@ -152,11 +158,9 @@ function animate(now) {
     world.update(dt, elapsed);
   }
   controls.update();
-  renderer.info.reset();
-  world.water.render(renderer, camera, { dt, dusk, sun });
-  renderer.render(scene, camera);
-}
-requestAnimationFrame(animate);
+  world.water.render(renderer, camera, { dt, dusk });
+  pipeline.render();
+});
 window.__waterStudy = {
   diagnostics: () => world.water.diagnostics(),
   inspect: (id) => world.water.inspect(renderer, id),

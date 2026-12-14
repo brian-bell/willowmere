@@ -6,7 +6,7 @@ import { build } from "vite";
 
 const PAGES = {
   "index.html": "WebGLRenderer",
-  "water-study.html": "WebGLRenderer",
+  "water-study.html": "WebGPURenderer",
   "pub-study.html": "WebGLRenderer",
   "next.html": "WebGPURenderer",
   "tree-study.html": "WebGPURenderer",

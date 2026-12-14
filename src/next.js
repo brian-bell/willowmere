@@ -1,6 +1,6 @@
 // next.html: the village's scenery on WebGPURenderer, beside the game, which
-// draws with WebGLRenderer until everything in it has moved here. The water,
-// the people, the country around the village and the rooms are still to come.
+// draws with WebGLRenderer until everything in it has moved here. The people,
+// the country around the village and the rooms are still to come.
 
 import * as THREE from "three/webgpu";
 import "./style.css";
@@ -25,6 +25,7 @@ import { backendOf, createRenderer } from "./render/renderer.js";
 import { tslShading } from "./render/shading.js";
 import { createFrameShadow } from "./render/shadows.js";
 import { createSky } from "./render/sky.js";
+import { createWaterSystem } from "./render/water.js";
 import { createWorld } from "./world.js";
 import { WORLD } from "./world-layout.js";
 
@@ -53,19 +54,10 @@ const overview = createOverviewCamera({
 });
 
 const daylight = createDaylight(scene, (sun) => createSky(THREE, sun));
-// The brook, the fountain and the basins tell the water where they are; until
-// it is drawn here their beds stay dry, and the lily pads keep still.
-const undrawnWater = () => ({
-  time: 0,
-  addBody() {},
-  addSource() {},
-  addJet() {},
-  excludeFromCaptures() {},
-  excludeFromFarCaptures() {},
-  setFarCaptures() {},
-  update() {},
-});
-const world = createWorld(THREE, scene, { createWater: undrawnWater, shading: tslShading }),
+const world = createWorld(THREE, scene, {
+    createWater: (scene) => createWaterSystem(scene, { sun: daylight.sun }),
+    shading: tslShading,
+  }),
   lampPool = createLampPool(world.lanterns);
 scene.add(lampPool.light);
 const sunShadow = createSunShadow({
@@ -121,6 +113,7 @@ function resize() {
 function setQuality(quality) {
   scaler.reset(quality);
   sunShadow.setMapSize(quality, states.firstPerson);
+  world.water.setQuality(quality);
   pipeline.setBloom(overrides.bloom ?? quality !== "performance");
   resize();
 }
@@ -234,6 +227,7 @@ function draw({ dt, time, alpha }) {
 
   sunShadow.fit({ firstPerson, yaw: p.yaw, targetYaw: overview.targetYaw });
   scene.updateMatrixWorld();
+  world.water.render(renderer, camera, { dt, dusk });
   // Shrubs cast with their coarse leaves.
   sunShadow.draw(renderer, { moving: motion, camera, shape: world.bushes.shadowLevel });
   pipeline.render();
@@ -269,6 +263,8 @@ window.__willowmere = {
     position: camera.position.toArray(),
   }),
   getSceneryFingerprint: () => scenicPrint(world.scenery),
+  getWater: () => world.water.diagnostics(),
+  inspectWater: (id) => world.water.inspect(renderer, id),
   getDiagnostics: () => ({
     backend: backendOf(renderer),
     frames,

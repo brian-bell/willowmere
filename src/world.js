@@ -23,7 +23,8 @@ import { buildRears } from "./village/rears.js";
 // the collision layout shared with the regions, the chunk bake, and what the
 // game and streamed regions read and register with. The two renderers draw the
 // water and the wind each in their own way: `createWater(scene)` makes the
-// water (src/water.js) and `shading` the moving materials (src/scenery-shading.js).
+// water (src/water.js or src/render/water.js) and `shading` the moving materials
+// (src/scenery-shading.js or src/render/shading.js).
 export function createWorld(T, scene, { createWater, shading = glslShading }) {
   const initialChildren = new Set(scene.children);
   const water = createWater(scene);

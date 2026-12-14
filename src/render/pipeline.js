@@ -10,9 +10,12 @@ import { showWhole } from "./whole.js";
 // well as by its strength; this one does not, so its strength takes both in.
 const BLOOM = { strength: 0.19 * 0.57, radius: 0.65, threshold: 1.15 };
 
+/** How many samples each pixel of the scene takes. */
+export const SAMPLES = 4;
+
 export function createPipeline(renderer, scene, camera) {
   const pipeline = new RenderPipeline(renderer),
-    scenePass = pass(scene, camera, { samples: 4 }),
+    scenePass = pass(scene, camera, { samples: SAMPLES }),
     glow = bloom(scenePass, BLOOM.strength, BLOOM.radius, BLOOM.threshold),
     withGlow = scenePass.add(glow);
   pipeline.outputNode = withGlow;
