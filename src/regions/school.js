@@ -584,9 +584,14 @@ function fences(k, fine) {
     k.box(COLOR.quoin, x, 0.7, S.fence.minZ, 0.4, 1.4, 0.4);
     k.box(COLOR.stoneDark, x, 1.44, S.fence.minZ, 0.48, 0.08, 0.48);
     k.ball(COLOR.quoin, x, 1.6, S.fence.minZ, 0.15);
-    k.placed(g.x + s * g.halfWidth, 0, S.fence.minZ + 0.05, s * 1.35, () => {
+    // Each kit moves only its own parts, so the rails and the uprights are
+    // both placed on the hinge.
+    const hinge = [g.x + s * g.halfWidth, 0, S.fence.minZ + 0.05, s * 1.35];
+    k.placed(...hinge, () => {
       k.box(COLOR.iron, s * -0.42, 0.25, 0, 0.84, 0.04, 0.03);
       k.box(COLOR.iron, s * -0.42, 1.05, 0, 0.84, 0.04, 0.03);
+    });
+    fine.placed(...hinge, () => {
       for (let i = 0; i <= 6; i++) fine.box(COLOR.iron, s * -(i * 0.14), 0.65, 0, 0.02, 0.8, 0.02);
     });
   }
