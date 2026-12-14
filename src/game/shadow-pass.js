@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { createCasters } from "./casters.js";
 
 // The sun's shadow map, drawn in a step of its own before the main pass. Between
 // the two, what casts can differ from what the view draws: casters whose shadow
@@ -20,37 +21,19 @@ function depthOnlyFor({ isInstancedMesh, instanceColor, isSkinnedMesh }) {
 // program up again whenever the number of lights changes from one render to the next.
 const LIGHTS_ONLY = 31;
 const castsWhole = (material) => !material.alphaTest && !material.alphaToCoverage;
-const shown = (object) => !object || (object.visible && shown(object.parent));
 
 /** Draws `sun`'s map when `draw` is called, and never as part of another render. */
 export function createShadowPass(sun, scene) {
   const { shadow } = sun,
     camera = new THREE.Camera(),
     target = new THREE.WebGLRenderTarget(1, 1, { depthBuffer: false }),
-    sphere = new THREE.Sphere(),
-    // Every mesh, whether it casts now or not: figures and thin detail turn
-    // their shadows on and off as the view zooms.
-    meshes = new Set(),
-    held = [];
+    casters = createCasters(scene);
   scene.traverse((object) => object.isLight && object.layers.enable(LIGHTS_ONLY));
   camera.layers.set(LIGHTS_ONLY);
   // Casters are picked by the shadow camera's layers once it is on any but the
   // first, so they stay the scene's own.
   shadow.camera.layers.enable(LIGHTS_ONLY);
   shadow.autoUpdate = false;
-  scene.addEventListener("childremoved", ({ child }) =>
-    child.traverse((object) => meshes.delete(object)),
-  );
-  function hold(reaches) {
-    for (const object of meshes) {
-      if (!object.castShadow || !object.frustumCulled || !shown(object)) continue;
-      const bounds = object.boundingSphere === undefined ? object.geometry : object;
-      if (!bounds.boundingSphere) bounds.computeBoundingSphere();
-      if (reaches(sphere.copy(bounds.boundingSphere).applyMatrix4(object.matrixWorld))) continue;
-      object.castShadow = false;
-      held.push(object);
-    }
-  }
   return {
     /** Whether every `draw` updates the map; otherwise only one after `shadow.needsUpdate`. */
     live: true,
@@ -58,10 +41,15 @@ export function createShadowPass(sun, scene) {
     prepare(root) {
       root.traverse((object) => {
         if (!object.geometry) return;
-        meshes.add(object);
+        casters.add(object);
         if (!object.customDepthMaterial && [].concat(object.material).every(castsWhole))
           object.customDepthMaterial = depthOnlyFor(object);
       });
+    },
+    /** Lets go of a map of the old size; the next draw makes one of the new. */
+    resize() {
+      shadow.map?.dispose();
+      shadow.map = null;
     },
     /**
      * Draws the map with the casters whose world bounding sphere `reaches`
@@ -71,15 +59,14 @@ export function createShadowPass(sun, scene) {
       if (this.live) shadow.needsUpdate = true;
       if (!shadow.needsUpdate) return;
       const previous = renderer.getRenderTarget();
-      hold(reaches);
+      casters.hold(reaches);
       shape.before();
       try {
         renderer.setRenderTarget(target);
         renderer.render(scene, camera);
       } finally {
         shape.after();
-        for (const object of held) object.castShadow = true;
-        held.length = 0;
+        casters.release();
         renderer.setRenderTarget(previous);
       }
     },

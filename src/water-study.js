@@ -1,5 +1,6 @@
 import * as T from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { createWaterSystem } from "./water.js";
 import { createWorld } from "./world.js";
 
 const scene = new T.Scene();
@@ -41,7 +42,7 @@ const hemi = new T.HemisphereLight("#eaf2df", "#607b66", 1.5);
 const fill = new T.DirectionalLight("#dae9ec", 0.6);
 fill.position.set(15, 14, -20);
 scene.add(sun, sun.target, hemi, fill, new T.AmbientLight("#ccdabb", 0.22));
-const world = createWorld(T, scene);
+const world = createWorld(T, scene, { createWater: createWaterSystem });
 world.lightByLamps(scene);
 const views = {
   river: { position: [17.0, 6.5, 14.5], target: [12, 0, 8.4] },

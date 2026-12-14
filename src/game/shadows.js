@@ -15,7 +15,16 @@ export const SHADOW_MAP_SIZES = {
 // footprint lines up with the map, and its bounds follow the receivers in view in
 // fixed sizes and whole-texel steps, so shadow edges hold still while the view
 // follows or pans and change only in small steps while it zooms.
-export function createSunShadow({ scene, sun, overviewCamera, firstPersonCamera }) {
+//
+// `pass` draws the map; the live renderer's is the default (shadow-pass.js),
+// and src/render/shadows.js has the new renderer's.
+export function createSunShadow({
+  scene,
+  sun,
+  overviewCamera,
+  firstPersonCamera,
+  pass = createShadowPass(sun, scene),
+}) {
   const shadowCamera = sun.shadow.camera;
   // The soil rim's base and the tallest canopy on the highest ground bound every
   // receiver vertically. A view's own ceiling counts only the ground under it,
@@ -56,8 +65,7 @@ export function createSunShadow({ scene, sun, overviewCamera, firstPersonCamera 
     shadowStep = [10, 10];
   let shadowYaw = null;
   // The sun's map draws only what can cast into the view (src/game/caster-reach.js).
-  const pass = createShadowPass(sun, scene),
-    viewFrustum = new THREE.Frustum(),
+  const viewFrustum = new THREE.Frustum(),
     viewMatrix = new THREE.Matrix4(),
     casterPlanes = [],
     cornerRay = new THREE.Vector3(),
@@ -164,8 +172,7 @@ export function createSunShadow({ scene, sun, overviewCamera, firstPersonCamera 
     const size = SHADOW_MAP_SIZES[quality][firstPerson ? "firstPerson" : "overview"];
     if (sun.shadow.mapSize.x === size) return;
     sun.shadow.mapSize.setScalar(size);
-    sun.shadow.map?.dispose();
-    sun.shadow.map = null;
+    pass.resize();
     sun.shadow.needsUpdate = true;
   }
   function fit({ firstPerson, yaw, targetYaw }) {
@@ -267,11 +274,8 @@ export function createSunShadow({ scene, sun, overviewCamera, firstPersonCamera 
     setMapSize,
     /** Takes what joins the scene, whole, before its shadow first draws. */
     prepare: pass.prepare,
-    /**
-     * Draws the map for the view last fitted; `shape` switches what casts
-     * around it ({ before, after }).
-     */
-    draw: (renderer, shape) => pass.draw(renderer, reachesView, shape),
+    /** Draws the map for the view last fitted; the pass says what `how` holds. */
+    draw: (renderer, how) => pass.draw(renderer, reachesView, how),
     /** Stops or resumes redrawing the map every frame (for measuring its cost). */
     setLive(on) {
       if (!on && pass.live) sun.shadow.needsUpdate = true;

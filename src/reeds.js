@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { glslShading } from "./scenery-shading.js";
 
 const TAU = Math.PI * 2;
 
@@ -28,8 +29,8 @@ function seedTexture() {
 
 // Curved ribbons and rounded seed heads share a breeze, including their shadows.
 // Short stretches of each bank are batched separately for reflection culling.
-export function createReeds(placements, bedHeight) {
-  const reeds = createReedBuilder(bedHeight);
+export function createReeds(placements, bedHeight, shading = glslShading) {
+  const reeds = createReedBuilder(bedHeight, { shading });
   for (const placement of placements) reeds.add(placement);
   reeds.merge();
   return { group: reeds.group, update: reeds.update };
@@ -43,53 +44,43 @@ export function createReeds(placements, bedHeight) {
  * segments along each blade, around and along each stem, and round each
  * seed head: the village's reeds, seen close, keep the defaults. `cell`, in
  * metres, batches the plants by square instead of the village's bands.
+ * `shading` makes them sway (src/scenery-shading.js).
  */
 export function createReedBuilder(
   bedHeight,
-  { blade = 16, stem = [9, 6], head = 10, cell = null } = {},
+  { blade = 16, stem = [9, 6], head = 10, cell = null, shading = glslShading } = {},
 ) {
   const group = new T.Group();
   group.name = "Riverbank reeds";
   group.userData.dynamic = true;
   const time = { value: 0 },
     grain = seedTexture();
-  const foliageMaterial = new T.MeshStandardMaterial({
-    vertexColors: true,
-    side: T.DoubleSide,
-    roughness: 0.85,
-  });
-  const headMaterial = new T.MeshStandardMaterial({
-    vertexColors: true,
-    map: grain,
-    bumpMap: grain,
-    bumpScale: 0.004,
-    roughness: 1,
-  });
-  const depthMaterial = new T.MeshDepthMaterial({
-    side: T.DoubleSide,
-    // A shadow map keeps depth alone (src/game/shadow-pass.js).
-    colorWrite: false,
-  });
-  function windShader(shader) {
-    shader.uniforms.uReedTime = time;
-    shader.vertexShader =
-      "uniform float uReedTime;\nattribute vec3 reedWind;\n" +
-      shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace(
-      "#include <begin_vertex>",
-      `#include <begin_vertex>
-      float sway = sin(uReedTime * 1.15 + reedWind.z) * 0.055
-        + sin(uReedTime * 0.47 + reedWind.z * 1.7) * 0.025;
-      transformed.x += sway * reedWind.x;
-      transformed.z += cos(uReedTime * 0.91 + reedWind.z) * 0.035 * reedWind.x;
-      transformed.x += sin(uReedTime * 2.4 + reedWind.z * 3.0)
-        * 0.012 * reedWind.y;`,
-    );
-  }
-  for (const material of [foliageMaterial, headMaterial, depthMaterial]) {
-    material.onBeforeCompile = windShader;
-    material.customProgramCacheKey = () => "willowmere-reed-wind-v1";
-  }
+  const foliageMaterial = shading.reedWind(
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      side: T.DoubleSide,
+      roughness: 0.85,
+    }),
+    time,
+  );
+  const headMaterial = shading.reedWind(
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      map: grain,
+      bumpMap: grain,
+      bumpScale: 0.004,
+      roughness: 1,
+    }),
+    time,
+  );
+  const depthMaterial = shading.reedWind(
+    new T.MeshDepthMaterial({
+      side: T.DoubleSide,
+      // A shadow map keeps depth alone (src/game/shadow-pass.js).
+      colorWrite: false,
+    }),
+    time,
+  );
 
   const batches = new Map(),
     greens = ["#718b48", "#829956", "#587847", "#8b9b58"],

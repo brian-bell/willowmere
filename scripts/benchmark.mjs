@@ -5,11 +5,16 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 // browser tests stopped.
 // Usage: node scripts/benchmark.mjs <label> [--ablate]
 //   BENCHMARK_URL     server (default http://127.0.0.1:5173)
+//   BENCHMARK_PAGE    page (default /); /next.html is the village on the new
+//                     renderer, and /next.html?backend=webgl its WebGL 2 backend
 //   BENCHMARK_SCALE   device scale factor (default 1)
 //   BENCHMARK_UNCAP=1 launch Chrome without the frame-rate limit and vsync
 //   BENCHMARK_ROUNDS  passes over every configuration (default 1)
 const url = process.env.BENCHMARK_URL || "http://127.0.0.1:5173";
 const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+const address = new URL(process.env.BENCHMARK_PAGE || "/", url);
+// Fixed resolution keeps each quality at its own pixel ratio.
+address.searchParams.set("resolution", "fixed");
 const label = process.argv[2] || "latest";
 const ablate = process.argv.includes("--ablate");
 if (!/^[a-zA-Z0-9_-]+$/.test(label))
@@ -117,6 +122,12 @@ if (ablate) {
     },
   );
 }
+// The new renderer's page has the village alone, and no tuning hook.
+const newRenderer = address.pathname === "/next.html",
+  measured = newRenderer
+    ? configs.filter(({ view }) => view === "default" || view === "first-person")
+    : configs;
+if (newRenderer && ablate) throw Error("--ablate needs the game's own page.");
 
 const browser = await chromium.launch({
   executablePath:
@@ -147,14 +158,15 @@ try {
         }
       });
   });
-  // Fixed resolution keeps each quality at its own pixel ratio.
-  await page.goto(new URL("/?resolution=fixed", url).href);
-  await page.locator("#start").click();
+  await page.goto(address.href);
+  await page.waitForFunction(() => !!window.__willowmere);
+  if (!newRenderer) await page.locator("#start").click();
   // The view and zoom controls below fold behind this on desktop.
   await page.locator("#camera-toggle").click();
   await page.waitForTimeout(2500);
   const gpu = await page.evaluate(() => {
-    const gl = document.querySelector("canvas").getContext("webgl2");
+    // Not the page's own canvas, which may be drawn with WebGPU.
+    const gl = document.createElement("canvas").getContext("webgl2");
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
   });
@@ -246,7 +258,7 @@ try {
   const raw = {};
   // Interleave rounds so drift from thermals spreads across configurations.
   for (let round = 0; round < rounds; round++)
-    for (const { name, quality, tune, view, day = "day" } of configs) {
+    for (const { name, quality, tune, view, day = "day" } of measured) {
       await page.locator("#settings").click();
       await page.locator("#quality").selectOption(quality);
       await page.locator("#settings-dialog .close-modal").click();
@@ -315,7 +327,7 @@ try {
     path,
     JSON.stringify(
       {
-        url,
+        url: address.href,
         browser: browser.version(),
         gpu,
         deviceScaleFactor,

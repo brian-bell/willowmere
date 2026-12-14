@@ -1,6 +1,6 @@
 import { bakeScenery, createChunks, createDetail } from "./bake.js";
 import { weldInSlices } from "./geometry-weld.js";
-import { createWaterSystem } from "./water.js";
+import { glslShading } from "./scenery-shading.js";
 import { WORLD, inVillage, terrainHeight } from "./world-layout.js";
 import { allowsPlanting, regionDeck, regionWater, regions } from "./regions/index.js";
 import { MILLPOND } from "./regions/millpond-layout.js";
@@ -21,10 +21,12 @@ import { buildRears } from "./village/rears.js";
 
 // The world: the village (built by the modules in src/village/), the water,
 // the collision layout shared with the regions, the chunk bake, and what the
-// game and streamed regions read and register with.
-export function createWorld(T, scene) {
+// game and streamed regions read and register with. The two renderers draw the
+// water and the wind each in their own way: `createWater(scene)` makes the
+// water (src/water.js) and `shading` the moving materials (src/scenery-shading.js).
+export function createWorld(T, scene, { createWater, shading = glslShading }) {
   const initialChildren = new Set(scene.children);
-  const water = createWaterSystem(scene);
+  const water = createWater(scene);
   const colliders = [],
     interactables = [];
   // Static scenery, instanced detail, glowing materials and animations are
@@ -39,6 +41,7 @@ export function createWorld(T, scene) {
   // call moves everything placed after it.
   const kit = createVillageKit(T, scene, {
       water,
+      shading,
       colliders,
       interactables,
       animate,
@@ -152,6 +155,9 @@ export function createWorld(T, scene) {
   // What a click lands on: the walking surface, or water where it covers it.
   const surfaceHeight = (x, z) =>
     Math.max(getGroundHeight(x, z), regionWater(x, z) ?? -Infinity);
+  const scenery = scene.children.filter(
+    (child) => !initialChildren.has(child) && child !== water.group,
+  );
   const { plantable } = WORLD;
   const isPlantable = (x, z) =>
     x > plantable.minX &&
@@ -167,6 +173,8 @@ export function createWorld(T, scene) {
     Math.hypot(x, z) > 2.5;
   return {
     water,
+    /** What this built, less the water, for comparing two pages' worlds. */
+    scenery,
     // Shared by the village's meadow grass and the open country's.
     grassBlade: { geometry: blades.geometry, material: blades.material },
     addStreamed,

@@ -2,9 +2,10 @@
 // textures, and the box, cylinder, orb, beam and sign helpers every village
 // builder places parts with. The random stream is shared and drawn in build
 // order, so the builders run in the order world.js calls them; `seed` reads
-// and resets it (the brook does).
+// and resets it (the brook does). `shading` draws what moves in the wind and
+// what the water wets (src/scenery-shading.js).
 
-export function createVillageKit(T, scene, { water, colliders, interactables, animate, animated }) {
+export function createVillageKit(T, scene, { water, shading, colliders, interactables, animate, animated }) {
   let seed = 91372;
   const rand = () =>
       (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296,
@@ -162,7 +163,7 @@ export function createVillageKit(T, scene, { water, colliders, interactables, an
     return new T.MeshStandardMaterial({ map: tx, roughness: 1 });
   }
   return {
-    T, scene, water, colliders, interactables, animate, animated,
+    T, scene, water, shading, colliders, interactables, animate, animated,
     get seed() {
       return seed;
     },

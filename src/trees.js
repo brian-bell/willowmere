@@ -1,6 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { crownMaterial as leafyCrowns, shadeMaterial as leafyShade } from "./crown-material.js";
+import { glslShading } from "./scenery-shading.js";
 
 const TAU = Math.PI * 2;
 const LEAF_AXIS = new T.Vector3(0, 0, 1);
@@ -124,8 +124,9 @@ function leafTexture() {
 
 // Specimens share materials, but retain separate bounds so offscreen trees
 // can be culled in the village view and its water reflections.
-// groundHeight(x, z) seats each trunk on the terrain under it.
-export function createTrees(placements, groundHeight = () => 0) {
+// groundHeight(x, z) seats each trunk on the terrain under it, and `shading`
+// makes the leaves move and the crowns leafy (src/scenery-shading.js).
+export function createTrees(placements, groundHeight = () => 0, shading = glslShading) {
   const group = new T.Group();
   group.name = "Willowmere trees";
   group.userData.dynamic = true; // Keep the leaf wind shader out of world baking.
@@ -156,79 +157,26 @@ export function createTrees(placements, groundHeight = () => 0) {
     roughness: 1,
   });
   const time = { value: 0 };
-  const leafMaterial = new T.MeshStandardMaterial({
+  const stillLeaf = new T.MeshStandardMaterial({
     color: "#ffffff",
     map: leafTexture(),
     vertexColors: true,
     roughness: 0.83,
     side: T.DoubleSide,
   });
-  const depthMaterial = new T.MeshDepthMaterial({
+  const stillDepth = new T.MeshDepthMaterial({
     side: T.DoubleSide,
     // A shadow map keeps depth alone (src/game/shadow-pass.js).
     colorWrite: false,
   });
-  // Leaves on raised ground (GROUND_LIFT) carry the ground's height under
-  // their tree, so shelter still counts from the ground, not from sea level.
-  // They may also shake (uLeafShake: x, z, start time, strength), as a fruit
-  // tree does when someone gives it a shove.
-  function windShader(shader) {
-    shader.uniforms.uTreeTime = time;
-    shader.vertexShader =
-      `uniform float uTreeTime;
-      #ifdef GROUND_LIFT
-        attribute float groundLift;
-        uniform vec4 uLeafShake;
-      #endif
-      ` + shader.vertexShader;
-    shader.vertexShader = shader.vertexShader.replace(
-      "#include <begin_vertex>",
-      `
-      #include <begin_vertex>
-      #ifdef USE_INSTANCING
-        vec3 anchor = instanceMatrix[3].xyz;
-        float phase = anchor.x * 0.83 + anchor.z * 0.67;
-        #ifdef GROUND_LIFT
-          float shelter = smoothstep(0.5, 3.0, anchor.y - groundLift);
-          float shaken = uTreeTime - uLeafShake.z;
-          float shake = uLeafShake.w * step(0.0, shaken) * exp(-shaken * 2.6)
-            * (1.0 - smoothstep(1.3, 2.3, distance(anchor.xz, uLeafShake.xy)));
-        #else
-          float shelter = smoothstep(0.5, 3.0, anchor.y);
-          const float shake = 0.0;
-          float shaken = 0.0;
-        #endif
-        vec3 breeze = vec3(
-          sin(uTreeTime * 1.15 + phase) * 0.028,
-          sin(uTreeTime * 1.7 + phase * 1.3) * 0.009,
-          cos(uTreeTime * 0.94 + phase) * 0.019
-        ) * shelter + vec3(
-          sin(shaken * 31.0 + phase * 5.0),
-          sin(shaken * 23.0 + phase * 3.0) * 0.5,
-          cos(shaken * 27.0 + phase * 4.0)
-        ) * shake;
-        // Convert the world breeze into each rotated/scaled leaf's local basis.
-        transformed += vec3(
-          dot(instanceMatrix[0].xyz, breeze) / dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz),
-          dot(instanceMatrix[1].xyz, breeze) / dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz),
-          dot(instanceMatrix[2].xyz, breeze) / dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)
-        );
-        transformed.y += sin(uTreeTime * 2.7 + phase * 4.0) * 0.065
-          * position.z * position.z * shelter;
-      #endif
-    `,
-    );
-  }
-  leafMaterial.onBeforeCompile = windShader;
-  depthMaterial.onBeforeCompile = windShader;
-  leafMaterial.customProgramCacheKey = () => "willowmere-leaf-wind-v1";
-  depthMaterial.customProgramCacheKey = () => "willowmere-leaf-depth-v1";
+  const leafMaterial = shading.leafWind(stillLeaf, time),
+    depthMaterial = shading.leafWind(stillDepth, time);
   // Distant crowns in first person: a few lumpy shells where the leaf
   // clusters are, in the canopy's colours, casting ordinary shadows. The
   // regions' shade shells inside their crowns have a material of their own;
   // both shaders break the shells into leaves (see crown-material.js).
-  const crownMaterial = leafyCrowns(),
-    shadeMaterial = leafyShade();
+  const crownMaterial = shading.crown(),
+    shadeMaterial = shading.shade();
   const crownGeometry = new T.IcosahedronGeometry(1, 1);
 
   function detail(geometry, position, scale, color, quaternion = null) {
@@ -827,7 +775,7 @@ export function createTrees(placements, groundHeight = () => 0) {
     group.add(mesh);
     return mesh;
   }
-  const litterMaterial = leafMaterial.clone();
+  const litterMaterial = stillLeaf.clone();
   for (const specimen of specimens) {
     if (specimen.wood.length)
       batch(
@@ -961,20 +909,10 @@ export function createTrees(placements, groundHeight = () => 0) {
        * time, strength) shakes the leaves around a point.
        */
       grounded(shake) {
-        const leaf = leafMaterial.clone(),
-          depth = depthMaterial.clone();
-        for (const [material, key] of [
-          [leaf, "willowmere-leaf-wind-ground-v1"],
-          [depth, "willowmere-leaf-depth-ground-v1"],
-        ]) {
-          material.defines = { GROUND_LIFT: "" };
-          material.onBeforeCompile = (shader) => {
-            windShader(shader);
-            shader.uniforms.uLeafShake = { value: shake };
-          };
-          material.customProgramCacheKey = () => key;
-        }
-        return { leaf, depth };
+        return {
+          leaf: shading.groundedLeafWind(stillLeaf.clone(), time, shake),
+          depth: shading.groundedLeafWind(stillDepth.clone(), time, shake),
+        };
       },
     },
     blades: { fine: blade, coarse: coarseBlade },

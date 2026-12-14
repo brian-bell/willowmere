@@ -15,6 +15,7 @@ import { createInput } from "./engine/input.js";
 import { createLoop } from "./engine/loop.js";
 import { createStates } from "./engine/states.js";
 import { createWorld } from "./world.js";
+import { createWaterSystem } from "./water.js";
 import { createLife } from "./life.js";
 import { createDeer } from "./deer.js";
 import { createAudio } from "./audio.js";
@@ -25,6 +26,7 @@ import { createStreamer } from "./streaming.js";
 import { createFishing } from "./fishing.js";
 import { createNavigation } from "./game/navigation.js";
 import { createActivities } from "./game/activities.js";
+import { FIRST_PERSON_FAR, createDaylight, glowAt } from "./game/daylight.js";
 import { createDebugApi } from "./game/debug-api.js";
 import { createHud } from "./game/hud.js";
 import { createInteractions } from "./game/interactions.js";
@@ -54,17 +56,6 @@ const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 const canvas = $("#scene"),
   scene = new THREE.Scene();
-scene.background = new THREE.Color("#abc2a1");
-// Linear fog that starts at the eye in the overview, where its quadratic
-// onset matches the light exponential haze this used to be (density 0.0025),
-// and closes in first person so the far plane's edge vanishes into it.
-const FOG = {
-    overview: { near: 0, far: 693 },
-    firstPerson: { near: 30, far: 70 },
-  },
-  // First person draws only as far as its fog lets anything show.
-  FIRST_PERSON_FAR = 72;
-scene.fog = new THREE.Fog("#b5c2a0", FOG.overview.near, FOG.overview.far);
 // Update transforms once, then reuse them for water, shadows and the final view.
 scene.matrixWorldAutoUpdate = false;
 const renderer = new THREE.WebGLRenderer({
@@ -129,25 +120,11 @@ const overview = createOverviewCamera({
   isFirstPerson: () => states.firstPerson,
   onZoom: () => updateFrustum(),
 });
-const hemi = new THREE.HemisphereLight("#eaf2df", "#607b66", 1.5);
-scene.add(hemi);
-const ambient = new THREE.AmbientLight("#ccdabb", 0.22);
-scene.add(ambient);
-const sun = new THREE.DirectionalLight("#fff0d6", 2.4);
-sun.position.set(-16, 32, 15);
-sun.castShadow = true;
+const daylight = createDaylight(scene, (sun) => createSky(THREE, sun)),
+  { sun, sky } = daylight;
 sun.shadow.mapSize.setScalar(SHADOW_MAP_SIZES.high.overview);
-sun.shadow.normalBias = 0.045;
-scene.add(sun);
-scene.add(sun.target);
-// Only first person sees the horizon; the overview looks down on the village.
-const sky = createSky(THREE, sun);
-scene.add(sky.mesh);
 const showSky = () => (sky.mesh.visible = states.firstPerson && (overrides.sky ?? true));
-const fill = new THREE.DirectionalLight("#dae9ec", 0.6);
-fill.position.set(15, 14, -20);
-scene.add(fill);
-const world = createWorld(THREE, scene),
+const world = createWorld(THREE, scene, { createWater: createWaterSystem }),
   life = createLife(THREE, scene, world.terrainHeight, world.water),
   audio = createAudio();
 const sunShadow = createSunShadow({ scene, sun, overviewCamera, firstPersonCamera }),
@@ -417,7 +394,7 @@ function updateViewUI() {
 function showView() {
   const { firstPerson } = states;
   if (firstPerson) visitor.place({ yaw: visitor.heading + Math.PI, pitch: -0.08 });
-  Object.assign(scene.fog, firstPerson ? FOG.firstPerson : FOG.overview);
+  daylight.setView(firstPerson);
   sunShadow.setMapSize($("#quality").value, firstPerson);
   camera = firstPerson ? firstPersonCamera : overviewCamera;
   scenePass.camera = camera;
@@ -650,13 +627,8 @@ $("#quality").value = startQuality;
 $("#quality").dispatchEvent(new Event("change"));
 let frames = 0,
   // How far the picture being drawn stands between the last two steps.
-  between = 1,
-  duskMix = 0,
-  skyTime = 0;
-const duskHemi = new THREE.Color("#8dacef"),
-  duskSun = new THREE.Color("#ffa572"),
-  duskSky = new THREE.Color("#566782"),
-  viewFrustum = new THREE.Frustum(),
+  between = 1;
+const viewFrustum = new THREE.Frustum(),
   shadowFrustum = new THREE.Frustum(),
   animationFrustums = [viewFrustum, shadowFrustum],
   frustumMatrix = new THREE.Matrix4();
@@ -718,28 +690,16 @@ function draw(frame) {
     destination.material.opacity = 0.5 + Math.sin(time * 3) * 0.2;
   }
   activities.draw(dt, time, p);
-  duskMix = THREE.MathUtils.lerp(
-    duskMix,
-    day === "dusk" ? 1 : 0,
-    1 - Math.exp(-dt * 1.5),
-  );
-  sun.intensity = THREE.MathUtils.lerp(2.4, 0.6, duskMix);
-  hemi.intensity = THREE.MathUtils.lerp(1.5, 1.0, duskMix);
-  hemi.color.set("#eaf2df").lerp(duskHemi, duskMix);
-  sun.color.set("#fff0d6").lerp(duskSun, duskMix);
-  scene.background.set("#abc2a1").lerp(duskSky, duskMix);
-  scene.fog.color.copy(scene.background);
-  if (motion) skyTime += dt;
-  sky.update(duskMix, skyTime, scene.fog.color);
+  daylight.update(dt, day === "dusk", motion);
   world.placeLanterns?.(
     firstPerson ? p.x : overview.viewTarget.x,
     firstPerson ? p.z : overview.viewTarget.z,
   );
-  world.lightLanterns(duskMix);
-  renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.95, duskMix);
+  world.lightLanterns(daylight.dusk);
+  renderer.toneMappingExposure = daylight.exposure;
   effects.update(dt, motion);
   for (const material of glowMaterials)
-    material.emissiveIntensity = THREE.MathUtils.lerp(0.25, 2.0, duskMix);
+    material.emissiveIntensity = glowAt(daylight.dusk);
   playerVisibility.update(camera, !states.has("photo") && !firstPerson);
   world.trees.setDetail(leafDetail());
   world.bushes.setDetail(leafDetail());
@@ -757,7 +717,7 @@ function draw(frame) {
   if (overrides.water ?? true)
     world.water.render(renderer, camera, {
       dt,
-      dusk: duskMix,
+      dusk: daylight.dusk,
       sun,
       target: composer.readBuffer,
     });
@@ -774,7 +734,7 @@ function draw(frame) {
         streamer.load(
           region.id,
           region
-            .stream(THREE, world, { life, visitor, dusk: () => duskMix, between: () => between })
+            .stream(THREE, world, { life, visitor, dusk: () => daylight.dusk, between: () => between })
             .then(({ jobs, ...loaded }) => {
               activities.regionLoaded[region.id]?.(loaded);
               return jobs;

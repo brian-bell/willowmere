@@ -16,6 +16,7 @@ export function buildAccents(kit) {
     mesh,
     range,
     animated,
+    shading,
   } = kit;
   // Handcrafted village accents: mailboxes, well used barrels, stacked firewood and flags.
   function barrel(x, z) {
@@ -76,7 +77,7 @@ export function buildAccents(kit) {
     pos[i * 3 + 2] = range(-16, 17);
   }
   pGeo.setAttribute("position", new T.BufferAttribute(pos, 3));
-  const particles = new T.Points(
+  const particles = shading.points(
     pGeo,
     new T.PointsMaterial({
       color: "#f8e4b4",

@@ -2,10 +2,10 @@
 // wet stones and their ripples, the falls by the mill and the banks.
 
 import { createRiverbank } from "../riverbank.js";
-import { sampleWaterField } from "../water.js";
+import { sampleWaterField } from "../water-field.js";
 
 export function buildBrook(kit, { flat }) {
-  const { water, mat, texture, T, mesh, range, rand, scene, darkStone, orb } = kit;
+  const { water, mat, texture, T, mesh, range, rand, scene, darkStone, orb, shading } = kit;
   // A shared bathymetry field drives both the carved bed and the fluid boundary.
   const riverLayoutSeed = kit.seed;
   const riverConfig = {
@@ -69,31 +69,7 @@ export function buildBrook(kit, { flat }) {
   pebbles.name = "River pebbles";
   pebbles.receiveShadow = true;
   scene.add(pebbles);
-  // Saturated stone is darker and smoother just below the lapping waterline.
-  function wetStone(base) {
-    const material = base.clone();
-    material.onBeforeCompile = (shader) => {
-      shader.vertexShader =
-        "varying float vStoneHeight;\n" + shader.vertexShader;
-      shader.vertexShader = shader.vertexShader.replace(
-        "#include <worldpos_vertex>",
-        "#include <worldpos_vertex>\nvStoneHeight = (modelMatrix * vec4(transformed, 1.0)).y;",
-      );
-      shader.fragmentShader =
-        "varying float vStoneHeight;\n" + shader.fragmentShader;
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <color_fragment>",
-        "#include <color_fragment>\ndiffuseColor.rgb *= mix(0.62, 1.0, smoothstep(0.08, 0.22, vStoneHeight));",
-      );
-      shader.fragmentShader = shader.fragmentShader.replace(
-        "#include <roughnessmap_fragment>",
-        "#include <roughnessmap_fragment>\nroughnessFactor = mix(0.34, roughnessFactor, smoothstep(0.08, 0.22, vStoneHeight));",
-      );
-    };
-    material.customProgramCacheKey = () => "river-wet-stone";
-    return material;
-  }
-  const wetRiverStone = wetStone(darkStone);
+  const wetRiverStone = shading.wetStone(darkStone.clone());
   for (const rock of riverConfig.obstacles) {
     orb(
       wetRiverStone,
