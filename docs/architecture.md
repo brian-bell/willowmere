@@ -76,7 +76,8 @@ The game is moving from `WebGLRenderer` to Three's `WebGPURenderer`, which draws
 | --- | --- |
 | `src/next.js` | wires the new page together from the engine, the world and the modules of `src/game/` that the game uses |
 | `src/render/renderer.js` | making the renderer. `?backend=webgl` in the address forces the WebGL 2 backend, and `?inspector` opens Three's Inspector on a development server; the build leaves the Inspector out |
-| `src/render/pipeline.js` | a frame's way to the screen: the scene at four samples, its bloom, then tone mapping |
+| `src/render/pipeline.js` | a frame's way to the screen: the scene at four samples, its bloom, then tone mapping; and compiling the scene ahead of its first frame |
+| `src/render/whole.js` | showing all of a scene for a moment, to compile it or draw its first shadow map |
 | `src/render/shadows.js` | in which frames the sun's map is drawn, and what casts in it |
 | `src/render/shading.js` | the village's own materials, in TSL |
 | `src/render/sky.js` | first person's sky, in TSL |
@@ -88,7 +89,13 @@ The game is moving from `WebGLRenderer` to Three's `WebGPURenderer`, which draws
 
 **Which renderer a page downloads.** A page takes Three's classes from `three` or from `three/webgpu`, and both give the same ones from a shared core. `vite.config.js` keeps the core, the old renderer and the new one in a file each, so a page fetches only the renderer it draws with (`tests/build.spec.js`). A module that both pages load must not import what only one renderer has, such as `WebGLRenderer` or `ShaderChunk`, nor make a `ShaderMaterial`, which the new one cannot draw.
 
-**Streaming.** Regions will stream into the new page through `src/streaming.js` as it is, at the same 4 ms of each frame.
+**Compiling ahead.** A shader compiled in the frame that first needs it stops that frame, and on a first visit a view's worth of them stops the page for seconds. So the page compiles everything before its first frame, behind the loading screen, and `tests/next.spec.js` checks that nothing compiles later. `pipeline.compile(cameras)` covers all that is in the scene by then, hidden or not, from each kind of camera; add what draws with a new material before that call. The first shadow map takes in every caster for the same reason. What draws elsewhere compiles its own:
+
+- A scene of its own, such as a room, has a pipeline of its own: await its `compile` before the first frame that shows it.
+- A pass into another target, such as a reflection, needs `renderer.compileAsync(scene, camera)` with that target set and `renderer.depth` as the target has it, and a compute pass `renderer.compileComputeAsync`.
+- Await one such call before the next: in Three 0.187 they share their state, and two at once fail. While one runs it also leaves its target set, so a frame drawn meanwhile must set its own first.
+
+**Streaming.** Regions will stream into the new page through `src/streaming.js`, at the same 4 ms of each frame. Its compiling is written for `WebGLRenderer`, which takes several calls at once, so the new page needs to hand it a way of its own that keeps to the rules above.
 
 ## The world
 
@@ -216,7 +223,7 @@ Browser tests drive the game through `window.__willowmere` (`src/game/debug-api.
 | `smoke` | the village loads, draws and starts without errors (CI) |
 | `engine` | the engine (logic): the same inputs give the same positions at any frame rate, each change of state, what each key means in each state, the collider grid and the events |
 | `rooms`, `build` | the build gives each room a chunk of its own, and each page only the renderer it draws with (logic) |
-| `next` | [the new renderer](#the-new-renderer) on both backends: a clean console, the game's objects, picture and materials, when the sun's map is drawn and what casts in it, the wind, and the tree study |
+| `next` | [the new renderer](#the-new-renderer) on both backends: a clean console, the game's objects, picture and materials, that nothing compiles after the first picture, when the sun's map is drawn and what casts in it, the wind, and the tree study |
 | `village` | the welcome quest, interactions, garden, journal, photo mode and saved progress |
 | `journal`, `save` | the journal's entries; saving, loading, old saves and blocked storage |
 | `camera`, `first-person`, `mobile` | the overview camera, first person, and the phone HUD and touch mode's gestures and thumbstick |

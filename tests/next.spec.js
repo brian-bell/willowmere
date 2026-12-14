@@ -115,6 +115,48 @@ for (const backend of Object.keys(BACKENDS)) {
     expect(complaints).toEqual([]);
   });
 
+  // A first visitor's page stopped for three seconds when they first entered
+  // first person, while WebGPU compiled what is seen only from there.
+  test(`${backend} compiles the scenery before its first picture, whatever comes into view later`, async ({
+    page,
+  }) => {
+    await skipWithoutWebGPU(page, backend);
+    await page.addInitScript(() => {
+      window.compiled = [];
+      const note = (owner, name, label) => {
+        const make = owner[name];
+        owner[name] = function (...args) {
+          window.compiled.push(label(...args));
+          return make.apply(this, args);
+        };
+      };
+      if (window.GPUDevice)
+        for (const name of ["createRenderPipeline", "createRenderPipelineAsync"])
+          note(GPUDevice.prototype, name, ({ label }) => label);
+      note(WebGL2RenderingContext.prototype, "linkProgram", () => "program");
+    });
+    await openStill(page, backend);
+    await frames(page, 4);
+    const before = await page.evaluate(() => window.compiled.splice(0).length);
+    // Fifty-odd when this was written; none would say that nothing is counted.
+    expect(before).toBeGreaterThan(30);
+    await page.locator("#view-toggle").click();
+    for (const [x, z] of [[-2.8, 6.2], [8.2, 8.2], [-14, 12]])
+      for (const heading of [0, 1.6, 3.1, 4.7]) {
+        await page.evaluate((pose) => window.__willowmere.moveTo(...pose), [x, z, heading]);
+        await frames(page, 4);
+      }
+    await page.locator("#settings").click();
+    await page.locator("#day-select").selectOption("dusk");
+    await page.locator("#settings-dialog .close-modal").click();
+    await page.locator("#view-toggle").click();
+    // All the way out, where the trees take their simplest shapes.
+    for (let i = 0; i < 12; i++) await page.locator("#zoom-out").click({ force: true });
+    await expect.poll(async () => (await diagnostics(page)).camera.viewHeight).toBeGreaterThan(38);
+    await frames(page, 4);
+    expect(await page.evaluate(() => window.compiled)).toEqual([]);
+  });
+
   test(`${backend} draws the same picture as the game`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
     // Beside a lamp on the way to the kitchen garden, with no water or people
@@ -190,7 +232,11 @@ for (const backend of Object.keys(BACKENDS)) {
 test("the new page's scenery is the game's, object for object", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const print = async () => {
-    // What shows follows the zoom, so both must have eased to the same height.
+    // What shows follows the zoom, and the lamps' lights go where the view is,
+    // so both must have eased to the same height and place. A jump takes the
+    // view straight there.
+    await page.evaluate(() => window.__willowmere.moveTo(-2.8, 6.2));
+    await frames(page, 2);
     await expect
       .poll(async () => (await diagnostics(page)).camera.viewHeight)
       .toBeCloseTo(18, 2);
