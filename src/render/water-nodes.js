@@ -270,6 +270,7 @@ export function createSurfaceNodes(sun, before) {
     // This one's picture comes from `before`.
     reflection = reflector({ defaultTexture: stillState(), reflector: new BeforeSurface(before) }),
     depth = viewportDepthTexture();
+  let opaqueScene;
 
   // Height and slope, by gravity-wave dispersion.
   const waves = Fn(([p]) => {
@@ -386,7 +387,8 @@ export function createSurfaceNodes(sun, before) {
         .mul(transmission)
         .add(scatter.mul(transmission.oneMinus()).mul(shade.mul(0.45).add(0.55)));
 
-    opaque.value.minFilter = opaque.value.magFilter = LinearFilter;
+    opaqueScene = opaque.value;
+    opaqueScene.minFilter = opaqueScene.magFilter = LinearFilter;
 
     const mirrored = toReflection.mul(vec4(positionWorld, 1)).toVar();
     reflection.uvNode = clamp(
@@ -433,6 +435,14 @@ export function createSurfaceNodes(sun, before) {
   material.fragmentNode = paint();
   return {
     material,
+    /**
+     * Readies the surface for another renderer. While that compiles, Three gives
+     * the copy of the opaque scene the canvas's format, and makes it again in
+     * the scene's own only for a frame of another size than the copy has.
+     */
+    restore() {
+      if (opaqueScene) Object.assign(opaqueScene.image, { width: 1, height: 1 });
+    },
     /** Has the surface about to draw be `body`'s. */
     take({ config, field: depths, states, reflection: picture, resolution, ...body }) {
       field.value = depths;

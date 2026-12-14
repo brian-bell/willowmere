@@ -3,9 +3,9 @@ import { distance, skipWithoutWebGPU } from "./backends.js";
 import { PAGES, blocks, frames } from "./pages.js";
 
 // A browser takes a page's graphics away when the computer wakes or its driver
-// restarts, and gives them back a moment later, empty. A room and the pub study
-// then look as they did before, without a reload (docs/architecture.md, "When
-// the browser takes the graphics away").
+// restarts, and gives them back a moment later, empty. A room, the pub study and
+// the new page's village then look as they did before, without a reload
+// (docs/architecture.md, "When the browser takes the graphics away").
 
 const PLACES = {
   "a room in the game": { address: `${PAGES.game}interior=bakery&resolution=fixed` },
@@ -17,9 +17,19 @@ const PLACES = {
     address: `${PAGES.webgl}interior=bakery&resolution=fixed`,
   },
   "the pub study": { address: "/pub-study.html" },
+  // Over the brook and the fountain, whose water copies the scene it stands in.
+  "the village on the new page with webgpu": {
+    on: "webgpu",
+    address: `${PAGES.webgpu}resolution=fixed`,
+    over: [5, 8],
+  },
+  "the village on the new page with webgl": {
+    address: `${PAGES.webgl}resolution=fixed`,
+    over: [5, 8],
+  },
 };
 
-for (const [place, { on, address }] of Object.entries(PLACES))
+for (const [place, { on, address, over }] of Object.entries(PLACES))
   test(`${place} looks the same once its graphics are back`, async ({
     playwright,
     launchOptions,
@@ -55,8 +65,13 @@ for (const [place, { on, address }] of Object.entries(PLACES))
       });
       await page.goto(address);
       await page.waitForFunction(
-        () => window.__willowmere?.getInterior().active || window.__pubStudy,
+        (outside) =>
+          outside
+            ? document.querySelector("#loading").classList.contains("loaded")
+            : window.__willowmere?.getInterior().active || window.__pubStudy,
+        !!over,
       );
+      if (over) await page.evaluate((over) => window.__willowmere.moveTo(...over), over);
       await frames(page, 60);
       const look = () =>
           blocks(page, { style: "canvas ~ *, #bakery-view { visibility: hidden }" }),

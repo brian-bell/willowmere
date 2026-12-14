@@ -46,6 +46,7 @@ let renderer = await createRenderer(
     {
       onRemade(next) {
         renderer = next;
+        world.water.restore();
         return startDrawing();
       },
       onGone(error) {

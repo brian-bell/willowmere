@@ -105,10 +105,11 @@ The game is moving from `WebGLRenderer` to Three's `WebGPURenderer`, which draws
 
 ### When the browser takes the graphics away
 
-A computer that wakes, or a graphics driver that restarts, takes every texture, buffer and shader with it. The page is told, and gets empty graphics back a moment later. What was drawn once has to be drawn again, on either page, so that a room or the pub study looks as it did without a reload (`tests/context-loss.spec.js`).
+A computer that wakes, or a graphics driver that restarts, takes every texture, buffer and shader with it. The page is told, and gets empty graphics back a moment later. What was drawn once has to be drawn again, on either page, so that a room, the pub study or the new page's village looks as it did without a reload (`tests/context-loss.spec.js`).
 
 - **The renderer.** `WebGLRenderer` starts over by itself. Three's `WebGPURenderer` stops for good, so `createRenderer` makes a new one on the same canvas and hands it to the page's `onRemade`. Never keep the renderer in a closure that outlives it.
 - **Shadow maps and surroundings.** Both renderers leave a map that is not redrawn every frame empty, and a room's surrounding light too. `interior.restore()` draws them again; whatever else is drawn once and kept needs a place there.
+- **The water.** On the new page `world.water.restore()` starts it over from still water, with new reflections and a new copy of the scene to refract.
 - **Painted textures.** A restart of the browser's graphics process also empties every ordinary 2D canvas, so a texture painted on one would come back black. Paint on `createPaper(width, height)` from `src/paper.js`, which keeps its pixels in the page's own memory.
 
 ### Streaming on the new page
@@ -243,7 +244,7 @@ Browser tests drive the game through `window.__willowmere` (`src/game/debug-api.
 | `rooms`, `build` | the build gives each room a chunk of its own, and each page only the renderer it draws with (logic) |
 | `next` | [the new renderer](#the-new-renderer) on both backends: a clean console, the game's objects and picture (its water included), the village's and the rooms' materials, that nothing compiles after the first picture, when the sun's map is drawn and what casts in it, the wind, and the tree study |
 | `next-rooms` | the eight rooms on the new page, on both backends: in and out of each, a clean console, the game's picture, and nothing compiled after a room opens |
-| `context-loss` | a room on each page and the pub study look the same after [the browser takes the graphics away](#when-the-browser-takes-the-graphics-away) |
+| `context-loss` | a room on each page, the pub study, and the new page's village and its water look the same after [the browser takes the graphics away](#when-the-browser-takes-the-graphics-away) |
 | `village` | the welcome quest, interactions, garden, journal, photo mode and saved progress |
 | `journal`, `save` | the journal's entries; saving, loading, old saves and blocked storage |
 | `camera`, `first-person`, `mobile` | the overview camera, first person, and the phone HUD and touch mode's gestures and thumbstick |
