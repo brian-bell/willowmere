@@ -7,7 +7,7 @@ import { allowsGrass, regionDeck } from "../regions/index.js";
 import { yardAllowsGrass } from "./rosewood-yard.js";
 import { rearsAllowGrass } from "./rears.js";
 import { createTrees } from "../trees.js";
-import { sampleWaterField } from "../water.js";
+import { sampleWaterField } from "../water-field.js";
 import { terrainHeight } from "../world-layout.js";
 
 export function buildPlants(
@@ -35,6 +35,7 @@ export function buildPlants(
     orb,
     animate,
     stone,
+    shading,
   } = kit;
   // Each tree keeps four material batches so offscreen specimens can be culled.
   const treePlacements = [
@@ -61,7 +62,7 @@ export function buildPlants(
     [6, -5, 0.9],
     [6.7, 8.5, 1.1],
   ];
-  const trees = createTrees(treePlacements, terrainHeight);
+  const trees = createTrees(treePlacements, terrainHeight, shading);
   scene.add(trees.group, trees.crowns);
   for (const [x, z, s] of treePlacements) {
     contact(x, z, 2.1 * s, 2.1 * s);
@@ -85,11 +86,13 @@ export function buildPlants(
     contact(footprint.x, footprint.z, footprint.r * 2.5, footprint.r * 2.1);
   }
   // Garden border flowers and meadow grass.
+  const grassTime = { value: 0 };
   const blades = new T.InstancedMesh(
     new T.ConeGeometry(0.035, 0.32, 3),
-    mat("#66834a"),
+    shading.grassWind(mat("#66834a"), grassTime),
     3400,
   );
+  animated.push((dt, time) => (grassTime.value = time));
   const blossoms = new T.InstancedMesh(sphereG, flowerMats[0], 950);
   blossoms.instanceColor = new T.InstancedBufferAttribute(
     new Float32Array(950 * 3),
@@ -203,7 +206,7 @@ export function buildPlants(
   const reeds = createReeds(reedPlacements.filter((p) => !underDeck(p.x, p.z)), (x, z) => {
     const [depth] = sampleWaterField(riverConfig, x - riverConfig.x, z);
     return riverConfig.y - depth - 0.02;
-  });
+  }, shading);
   scene.add(reeds.group);
   animated.push((dt, time) => reeds.update(time));
   for (const [x, z] of [

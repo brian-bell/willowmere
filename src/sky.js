@@ -117,7 +117,8 @@ void main() {
   gl_FragColor = vec4(sky, 1.0);
 }`;
 
-const palette = {
+// Each colour by day and at blue hour.
+export const palette = {
   zenith: ["#5d8fc4", "#1d2a52"],
   mid: ["#93bad8", "#3d5185"],
   horizon: ["#e6e2c8", "#9c98b8"],
@@ -130,7 +131,7 @@ const palette = {
 };
 
 // Tileable value-noise fbm, baked once so the shader samples instead of hashing.
-function cloudNoise(T, size = 256) {
+export function cloudNoise(T, size = 256) {
   let seed = 4271;
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
@@ -170,6 +171,20 @@ function cloudNoise(T, size = 256) {
   return texture;
 }
 
+/** The dome, drawn with `material`, which must ignore where it stands. */
+export function skyDome(T, material) {
+  const mesh = new T.Mesh(new T.SphereGeometry(1, 48, 24), material);
+  mesh.name = "sky";
+  mesh.frustumCulled = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.userData.dynamic = true;
+  // After the opaque scene, so covered pixels skip the shader, and before the
+  // water surfaces (renderOrder 1e6), so refraction and reflections include it.
+  mesh.renderOrder = 1e5;
+  mesh.raycast = () => {};
+  return mesh;
+}
+
 export function createSky(T, sun) {
   const uniforms = {
     uCloudNoise: { value: cloudNoise(T) },
@@ -191,17 +206,8 @@ export function createSky(T, sun) {
     side: T.BackSide,
     depthWrite: false,
   });
-  const mesh = new T.Mesh(new T.SphereGeometry(1, 48, 24), material);
-  mesh.name = "sky";
-  mesh.frustumCulled = false;
-  mesh.matrixAutoUpdate = false;
-  mesh.userData.dynamic = true;
-  // After the opaque scene, so covered pixels skip the shader, and before the
-  // water surfaces (renderOrder 1e6), so refraction and reflections include it.
-  mesh.renderOrder = 1e5;
-  mesh.raycast = () => {};
   return {
-    mesh,
+    mesh: skyDome(T, material),
     update(dusk, time, fog) {
       uniforms.uDusk.value = dusk;
       uniforms.uTime.value = time;
