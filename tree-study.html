@@ -130,21 +130,21 @@
       Right-drag to pan
     </footer>
     <script type="module">
-      import * as T from "three";
+      import * as T from "three/webgpu";
       import { OrbitControls } from "three/addons/controls/OrbitControls.js";
       import { createTrees } from "./src/trees.js";
+      import { createRenderer } from "./src/render/renderer.js";
+      import { tslShading } from "./src/render/shading.js";
 
+      // The renderer tone maps the backdrop with everything in front of it, so
+      // these are the linear colours that come out as #dfe2ce and #626e84.
+      const daySky = new T.Color().setRGB(0.805, 0.902, 0.496),
+        duskSky = new T.Color().setRGB(0.1063, 0.1292, 0.18);
       const scene = new T.Scene();
-      scene.background = new T.Color("#dfe2ce");
-      scene.fog = new T.Fog("#dfe2ce", 18, 38);
-      const renderer = new T.WebGLRenderer({
-        antialias: true,
-        preserveDrawingBuffer: true,
-      });
+      scene.background = daySky.clone();
+      scene.fog = new T.Fog(daySky, 18, 38);
+      const renderer = await createRenderer({ antialias: true });
       renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = T.PCFShadowMap;
-      renderer.toneMapping = T.ACESFilmicToneMapping;
       renderer.toneMappingExposure = 1.1;
       renderer.domElement.setAttribute(
         "aria-label",
@@ -192,7 +192,7 @@
         amber: [-20, -14, 1],
         willow: [8, 16, 1],
       })) {
-        const tree = createTrees([placement]);
+        const tree = createTrees([placement], undefined, tslShading);
         tree.group.position.set(-placement[0], 0, -placement[1]);
         tree.group.visible = name === "broadleaf";
         specimens.set(name, tree);
@@ -211,7 +211,7 @@
         sun.color.set(dusk ? "#ffa572" : "#ffe4bf");
         hemi.intensity = dusk ? 1 : 1.7;
         hemi.color.set(dusk ? "#8dacef" : "#eff5df");
-        scene.background.set(dusk ? "#626e84" : "#dfe2ce");
+        scene.background.copy(dusk ? duskSky : daySky);
         scene.fog.color.copy(scene.background);
         document.body.classList.toggle("dusk", dusk);
         document.body.style.color = dusk ? "#eee9d7" : "#334d3e";
