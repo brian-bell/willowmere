@@ -41,7 +41,7 @@ export async function createRenderer(options, { onRemade, onGone } = {}) {
       try {
         await renderer.dispose();
         await back;
-        onRemade(await createRenderer(options, { onRemade, onGone }));
+        await onRemade(await createRenderer(options, { onRemade, onGone }));
       } catch (error) {
         onGone(error);
       }

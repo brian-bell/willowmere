@@ -20,6 +20,7 @@ import "./interior.css";
 //                 the size and quality to draw it at; without a `pixelRatio`,
 //                 the renderer's own.
 //   resizeShadow(light)  takes up a shadow map size that has changed.
+//   compile()     waits until the room can be drawn without a stop to compile it.
 //   draw(exposure), diagnostics()
 
 // The eye's height over a room without stairs, and how far the visitor walks
@@ -258,8 +259,10 @@ export function createInterior({
 
   return {
     /** Opens a room; `create` is its builder, from src/rooms.js. */
-    enter(id, create) {
+    async enter(id, create) {
       openRoom(id, create);
+      this.resize();
+      await picture.compile();
       night = !!room.night;
       panel.setAttribute("aria-label", room.ariaLabel);
       $(".bakery-touch").setAttribute("aria-label", room.touchLabel);
@@ -267,6 +270,8 @@ export function createInterior({
       $("#bakery-light").textContent = room.nightLabels[night ? 1 : 0];
       $("#bakery-light").setAttribute("aria-pressed", String(night));
       room.enter?.();
+      // Compiling may have drawn them before the room was set for this visit.
+      refreshShadows();
       panel.hidden = false;
       walker.reset();
       eye = eyeBefore = eyeHeight();
@@ -280,7 +285,6 @@ export function createInterior({
         "aria-label",
         `${room.ariaLabel}. WASD to walk, drag to look, arrow keys to turn, E to interact, Escape to pause.`,
       );
-      this.resize();
       focusCanvas();
     },
     exit() {
@@ -333,12 +337,13 @@ export function createInterior({
      * Draws everything anew, for a renderer that lost its graphics context and
      * has it back: a loss takes the surroundings' light and every shadow with it.
      */
-    restore() {
+    async restore() {
       picture = createPicture(camera);
       for (const { room } of rooms.values()) room.scene.environment = picture.environment;
       if (!room) return;
       picture.show(room.scene);
       this.resize();
+      await picture.compile();
     },
     place(pose) {
       if (!room) return;

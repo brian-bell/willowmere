@@ -17,6 +17,7 @@ import { createRoomEnvironment } from "../room-environment.js";
 import { backendOf } from "./renderer.js";
 import { tslRoomShading } from "./room-shading.js";
 import { rebindShadows } from "./shadows.js";
+import { compileWhole } from "./whole.js";
 
 // The live game's bloom (src/bloom.js) scales its levels by their own sum as
 // well as by its strength, and its blurs are narrower: this strength lights a
@@ -114,6 +115,7 @@ export function createRoomPicture(renderer, camera) {
       build(quality);
     },
     resizeShadow: () => rebindShadows(scene),
+    compile: () => compileWhole(renderer, passes[0]),
     draw(exposure) {
       renderer.toneMappingExposure = exposure;
       pipeline.render();

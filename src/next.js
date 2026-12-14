@@ -46,8 +46,7 @@ let renderer = await createRenderer(
     {
       onRemade(next) {
         renderer = next;
-        startDrawing();
-        doors.interior?.restore();
+        return startDrawing();
       },
       onGone(error) {
         console.error("The graphics did not come back", error);
@@ -317,19 +316,20 @@ function draw(frame) {
   pipeline.render();
   if (frames === 3) $("#loading").classList.add("loaded");
 }
-// The loading screen stays up meanwhile.
-await pipeline.compile([overviewCamera, firstPersonCamera]);
 const loop = createLoop({ step, draw }),
   timer = new THREE.Timer();
 // Time away from the page is not played.
 timer.connect(document);
 /** Takes up the page's renderer: the first, or one made after a lost context. */
-function startDrawing() {
+async function startDrawing() {
   $("#backend").textContent = backendOf(renderer) === "webgpu" ? "WebGPU" : "WebGL 2";
   pipeline = createPipeline(renderer, scene, camera);
   setQuality($("#quality").value);
   // Its map went with the context.
   daylight.sun.shadow.needsUpdate = true;
+  // One after the other: Three compiles for one caller at a time.
+  await doors.interior?.restore();
+  await pipeline.compile([overviewCamera, firstPersonCamera]);
   renderer.setAnimationLoop((now) => {
     timer.update(now);
     if (document.hidden) return;
@@ -341,7 +341,8 @@ function startDrawing() {
 overview.zoomAt(DEFAULT_VIEW_HEIGHT);
 overview.bindControls();
 showView();
-startDrawing();
+// The loading screen stays up meanwhile.
+await startDrawing();
 
 // The hooks the browser tests and the benchmark drive, by the names the game
 // gives them (src/game/debug-api.js).

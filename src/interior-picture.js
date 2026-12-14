@@ -53,6 +53,8 @@ export function createInteriorPicture(renderer, camera) {
       shadow.map?.dispose();
       shadow.map = null;
     },
+    // WebGLRenderer compiles a room in the frame that first shows it.
+    async compile() {},
     draw(exposure) {
       renderer.toneMappingExposure = exposure;
       renderer.info.reset();

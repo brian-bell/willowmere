@@ -53,7 +53,7 @@ export function createDoors({ game, loadPicture, scaler, onKnock, onEnter, onLea
         // full ratio; the village resumes at its own ratio on the way out.
         resolution.outdoor = resolution.pixelRatio;
         scaler.apply(resolution.ceiling);
-        interior.enter(id, create);
+        await interior.enter(id, create);
         states.enter();
         nameInAddress(id);
         onEnter();
