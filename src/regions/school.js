@@ -51,11 +51,12 @@ const Y = { pitch: 0.062, line: 0.069, yard: 0.074, chalk: 0.079, path: 0.082 };
 
 /**
  * Streamer jobs for the school. `game.life` takes Miss Juniper once the
- * schoolroom stands, and the children read the visitor's position from it.
+ * schoolroom stands, the children read the position of `game.visitor`, and
+ * `game.between()` is how far the picture stands between the last two steps.
  * The region hands back `school`, which tells activities.js of the goals the
  * visitor scores.
  */
-export function schoolJobs(T, world, { life } = {}) {
+export function schoolJobs(T, world, { life, visitor = null, between = () => 1 } = {}) {
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.88 });
   const { glass, path } = world.materials;
   const job = (key, x, z, step, added) => ({ key, x, z, step, added });
@@ -157,7 +158,7 @@ export function schoolJobs(T, world, { life } = {}) {
       (deadline) => {
         building ??= createKids(T, {
           groundHeight: (x, z) => world.terrainHeight(x, z) + 0.062,
-          player: life?.player ?? null,
+          player: visitor,
           obstacles,
         });
         return building.step(deadline);
@@ -168,9 +169,10 @@ export function schoolJobs(T, world, { life } = {}) {
         school.kids = kids;
         school.match = kids.match;
         kids.match.onGoal = (team, scorer) => school.onGoal?.(team, scorer);
-        // Their animation runs while any part of the lot is in view: one
-        // update a frame, whichever chunk calls it.
-        const update = (dt, t, clock) => kids.update(dt, clock, world.farDetail());
+        // The match plays on out of sight, a step at a time (activities.js);
+        // the children are posed while any part of the lot is in view, once a
+        // frame whichever chunk asks.
+        const update = (dt, t, clock) => kids.draw(dt, clock, world.farDetail(), between());
         for (const [x, z] of [
           [PITCH.x, PITCH.z],
           [31, 25],

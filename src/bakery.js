@@ -1594,8 +1594,9 @@ export function createBakery() {
     setNight(value) {
       night = value;
     },
-    update(time, motion = true) {
-      const t = motion ? time : 0;
+    update(time, motion, { dt }) {
+      const t = motion ? time : 0,
+        k = 1 - Math.exp(-dt * 3.7);
       flameMaterial.uniforms.time.value = t;
       steam.rotation.y = t * 0.25;
       steamMat.opacity = 0.12 + Math.sin(t * 0.8) * 0.04;
@@ -1609,20 +1610,20 @@ export function createBakery() {
       dust.rotation.y = Math.sin(t * 0.04) * 0.08;
       dust.position.y = Math.sin(t * 0.3) * 0.1;
       const mix = night ? 1 : 0;
-      sun.intensity = T.MathUtils.lerp(sun.intensity, night ? 0.45 : 2.7, 0.06);
+      sun.intensity = T.MathUtils.lerp(sun.intensity, night ? 0.45 : 2.7, k);
       ambient.intensity = T.MathUtils.lerp(
         ambient.intensity,
         night ? 0.65 : 1.2,
-        0.06,
+        k,
       );
-      rim.intensity = T.MathUtils.lerp(rim.intensity, night ? 1.8 : 1.5, 0.06);
+      rim.intensity = T.MathUtils.lerp(rim.intensity, night ? 1.8 : 1.5, k);
       rim.color.set(night ? "#839ecb" : "#9ac8c5");
       windowMat.emissiveIntensity = night ? 0.16 : 0.42;
       windowMat.color.set(night ? "#7398a9" : "#e5efc9");
       windowLight.intensity = night ? 22 : 150;
       rayMaterial.uniforms.strength.value = night ? 0.012 : 0.035;
       pendants.forEach((l) => (l.intensity = night ? 28 : 15));
-      scene.background.lerp(new T.Color(mix ? "#15282d" : "#253b38"), 0.06);
+      scene.background.lerp(new T.Color(mix ? "#15282d" : "#253b38"), k);
       floor.material.color.copy(scene.background);
     },
   };

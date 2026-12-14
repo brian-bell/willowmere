@@ -222,7 +222,7 @@ export function createCopperKettle({ state }) {
     exposure: 1.02,
     environmentIntensity: 0.2,
     // A point answers only from its own side of the partition (or, for the
-    // urn, from behind the counter), wherever the visitor stood last frame.
+    // urn, from behind the counter), wherever the visitor stood last step.
     points: KETTLE_POINTS.map((point) => ({
       ...point,
       available: point.id === "loaf" ? () => hasLoaf : () => answersFrom(point, here.x, here.z),
@@ -246,8 +246,10 @@ export function createCopperKettle({ state }) {
       pending = null;
       return note;
     },
-    update(time, motion = true, { dt = 0, walker } = {}) {
-      if (walker) here = walker.position;
+    step(dt, walker) {
+      here = walker.position;
+    },
+    update(time, motion, { dt }) {
       const t = motion ? time : 0,
         k = 1 - Math.exp(-dt * 3),
         ease = (rate) => 1 - Math.exp(-dt * rate);

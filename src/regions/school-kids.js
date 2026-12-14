@@ -14,6 +14,7 @@ import { PosedSkeleton } from "../posed-skeleton.js";
 import { createMatch, MATCH } from "../game/school.js";
 import { SCHOOL as S, PITCH } from "./school-layout.js";
 import { SCHOOL_CHILDREN } from "../content/school.js";
+import { mix, mixAngle } from "../engine/blend.js";
 
 const TAU = Math.PI * 2;
 // A figure's hips above its feet, before its size (src/people/index.js).
@@ -68,8 +69,8 @@ export function createKids(T, options) {
 
 /**
  * Builds the children. `groundHeight(x, z)` seats them; `player` is the
- * visitor's figure, whose position they read each frame; `obstacles` are
- * what the ball comes off and the children go round. Yields between
+ * visitor, whose `position` they read each step; `obstacles` are what the
+ * ball comes off and the children go round. Yields between
  * pieces of work, and returns the meshes, the match, `update` and a
  * description for tests.
  */
@@ -367,6 +368,30 @@ function* build(T, { groundHeight, player, obstacles }) {
     kid.elbows[1].rotation.x = kid.elbowPose[1] - (0.3 + 0.9 * r) * g;
   }
 
+  // Where the children and the ball were at the step before, which the picture
+  // blends from.
+  const before = { kids: match.kids.map((k) => ({ ...k })), ball: { ...match.ball } },
+    // The footballers and the ball as drawn.
+    drawn = { kids: match.kids.map((k) => ({ ...k })), ball: { ...match.ball } };
+  function mark() {
+    match.kids.forEach((k, i) => Object.assign(before.kids[i], k));
+    Object.assign(before.ball, match.ball);
+  }
+  function blend(alpha) {
+    match.kids.forEach((k, i) => {
+      const was = before.kids[i],
+        seen = Object.assign(drawn.kids[i], k);
+      seen.x = mix(was.x, k.x, alpha);
+      seen.z = mix(was.z, k.z, alpha);
+      seen.heading = mixAngle(was.heading, k.heading, alpha);
+      // A new action starts its clock again; it is drawn from its start.
+      if (was.action === k.action && was.actionTime <= k.actionTime)
+        seen.actionTime = mix(was.actionTime, k.actionTime, alpha);
+    });
+    Object.assign(drawn.ball, match.ball);
+    for (const axis of ["x", "y", "z"]) drawn.ball[axis] = mix(before.ball[axis], match.ball[axis], alpha);
+  }
+
   // Where each footballer stands and what they are doing, from the match.
   function poseFootballer(kid, k, time) {
     rest(kid);
@@ -528,12 +553,13 @@ function* build(T, { groundHeight, player, obstacles }) {
   };
   const roll = new T.Quaternion(),
     axis = new T.Vector3();
-  function poseAll(time) {
-    footballers.forEach((kid, i) => poseFootballer(kid, match.kids[i], time));
+  function poseAll(time, alpha = 1) {
+    blend(alpha);
+    footballers.forEach((kid, i) => poseFootballer(kid, drawn.kids[i], time));
     poseSwinger(time);
     poseSkipper(time);
     poseHopper(time);
-    const b = match.ball;
+    const b = drawn.ball;
     ballBone.position.set(b.x, groundHeight(b.x, b.z) + MATCH.ball + b.y, b.z);
     // Roll the ball the way it goes.
     const speed = Math.hypot(b.vx, b.vz);
@@ -570,26 +596,12 @@ function* build(T, { groundHeight, player, obstacles }) {
     last = { x: player?.position.x ?? 0, z: player?.position.z ?? 0 };
   poseAll(0);
   const meshes = [near, far, contacts];
-  return {
+  const game = {
     meshes,
     match,
-    /**
-     * Advances the match and poses everyone. A chunk's animation calls it,
-     * once per frame whichever chunks are in view: `clock` tells frames
-     * apart. `farView` swaps in the coarse mesh and drops the cast shadow.
-     */
-    update(dt, clock, farView) {
-      if (farView !== farShown) {
-        farShown = farView;
-        near.visible = !farView;
-        far.visible = farView;
-        near.castShadow = !farView;
-      }
-      if (clock === lastClock) return;
-      lastClock = clock;
-      if (dt <= 0) return;
-      time += dt;
-      lastDt = dt;
+    /** Plays the match on by one step. */
+    step(dt) {
+      mark();
       let w = null;
       if (player) {
         const { x, z } = player.position;
@@ -602,7 +614,31 @@ function* build(T, { groundHeight, player, obstacles }) {
         w = walker;
       }
       match.update(dt, w);
-      poseAll(time);
+    },
+    /**
+     * Poses everyone for a picture `dt` seconds after the last, `alpha` of the
+     * way from the step before last to the last. A chunk's animation calls it,
+     * once per frame whichever chunks are in view: `clock` tells frames
+     * apart. `farView` swaps in the coarse mesh and drops the cast shadow.
+     */
+    draw(dt, clock, farView, alpha) {
+      if (farView !== farShown) {
+        farShown = farView;
+        near.visible = !farView;
+        far.visible = farView;
+        near.castShadow = !farView;
+      }
+      if (clock === lastClock) return;
+      lastClock = clock;
+      if (dt <= 0) return;
+      time += dt;
+      lastDt = dt;
+      poseAll(time, alpha);
+    },
+    /** A step and its picture in one, for a caller that keeps no loop. */
+    update(dt, clock, farView) {
+      if (dt > 0) game.step(dt);
+      game.draw(dt, clock, farView, 1);
     },
     /** Where each footballer and the ball are, for tests. */
     describe: () => ({
@@ -614,4 +650,5 @@ function* build(T, { groundHeight, player, obstacles }) {
       far: farShown,
     }),
   };
+  return game;
 }

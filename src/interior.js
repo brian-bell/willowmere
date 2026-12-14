@@ -1,47 +1,38 @@
 import * as T from "three";
-import { createThumbstick, isTouchMode, TOUCH_LOOK } from "./game/touch-controls.js";
+import { mix } from "./engine/blend.js";
+import { steer } from "./engine/character.js";
 import { viewportSize } from "./game/browser.js";
-import { STICK_RUN } from "./game/touch.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
 import { InteriorAO } from "./interior-ao.js";
 import { sceneTargetOptions } from "./scene-target.js";
-import { createBakery } from "./bakery.js";
-import { createRosewood } from "./rosewood.js";
-import { createHeronRoom } from "./pub/room.js";
-import { createWindmillRoom } from "./windmill/room.js";
-import { createPostOffice } from "./post-office/room.js";
-import { createThistledownRoom } from "./thistledown/room.js";
-import { createCopperKettle } from "./copper-kettle/room.js";
-import { createMill } from "./mill/room.js";
 import { createInteriorWalker } from "./interior-movement.js";
 import "./interior.css";
 
-// The walkable interiors share one camera, input, postprocessing chain and
-// panel. Each room (the bakery, Rosewood, the inn, the windmill, the post office,
-// the B&B, the tea room, the water mill) is built the first time it opens
-// and supplies its scene, lights, walkable layout, the points E answers at,
-// and its own animation; `state` and `save` are the visit's progress.
-const ROOMS = {
-  bakery: () => createBakery(),
-  rosewood: (progress) => createRosewood(progress),
-  heron: () => createHeronRoom(),
-  windmill: () => createWindmillRoom(),
-  "post-office": (progress) => createPostOffice(progress),
-  thistledown: () => createThistledownRoom(),
-  "copper-kettle": (progress) => createCopperKettle(progress),
-  mill: () => createMill(),
-};
+// The walkable interiors share one camera, postprocessing chain and panel. Each
+// room (src/rooms.js) is built the first time it opens and supplies its scene,
+// lights, walkable layout, the points E answers at, and its own rules and
+// picture; `state` and `save` are the visit's progress.
 
+// The eye's height over a room without stairs, and how far the visitor walks
+// between footfalls, in metres.
+const EYE = 2.45,
+  FOOTFALL = 0.75;
+
+/**
+ * `states`, `actions`, `input` and `events` are the game's own (src/engine/).
+ * `onExit()` leaves for the village.
+ */
 export function createInterior({
   renderer,
-  onExit,
-  onStep,
-  onInteract,
+  states,
+  actions,
+  input,
+  events,
   state,
-  save,
+  onExit,
 }) {
   const rooms = new Map();
   let room = null,
@@ -76,9 +67,11 @@ export function createInterior({
   }
   // A lost WebGL context takes every map's contents with it.
   canvas.addEventListener("webglcontextrestored", refreshShadows);
-  function openRoom(id) {
+  const save = () => events.emit("save");
+  const hear = (sound) => events.emit("sound", { cue: sound ?? "chime" });
+  function openRoom(id, create) {
     if (!rooms.has(id)) {
-      const built = ROOMS[id]({ state, save });
+      const built = create({ state, save });
       built.id = id;
       built.scene.matrixWorldAutoUpdate = false;
       built.scene.environment = environmentTarget.texture;
@@ -135,58 +128,46 @@ export function createInterior({
   `;
   document.querySelector("#game").append(panel);
   const $ = (selector) => panel.querySelector(selector);
-  // Touch mode walks with a thumbstick in place of the arrow pad.
-  const stick = createThumbstick(panel);
   const pauseDialog = $("#bakery-pause");
   const prompt = $("#bakery-interact");
-  const keys = new Set(),
-    touch = new Map();
-  let active = false,
-    paused = false,
-    photo = false,
-    night = false;
-  let dragging = null,
+  let night = false,
     nearest = null,
     noteRemaining = 0,
-    lastStepDistance = 0,
+    moving = false,
+    lastFootfall = 0,
     bob = 0;
-  let pointerLockReleasedAt = -Infinity;
-  function clearInput() {
-    keys.clear();
-    touch.clear();
-    stick.reset();
-    walker?.stop();
-    dragging = null;
-  }
-  function releaseMouse() {
-    if (document.pointerLockElement === canvas) document.exitPointerLock();
-  }
+  // The eye's height now and the step before, in a room with stairs.
+  let eye = EYE,
+    eyeBefore = EYE;
+  const seenFrom = new T.Vector3();
+  const focusCanvas = () => canvas.focus({ preventScroll: true });
   function setPaused(value) {
-    paused = value;
-    clearInput();
     if (value) {
-      releaseMouse();
-      if (!pauseDialog.open) pauseDialog.showModal();
+      if (states.open("pause")) pauseDialog.showModal();
     } else {
-      if (pauseDialog.open) pauseDialog.close();
-      canvas.focus({ preventScroll: true });
+      pauseDialog.close();
+      states.close("pause");
+      focusCanvas();
     }
   }
+  // However it closed. The event comes late, when the visitor may have left.
   pauseDialog.addEventListener("close", () => {
-    paused = false;
-    clearInput();
-    canvas.focus({ preventScroll: true });
+    if (!states.inRoom || pauseDialog.open) return;
+    states.close("pause");
+    focusCanvas();
   });
   pauseDialog.addEventListener("cancel", (e) => {
     e.preventDefault();
     setPaused(false);
   });
   function setPhoto(value) {
-    photo = value;
+    if (value) {
+      setPaused(false);
+      states.open("photo");
+    } else states.close("photo");
     panel.classList.toggle("is-photo", value);
     $(".bakery-photo-return").hidden = !value;
     $("#bakery-photo").setAttribute("aria-pressed", String(value));
-    if (value) setPaused(false);
   }
   function showNote(title, message) {
     $("#bakery-note span").textContent = title;
@@ -194,8 +175,7 @@ export function createInterior({
     $("#bakery-note").hidden = false;
     noteRemaining = 8;
   }
-  // A room with stairs says how high the eye stands; the rest stand level.
-  const eyeHeight = () => room.eyeAt?.(walker) ?? 2.45;
+  const eyeHeight = () => room.eyeAt?.(walker) ?? EYE;
   function scanNearby() {
     const p = walker.position;
     let best = null,
@@ -236,12 +216,11 @@ export function createInterior({
       }
     }
     nearest = best;
-    prompt.hidden = !best || paused || photo;
+    prompt.hidden = !best || !states.clear;
     if (best) prompt.querySelector("span").textContent = best.label;
-    panel.classList.toggle("can-interact", !!best && !paused && !photo);
+    panel.classList.toggle("can-interact", !prompt.hidden);
   }
   function interact() {
-    if (!active || paused) return;
     scanNearby();
     if (!nearest) return;
     if (nearest.id === "door") {
@@ -252,23 +231,11 @@ export function createInterior({
     const result = room.interact?.(nearest) ?? nearest;
     if (result.night !== undefined) setNight(result.night);
     if (result.title) showNote(result.title, result.text);
-    onInteract?.(result.sound);
+    hear(result.sound);
   }
   async function captureMouse() {
-    if (!active || paused) return;
-    if (document.pointerLockElement === canvas) {
-      releaseMouse();
-      return;
-    }
-    if (!canvas.requestPointerLock) {
-      showNote(
-        "LOOK AROUND",
-        "Drag anywhere in the room to look around. WASD moves your feet; the arrow keys let you turn.",
-      );
-      return;
-    }
     try {
-      await canvas.requestPointerLock();
+      await input.toggleLock();
     } catch {
       showNote(
         "LOOK AROUND",
@@ -276,71 +243,18 @@ export function createInterior({
       );
     }
   }
-  document.addEventListener("pointerlockchange", () => {
-    const locked = document.pointerLockElement === canvas;
-    if (!locked) {
-      pointerLockReleasedAt = performance.now();
-      clearInput();
-    }
+  input.onLock((locked) => {
     panel.classList.toggle("mouse-captured", locked);
     $("#bakery-look").setAttribute("aria-pressed", String(locked));
   });
-  canvas.addEventListener("pointerdown", (e) => {
-    if (!active || paused || e.button !== 0) return;
-    canvas.focus({ preventScroll: true });
-    if (document.pointerLockElement === canvas) {
-      interact();
-      return;
-    }
-    if (isTouchMode() && stick.claim(e)) {
-      e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
-      return;
-    }
-    if (dragging) return;
-    dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
-    canvas.setPointerCapture(e.pointerId);
-  });
-  document.addEventListener("pointermove", (e) => {
-    if (!active || paused) return;
-    if (stick.move(e)) return;
-    if (document.pointerLockElement === canvas)
-      walker.look(-e.movementX * 0.0025, -e.movementY * 0.0025);
-    else if (dragging?.id === e.pointerId) {
-      const rate = isTouchMode() ? TOUCH_LOOK : 0.0035;
-      walker.look(
-        -(e.clientX - dragging.x) * rate,
-        -(e.clientY - dragging.y) * rate,
-      );
-      dragging.x = e.clientX;
-      dragging.y = e.clientY;
-    }
-  });
-  const stopDrag = (e) => {
-    if (stick.end(e)) return;
-    if (dragging?.id === e.pointerId) dragging = null;
-  };
-  canvas.addEventListener("pointerup", stopDrag);
-  canvas.addEventListener("pointercancel", stopDrag);
-  canvas.addEventListener("lostpointercapture", stopDrag);
-  panel.querySelectorAll("[data-walk]").forEach((button) => {
-    button.addEventListener("pointerdown", (e) => {
-      e.preventDefault();
-      if (!active || paused) return;
-      button.setPointerCapture(e.pointerId);
-      touch.set(e.pointerId, button.dataset.walk);
-    });
-    const release = (e) => touch.delete(e.pointerId);
-    button.addEventListener("pointerup", release);
-    button.addEventListener("pointercancel", release);
-    button.addEventListener("lostpointercapture", release);
-  });
+  for (const button of panel.querySelectorAll("[data-walk]"))
+    input.holdButton(button, button.dataset.walk);
   $("#bakery-menu").onclick = () => setPaused(true);
   $("#bakery-resume").onclick = () => setPaused(false);
   $("#bakery-look").onclick = captureMouse;
-  $("#bakery-interact").onclick = interact;
+  $("#bakery-interact").onclick = () => actions.press("interact");
   $("#bakery-exit").onclick = onExit;
-  $("#bakery-photo").onclick = () => setPhoto(!photo);
+  $("#bakery-photo").onclick = () => setPhoto(true);
   $(".bakery-photo-return").onclick = () => setPhoto(false);
   function setNight(value) {
     night = room.night = value;
@@ -350,18 +264,18 @@ export function createInterior({
   }
   $("#bakery-light").onclick = () => setNight(!night);
   panel.hidden = true;
+  // The way the visitor looks, the turns no step has taken up yet included.
+  const looking = () => {
+    const { yaw, pitch } = walker.pose(1, actions.ahead());
+    return { yaw, pitch };
+  };
   // Benchmark overrides for attributing render cost; empty in normal play.
   const overrides = {};
 
   return {
-    get active() {
-      return active;
-    },
-    get room() {
-      return room?.id ?? null;
-    },
-    enter(id = "bakery") {
-      openRoom(id);
+    /** Opens a room; `create` is its builder, from src/rooms.js. */
+    enter(id, create) {
+      openRoom(id, create);
       night = !!room.night;
       panel.setAttribute("aria-label", room.ariaLabel);
       $(".bakery-touch").setAttribute("aria-label", room.touchLabel);
@@ -369,13 +283,11 @@ export function createInterior({
       $("#bakery-light").textContent = room.nightLabels[night ? 1 : 0];
       $("#bakery-light").setAttribute("aria-pressed", String(night));
       room.enter?.();
-      active = true;
-      paused = false;
       panel.hidden = false;
       walker.reset();
-      clearInput();
+      eye = eyeBefore = eyeHeight();
       bob = 0;
-      lastStepDistance = 0;
+      lastFootfall = 0;
       nearest = null;
       noteRemaining = 0;
       $("#bakery-note").hidden = true;
@@ -385,73 +297,24 @@ export function createInterior({
         `${room.ariaLabel}. WASD to walk, drag to look, arrow keys to turn, E to interact, Escape to pause.`,
       );
       this.resize();
-      canvas.focus({ preventScroll: true });
+      focusCanvas();
     },
     exit() {
-      room?.leave?.();
-      active = false;
-      releaseMouse();
-      clearInput();
+      room.leave?.();
       setPaused(false);
       setPhoto(false);
       panel.hidden = true;
       document.querySelector("#game").classList.remove("in-bakery");
-      canvas.setAttribute(
-        "aria-label",
-        "Interactive village. Move with WASD or arrow keys, interact with E.",
-      );
-      canvas.focus({ preventScroll: true });
     },
-    key(event) {
-      const key = event.key.toLowerCase();
-      if (event.target.matches("input,select,textarea")) return;
-      if (key === "escape") {
-        event.preventDefault();
-        if (event.repeat) return;
-        if (document.pointerLockElement === canvas) {
-          releaseMouse();
-          return;
-        }
-        if (performance.now() - pointerLockReleasedAt < 250) return;
-        if (photo) setPhoto(false);
-        else setPaused(!paused);
-        return;
-      }
-      if (key === "p" && !event.repeat) {
-        setPhoto(!photo);
-        return;
-      }
-      if (paused) return;
-      if (key === "e" && !event.repeat) {
-        event.preventDefault();
-        interact();
-        return;
-      }
-      if (
-        [
-          "w",
-          "a",
-          "s",
-          "d",
-          "shift",
-          "arrowup",
-          "arrowdown",
-          "arrowleft",
-          "arrowright",
-          "pageup",
-          "pagedown",
-        ].includes(key)
-      ) {
-        event.preventDefault();
-        keys.add(key);
-      }
+    interact,
+    /** Escape: out of the photo, or into the pause menu and back. */
+    cancel() {
+      if (states.has("photo")) setPhoto(false);
+      else setPaused(!states.has("pause"));
     },
-    keyUp(event) {
-      keys.delete(event.key.toLowerCase());
-    },
-    blur() {
-      clearInput();
-    },
+    togglePhoto: () => setPhoto(!states.has("photo")),
+    /** Stops the feet. */
+    stop: () => walker?.stop(),
     resize() {
       const { width, height } = viewportSize();
       camera.aspect = width / height;
@@ -487,8 +350,10 @@ export function createInterior({
       composer.setSize(width, height);
     },
     place(pose) {
-      walker?.place(pose);
-      room?.place?.(pose);
+      if (!room) return;
+      walker.place(pose);
+      room.place?.(pose);
+      eye = eyeBefore = eyeHeight();
     },
     tune(settings) {
       for (const [key, value] of Object.entries(settings))
@@ -497,49 +362,37 @@ export function createInterior({
       this.resize();
       return this.diagnostics().render;
     },
-    update(dt, time, motion) {
-      let moved = 0;
-      if (!paused) {
-        const held = (action) => [...touch.values()].includes(action);
-        let forward =
-          Number(keys.has("w") || keys.has("arrowup") || held("forward")) -
-          Number(keys.has("s") || keys.has("arrowdown") || held("back"));
-        let strafe =
-          Number(keys.has("d") || held("right")) -
-          Number(keys.has("a") || held("left"));
-        // The thumbstick walks as far as it leans, and runs at its rim.
-        const lean = stick.value;
-        if (lean.magnitude > 0) {
-          forward = -lean.y;
-          strafe = lean.x;
-        }
-        walker.look(
-          ((keys.has("arrowleft") ? 1 : 0) - (keys.has("arrowright") ? 1 : 0)) *
-            dt *
-            1.65,
-          ((keys.has("pageup") ? 1 : 0) - (keys.has("pagedown") ? 1 : 0)) * dt,
-        );
-        moved = walker.update(
-          dt,
-          forward,
-          strafe,
-          keys.has("shift") || lean.magnitude >= STICK_RUN,
-        );
+    /** One step of the room's rules: the visitor's feet, then whatever they set off. */
+    step(dt) {
+      walker.mark();
+      moving = steer(walker, actions, dt) > 0.0001;
+      room.step?.(dt, walker);
+      eyeBefore = eye;
+      eye = eyeHeight();
+      if (walker.distance - lastFootfall > FOOTFALL) {
+        hear("step");
+        lastFootfall = walker.distance;
       }
-      const bobTarget =
-        motion && moved > 0.0001 ? Math.sin(walker.distance * 8) * 0.016 : 0;
-      bob = T.MathUtils.lerp(bob, bobTarget, 1 - Math.exp(-dt * 12));
-      camera.position.set(walker.position.x, eyeHeight() + bob, walker.position.z);
-      camera.rotation.set(walker.pitch, walker.yaw, 0, "YXZ");
-      if (walker.distance - lastStepDistance > 0.75) {
-        onStep?.();
-        lastStepDistance = walker.distance;
-      }
-      if (noteRemaining > 0 && !paused) {
+      if (noteRemaining > 0 && !states.has("pause")) {
         noteRemaining -= dt;
         if (noteRemaining <= 0) $("#bakery-note").hidden = true;
       }
+      // Things that happen on their own (Bark bringing the ball back) speak too.
+      const note = room.takeNote?.();
+      if (note) {
+        if (note.title) showNote(note.title, note.text);
+        hear(note.sound);
+      }
       scanNearby();
+    },
+    /** Draws the room `alpha` of the way between the last two steps. */
+    draw({ alpha, dt, time }, motion) {
+      const pose = walker.pose(alpha, actions.ahead()),
+        bobTarget = motion && moving ? Math.sin(pose.distance * 8) * 0.016 : 0;
+      bob = T.MathUtils.lerp(bob, bobTarget, 1 - Math.exp(-dt * 12));
+      seenFrom.set(pose.x, mix(eyeBefore, eye, alpha), pose.z);
+      camera.position.copy(seenFrom).y += bob;
+      camera.rotation.set(pose.pitch, pose.yaw, 0, "YXZ");
       shadowClock += dt;
       if (motion !== shadowMotion) {
         // Reduced motion poses the cat and mobile at rest; capture that once.
@@ -554,30 +407,23 @@ export function createInterior({
         shadowTurn = (shadowTurn + 1) % shadowLights.length;
         shadowClock = 0;
       }
-      room.update(time, motion, { dt, walker, moved });
-      // Things that happen on their own (Bark bringing the ball back) speak too.
-      const note = room.takeNote?.();
-      if (note) {
-        if (note.title) showNote(note.title, note.text);
-        onInteract?.(note.sound);
-      }
+      room.update(time, motion, { dt, alpha, eye: seenFrom });
       room.scene.updateMatrixWorld();
       renderer.toneMappingExposure = room.exposure ?? 1.05;
       renderer.info.reset();
       composer.render();
     },
     diagnostics: () => ({
-      active,
+      active: states.inRoom,
       room: room?.id ?? null,
       mode: "first-person",
       position: walker ? { ...walker.position } : null,
-      yaw: walker?.yaw,
-      pitch: walker?.pitch,
+      ...(walker && looking()),
       nearest: nearest?.id || null,
-      paused,
+      paused: states.has("pause"),
       night,
-      photo,
-      pointerLocked: document.pointerLockElement === canvas,
+      photo: states.inRoom && states.has("photo"),
+      pointerLocked: input.locked,
       drawCalls: renderer.info.render.calls,
       triangles: renderer.info.render.triangles,
       programs: renderer.info.programs?.length ?? 0,

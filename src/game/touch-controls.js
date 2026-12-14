@@ -22,7 +22,7 @@ import {
 const STORAGE_KEY = "willowmere-controls";
 const TIPS_KEY = "willowmere-touch-tips";
 // Radians of look per CSS pixel dragged.
-export const TOUCH_LOOK = 0.0042;
+const TOUCH_LOOK = 0.0042;
 
 function readStorage(key) {
   try {
@@ -84,31 +84,33 @@ export function tipOnce(id, show) {
 
 /**
  * A thumbstick that appears where a thumb lands in the screen's lower left,
- * and rests faintly in the corner otherwise. `value` is the deflection from
- * `stickVector`: x right, y down, magnitude 0 to 1.
+ * and rests faintly in the corner otherwise. `onLean(value, time)` hears the
+ * deflection from `stickVector` each time it changes: x right, y down.
  */
-export function createThumbstick(host) {
+function createThumbstick(host, onLean) {
   const base = document.createElement("div");
   base.className = "thumbstick";
   base.setAttribute("aria-hidden", "true");
   base.innerHTML = "<i></i>";
   host.append(base);
   const knob = base.firstChild;
-  const value = { x: 0, y: 0, magnitude: 0 };
   let id = null,
     originX = 0,
     originY = 0;
-  function release() {
+  function release(time = performance.now()) {
+    if (id !== null) onLean({ x: 0, y: 0 }, time);
     id = null;
-    Object.assign(value, { x: 0, y: 0, magnitude: 0 });
     base.classList.remove("held");
     base.style.left = base.style.top = "";
     knob.style.transform = "";
   }
   return {
-    value,
     get active() {
       return id !== null;
+    },
+    /** Shows it where a thumb can use it. */
+    show(ready) {
+      base.classList.toggle("ready", ready);
     },
     /** Takes a finger that lands in the stick's half of the screen. */
     claim(e) {
@@ -127,40 +129,43 @@ export function createThumbstick(host) {
       const dx = e.clientX - originX,
         dy = e.clientY - originY,
         reach = Math.min(1, STICK_RADIUS / Math.max(1, Math.hypot(dx, dy)));
-      Object.assign(value, stickVector(dx, dy));
+      onLean(stickVector(dx, dy), e.timeStamp);
       knob.style.transform = `translate(${dx * reach}px, ${dy * reach}px)`;
       return true;
     },
     end(e) {
-      if (e && e.pointerId !== id) return false;
-      if (id !== null) release();
+      if (e.pointerId !== id) return false;
+      release(e.timeStamp);
       return true;
     },
-    reset: release,
+    reset: () => release(),
   };
 }
 
 /**
- * The outdoor game's touch input on the canvas. `enabled()` says whether
- * touch mode is on; `blocked()` whether something else has the screen (a room,
- * a conversation, a dialog); `firstPerson()` which view is showing, and
- * `canWalk()` whether the thumbstick may take a finger (not in photo mode).
- * `onTap(e)` acts on a tap as a click would, `onLook(dx, dy)` turns the head
- * in radians, and `onPress()` runs when a finger lands.
+ * The fingers' adapter: it turns touches on the canvas, in the village and in
+ * the rooms, into actions (src/engine/actions.js) and into moves of the map.
+ * `enabled()` says whether touch mode is on; `states` what the place takes.
+ * `onTap(e)` acts on a tap as a click would, and `onPress(e)` runs when a
+ * finger lands.
  */
 export function createTouchControls({
   canvas,
   host,
   overview,
   enabled,
-  blocked,
-  firstPerson,
-  canWalk = () => true,
+  states,
+  actions,
   onTap,
-  onLook,
   onPress,
 }) {
-  const stick = createThumbstick(host);
+  const stick = createThumbstick(host, ({ x, y }, time) => actions.setStick(x, y, time));
+  const showStick = () => stick.show(states.started && states.accepts("stick"));
+  states.on(showStick);
+  showStick();
+  // Whether fingers turn the head, as at eye level, or move the map.
+  const looking = () => states.accepts("look"),
+    blocked = () => !looking() && !states.accepts("point");
   // Fingers on the canvas, by pointer id.
   const fingers = new Map();
   // A two-finger gesture on the map: where it began and what it is doing.
@@ -208,9 +213,9 @@ export function createTouchControls({
   canvas.addEventListener("pointerdown", (e) => {
     if (!enabled() || blocked()) return;
     e.preventDefault();
-    onPress?.();
-    if (firstPerson()) {
-      if (canWalk() && stick.claim(e)) {
+    onPress(e);
+    if (looking()) {
+      if (states.accepts("stick") && stick.claim(e)) {
         canvas.setPointerCapture(e.pointerId);
         return;
       }
@@ -226,7 +231,7 @@ export function createTouchControls({
       gesture: false,
     });
     canvas.setPointerCapture(e.pointerId);
-    if (!firstPerson() && fingers.size === 2) startPair();
+    if (!looking() && fingers.size === 2) startPair();
   });
 
   canvas.addEventListener("pointermove", (e) => {
@@ -240,8 +245,8 @@ export function createTouchControls({
     f.y = e.clientY;
     f.moved = Math.max(f.moved, Math.hypot(f.x - f.startX, f.y - f.startY));
     if (blocked()) return;
-    if (firstPerson()) {
-      if (e.pointerId === lookId) onLook(-dx * TOUCH_LOOK, -dy * TOUCH_LOOK);
+    if (looking()) {
+      if (e.pointerId === lookId) actions.turnHead(-dx * TOUCH_LOOK, -dy * TOUCH_LOOK, e.timeStamp);
       return;
     }
     if (pair) updatePair();
@@ -276,13 +281,7 @@ export function createTouchControls({
     document.addEventListener(type, (e) => enabled() && e.preventDefault(), { passive: false });
 
   return {
-    stick,
+    /** Lets go of every finger. */
     reset,
-    /** What the tests read: fingers down, the stick and any gesture. */
-    diagnostics: () => ({
-      fingers: fingers.size,
-      stick: { ...stick.value, active: stick.active },
-      gesture: pair?.modes ? { ...pair.modes } : null,
-    }),
   };
 }

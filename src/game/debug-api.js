@@ -8,9 +8,7 @@ import { millWheel } from "../mill/wheel.js";
 
 /**
  * `g` gathers what the hooks read, with getters for anything main.js
- * reassigns (the camera, the view mode, the look angles, the bakery).
- * `stopAfterJump(heading)` stops walking after a moveTo, turns first
- * person's look to the heading if one is given, and snaps the overview.
+ * reassigns (the camera, the rooms).
  */
 export function createDebugApi(g) {
   // Applies the benchmark overrides, or the defaults for anything not overridden.
@@ -35,7 +33,7 @@ export function createDebugApi(g) {
     g.showSky();
     // The scaler stands aside while the ratio is forced; clearing it resumes
     // from the quality's cap.
-    if (!g.interior?.active) g.scaler.reset(q);
+    if (!g.states.inRoom) g.scaler.reset(q);
     g.resize();
   }
   return {
@@ -47,13 +45,17 @@ export function createDebugApi(g) {
       return this.getDiagnostics().render;
     },
     getState: () => structuredClone(g.state),
-    getPlayer: () => ({ x: g.life.player.position.x, z: g.life.player.position.z }),
+    getPlayer: () => ({ x: g.visitor.position.x, z: g.visitor.position.z }),
     // Places the player (for benchmarks and tests that need a far viewpoint),
     // optionally turned to a heading (radians, 0 faces +z).
     moveTo(x, z, heading) {
-      g.life.player.position.set(x, g.world.getGroundHeight(x, z), z);
-      if (heading !== undefined) g.life.player.rotation.y = heading;
-      g.stopAfterJump(heading);
+      g.visitor.place({ x, z });
+      if (heading !== undefined) {
+        g.visitor.face(heading);
+        g.visitor.place({ yaw: heading + Math.PI });
+      }
+      g.clickPath.length = 0;
+      g.overview.snap();
     },
     getDeer: () => g.deer.describe(),
     // Stands the doe (and the fawn behind her) near (x, z), facing `heading`.
@@ -125,15 +127,19 @@ export function createDebugApi(g) {
       ),
       boards: g.scene.getObjectByName("Allotment to-let boards")?.count ?? null,
     }),
-    getView: () => ({
-      mode: g.firstPerson ? "first-person" : "overview",
-      camera: g.camera.type,
-      position: g.camera.position.toArray(),
-      yaw: g.yaw,
-      pitch: g.pitch,
-      playerVisible: g.life.player.visible,
-      pointerLocked: document.pointerLockElement === g.canvas,
-    }),
+    getView: () => {
+      // The turns no step has taken up yet count, as they do in the picture.
+      const { yaw, pitch } = g.visitor.pose(1, g.actions.ahead());
+      return {
+        mode: g.states.firstPerson ? "first-person" : "overview",
+        camera: g.camera.type,
+        position: g.camera.position.toArray(),
+        yaw,
+        pitch,
+        playerVisible: g.life.player.visible,
+        pointerLocked: g.input.locked,
+      };
+    },
     getInterior: () => g.interior?.diagnostics() ?? { active: false },
     // Willow Mill's sluice and wheel, and the outdoor wheel's pose.
     getMillWheel: () => ({
@@ -244,7 +250,7 @@ export function createDebugApi(g) {
           leaves: world.trees.foliage.reduce((n, mesh) => n + mesh.count, 0),
           overrides: { ...overrides },
         },
-        position: g.life.player.position.toArray(),
+        position: [g.visitor.position.x, g.visitor.position.y, g.visitor.position.z],
         camera: g.overview.diagnostics(),
       };
     },

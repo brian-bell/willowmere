@@ -1757,11 +1757,8 @@ html.touch,
   background: #f5efdee6;
   box-shadow: 0 4px 14px #1c302540;
 }
-.touch #game.playing.first-person:not(.photo-mode) > .thumbstick {
+.touch .thumbstick.ready {
   display: block;
-}
-.touch #game:has(#dialogue:not([hidden])) > .thumbstick {
-  display: none;
 }
 /* Settings: full screen sits beside "Return to the village green". */
 .settings-actions {

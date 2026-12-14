@@ -236,7 +236,7 @@ export function createPostOffice({ state }) {
       pending = null;
       return note;
     },
-    update(time, motion = true, { dt = 0 } = {}) {
+    update(time, motion, { dt }) {
       const t = motion ? time : 0,
         k = 1 - Math.exp(-dt * 3);
       toll += dt;

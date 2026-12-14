@@ -1,5 +1,6 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createHerd } from "./game/deer.js";
+import { createTrack } from "./engine/blend.js";
 import { PosedSkeleton } from "./posed-skeleton.js";
 
 // The doe and her fawn: their bodies, and how they move. Where they go and
@@ -288,12 +289,15 @@ export function createDeer(T, { groundHeight, colliders, avoid, water, seed }) {
       lastZ: state.z,
     };
   });
+  for (const a of animals)
+    a.track = createTrack(() => ({ x: a.state.x, z: a.state.z, heading: a.state.heading }), ["heading"]);
   const meshes = animals.map((a) => a.mesh);
   water?.excludeFromCaptures(...meshes);
   let castsShadows = true;
 
-  function pose(a, dt, time) {
-    const { state: s, mesh, body, neck, head, ears, tail, legs, rest, scale } = a;
+  function pose(a, dt, time, alpha) {
+    const { mesh, body, neck, head, ears, tail, legs, rest, scale } = a,
+      s = { ...a.state, ...a.track.at(alpha) };
     // Position, heading and the slope under the feet.
     const ground = groundHeight(s.x, s.z),
       sin = Math.sin(s.heading),
@@ -382,30 +386,34 @@ export function createDeer(T, { groundHeight, colliders, avoid, water, seed }) {
     a.contact.position.y = 0.03 / scale - (mesh.position.y - ground) / scale;
   }
 
-  function placeAll(dt, time) {
-    for (const a of animals) pose(a, dt, time);
-  }
-  placeAll(0, 0);
+  for (const a of animals) pose(a, 0, 0, 1);
   let time = 0;
-  return {
+  const pair = {
     meshes,
     herd,
     /** The streamer's job: both join the scene once their shaders compile. */
     job: { x: herd.doe.x, z: herd.doe.z, step: () => meshes },
+    /** Moves them on by one step. `player` is the visitor's position, or null for nobody. */
+    step(dt, player) {
+      for (const a of animals) a.track.mark();
+      herd.update(dt, player);
+    },
     /**
-     * Advances them. `player` is the visitor's position (null indoors);
+     * Poses them for a picture `dt` seconds after the last, `alpha` of the way
+     * from the step before last to the last.
+     */
+    draw(dt, alpha) {
+      time += dt;
+      for (const a of animals) pose(a, dt, time, alpha);
+    },
+    /**
+     * A step and its picture in one, for a caller that keeps no loop.
      * `animateWorld` false holds them still, as decorative motion is.
      */
     update(dt, player, animateWorld = true) {
       if (!animateWorld) return;
-      time += dt;
-      herd.update(dt, player);
-      placeAll(dt, time);
-    },
-    /** Poses both from their state as it stands, without moving them on. */
-    pose(dt) {
-      time += dt;
-      placeAll(dt, time);
+      pair.step(dt, player);
+      pair.draw(dt, 1);
     },
     /** Turns their cast shadows on or off; their contact shadows stay. */
     setCastShadows(on) {
@@ -425,4 +433,5 @@ export function createDeer(T, { groundHeight, colliders, avoid, water, seed }) {
         inScene: !!mesh.parent,
       })),
   };
+  return pair;
 }

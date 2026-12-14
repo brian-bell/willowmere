@@ -176,6 +176,7 @@ export function createThistledownRoom() {
   const visit = {
     level: "ground",
     zone: "hall",
+    floor: 0,
     dusk: 0,
     target: 0,
     shown: null,
@@ -313,24 +314,25 @@ export function createThistledownRoom() {
     eyeAt(walker) {
       return floorHeight(visit.level, walker.position.x, walker.position.z) + INN.eye;
     },
-    update(time, motion = true, { dt = 0, walker } = {}) {
-      const t = motion ? time : 0;
-      if (walker) {
-        const { x, z } = walker.position,
-          next = levelAt(visit.level, x, z);
-        if (next !== visit.level) use(next);
-        visit.zone = zoneAt(visit.level, x, z);
-        eye.set(x, room.eyeAt(walker), z);
-      }
-      // The first frame after a resize re-renders the sun's map, so show it all.
-      showRooms(visit.zone, sun.shadow.needsUpdate);
-      sky.position.copy(eye);
-
-      // Cooking, the bath and everything that keeps time.
+    step(dt, walker) {
+      const { x, z } = walker.position,
+        next = levelAt(visit.level, x, z);
+      if (next !== visit.level) use(next);
+      visit.zone = zoneAt(visit.level, x, z);
+      visit.floor = floorHeight(visit.level, x, z);
       if (cookBreakfast(visit.breakfast, dt)) {
         showBreakfast();
         visit.pendingNote = { title: BREAKFAST.title, text: BREAKFAST.ready, sound: "bell" };
       }
+    },
+    update(time, motion, { dt, eye: seen }) {
+      const t = motion ? time : 0;
+      eye.copy(seen);
+      // The first frame after a resize re-renders the sun's map, so show it all.
+      showRooms(visit.zone, sun.shadow.needsUpdate);
+      sky.position.copy(eye);
+
+      // The tea, the bath and everything that keeps time.
       visit.teaTimer = Math.max(0, visit.teaTimer - dt);
       visit.kettleTimer = Math.max(0, visit.kettleTimer - dt);
       teaSteam.active = visit.teaTimer > 0 ? 1 : 0;
@@ -419,7 +421,7 @@ export function createThistledownRoom() {
     diagnostics: () => ({
       level: visit.level,
       zone: visit.zone,
-      floor: eye.y - INN.eye,
+      floor: visit.floor,
       breakfast: visit.breakfast.phase,
       eaten: visit.breakfast.eaten,
       music: visit.music,

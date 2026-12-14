@@ -1,4 +1,4 @@
-#game.in-bakery > :not(#scene):not(#bakery-view):not(#loading):not(#toast) {
+#game.in-bakery > :not(#scene):not(#bakery-view):not(#loading):not(#toast):not(.thumbstick) {
   display: none !important;
 }
 #game.in-bakery #scene {
@@ -284,12 +284,6 @@
 .touch .bakery-touch,
 .touch .bakery-actions #bakery-look,
 .touch #bakery-view kbd {
-  display: none;
-}
-.touch #bakery-view .thumbstick {
-  display: block;
-}
-.touch #bakery-view.is-photo .thumbstick {
   display: none;
 }
 .touch #bakery-view #bakery-interact,

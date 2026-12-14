@@ -40,6 +40,9 @@ export function millpondJobs(T, world) {
       () => water(T, world),
       ([sheet]) => {
         world.addStreamed(sheet);
+        // Its foam lies on the pool that would mirror its fall, and covers it.
+        // Left in, the first capture to see it compiles a lit shader mid-frame.
+        world.water.excludeFromCaptures(sheet);
         const time = sheet.material.userData.time;
         world.animate(M.brookX, M.weir.crest, (dt, t, clock) => {
           time.value = clock;

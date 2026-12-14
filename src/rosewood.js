@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createTrack, turnBetween } from "./engine/blend.js";
 import { createRoomKit } from "./interior-kit.js";
 import {
   BALL_INDOORS,
@@ -57,6 +58,8 @@ export const ROSEWOOD_PLAN = {
 const pick = (list, n) => list[n % list.length];
 // How far behind the visitor Bark keeps when following.
 const BARK_GAP = 2.1;
+// The height a throw leaves the visitor's hand at.
+const THROWN_FROM = 2;
 
 export function createRosewood({ state, save }) {
   const P = ROSEWOOD_PLAN;
@@ -2102,6 +2105,9 @@ export function createRosewood({ state, save }) {
     wag: 1,
     pose: 0,
     target: null,
+    // Whether the last step moved him, and how fast.
+    moving: false,
+    speed: 0,
   };
   let night = false,
     music = false,
@@ -2120,6 +2126,9 @@ export function createRosewood({ state, save }) {
     greetings = 0,
     lastDig = null;
   const ballState = { phase: "rest", x: ballRest.x, z: ballRest.z, y: 0.13, from: null, to: null, t: 0 };
+  // Where Bark and the ball were the step before, for the picture between.
+  const dogTrack = createTrack(() => ({ x: dog.x, z: dog.z, heading: dog.heading }), ["heading"]),
+    ballTrack = createTrack(() => ({ x: ballState.x, y: ballState.y, z: ballState.z }));
   const inGarden = (z) => z < P.back - WT;
   let player = { x: 0, z: 5, yaw: 0 };
   const busy = () => dog.mode !== "follow";
@@ -2279,7 +2288,11 @@ export function createRosewood({ state, save }) {
         from: { x: player.x, z: player.z },
         to,
         t: 0,
+        x: player.x,
+        y: THROWN_FROM,
+        z: player.z,
       });
+      ballTrack.jump();
       dog.mode = "chase";
       dog.target = to;
       return { sound: "woof" };
@@ -2343,7 +2356,8 @@ export function createRosewood({ state, save }) {
 
   // Bark's pose blends toward a target each frame: 0 stands, 1 sits, 2 begs,
   // -1 digs (nose down).
-  function poseBark(dt, t, moving, speed) {
+  function poseBark(dt, t, at) {
+    const { moving, speed } = dog;
     const target = dog.mode === "beg" ? 2 : dog.mode === "dig" ? -1 : moving ? 0 : 1;
     dog.pose += (target - dog.pose) * (1 - Math.exp(-dt * 6));
     const sit = Math.max(0, Math.min(1, dog.pose)),
@@ -2367,8 +2381,7 @@ export function createRosewood({ state, save }) {
       e.rotation.x = moving ? -0.3 : 0;
     });
     // Look at the visitor while sitting; head down while digging.
-    const toPlayer = Math.atan2(player.x - dog.x, player.z - dog.z),
-      turn = Math.atan2(Math.sin(toPlayer - dog.heading), Math.cos(toPlayer - dog.heading));
+    const turn = turnBetween(at.heading, Math.atan2(player.x - at.x, player.z - at.z));
     head.rotation.y = moving || down ? 0 : Math.max(-0.7, Math.min(0.7, turn));
     head.rotation.x = -0.15 + down * 0.5 - beg * 0.2 + (moving ? 0 : Math.sin(t * 1.3) * 0.04);
     head.rotation.z = moving ? 0 : Math.sin(t * 0.7) * 0.12;
@@ -2386,10 +2399,10 @@ export function createRosewood({ state, save }) {
     return d - step <= stopAt + 1e-3;
   }
   function face(heading, dt, rate = 10) {
-    const turn = Math.atan2(Math.sin(heading - dog.heading), Math.cos(heading - dog.heading));
-    dog.heading += turn * (1 - Math.exp(-dt * rate));
+    dog.heading += turnBetween(dog.heading, heading) * (1 - Math.exp(-dt * rate));
   }
-  function updateBark(dt, t, walker) {
+  function stepBark(dt, walker) {
+    dogTrack.mark();
     let moving = false,
       speed = 0;
     if (dog.mode === "follow" || dog.mode === "beg") {
@@ -2457,18 +2470,22 @@ export function createRosewood({ state, save }) {
             : { title: "BARK’S TREASURE", text: BONE_LINE, sound: "woof" };
       }
     }
-    bark.position.set(dog.x, 0, dog.z);
-    bark.rotation.y = dog.heading;
-    poseBark(dt, t, moving, speed);
+    Object.assign(dog, { moving, speed });
+  }
+  function drawBark(dt, t, alpha) {
+    const at = dogTrack.at(alpha);
+    bark.position.set(at.x, 0, at.z);
+    bark.rotation.y = at.heading;
+    poseBark(dt, t, at);
     // The digging spray.
     dirt.visible = dog.mode === "dig";
     if (dirt.visible) {
       for (let i = 0; i < dirtSeeds.length; i++) {
         const [sx, up, phase] = dirtSeeds[i],
           f = (t * 1.6 + phase) % 1,
-          back = -Math.sin(dog.heading),
-          backZ = -Math.cos(dog.heading);
-        dummy.position.set(dog.x + back * (0.4 + f * 1.1) + Math.cos(dog.heading) * sx * f, 0.15 + up * f * (1 - f) * 2, dog.z + backZ * (0.4 + f * 1.1) - Math.sin(dog.heading) * sx * f);
+          back = -Math.sin(at.heading),
+          backZ = -Math.cos(at.heading);
+        dummy.position.set(at.x + back * (0.4 + f * 1.1) + Math.cos(at.heading) * sx * f, 0.15 + up * f * (1 - f) * 2, at.z + backZ * (0.4 + f * 1.1) - Math.sin(at.heading) * sx * f);
         dummy.scale.setScalar(0.05 * (1 - f * 0.5));
         dummy.updateMatrix();
         dirt.setMatrixAt(i, dummy.matrix);
@@ -2496,13 +2513,14 @@ export function createRosewood({ state, save }) {
     found.visible = true;
     foundTimer = 2.5;
   }
-  function updateBall(dt) {
+  function stepBall(dt) {
+    ballTrack.mark();
     if (ballState.phase === "flying") {
       ballState.t = Math.min(1, ballState.t + dt / 0.85);
       const { from, to, t } = ballState;
       ballState.x = from.x + (to.x - from.x) * t;
       ballState.z = from.z + (to.z - from.z) * t;
-      ballState.y = 2.0 * (1 - t) + 0.13 * t + Math.sin(t * Math.PI) * 1.4;
+      ballState.y = THROWN_FROM * (1 - t) + 0.13 * t + Math.sin(t * Math.PI) * 1.4;
       if (t >= 1) {
         ballState.phase = "rest";
         ballState.y = 0.13;
@@ -2514,7 +2532,6 @@ export function createRosewood({ state, save }) {
       ballState.z = dog.z + Math.cos(dog.heading) * 0.85;
       ballState.y = 1.05;
     }
-    ball.position.set(ballState.x, ballState.y, ballState.z);
   }
 
   function updateFish(t, dt) {
@@ -2582,6 +2599,8 @@ export function createRosewood({ state, save }) {
       trail.reset({ x: dog.x, z: dog.z }, { x: 0, z: P.front - 0.9 });
       holding = false;
       Object.assign(ballState, { phase: "rest", x: ballRest.x, z: ballRest.z, y: 0.13 });
+      dogTrack.jump();
+      ballTrack.jump();
       ball.visible = true;
       found.visible = false;
       pendingNote = { title: BARK_TITLE, text: lineFrom(BARK_GREETINGS, greetings++), sound: "woof", greet: true };
@@ -2598,14 +2617,16 @@ export function createRosewood({ state, save }) {
       pendingNote = null;
       return note;
     },
-    update(time, motion = true, { dt = 0, walker } = {}) {
-      const t = motion ? time : 0;
+    step(dt, walker) {
       walkerRef = walker;
-      if (walker) {
-        player = { x: walker.position.x, z: walker.position.z, yaw: walker.yaw };
-      }
-      if (walker) updateBark(dt, t, walker);
-      updateBall(dt);
+      player = { x: walker.position.x, z: walker.position.z, yaw: walker.yaw };
+      stepBark(dt, walker);
+      stepBall(dt);
+    },
+    update(time, motion, { dt, alpha }) {
+      const t = motion ? time : 0;
+      drawBark(dt, t, alpha);
+      ball.position.copy(ballTrack.at(alpha));
       updateFish(t, dt);
       feedTimer = Math.max(0, feedTimer - dt);
       // Fire.
@@ -2659,7 +2680,7 @@ export function createRosewood({ state, save }) {
       heartTimer = Math.max(0, heartTimer - dt);
       heartSprite.visible = heartTimer > 0;
       if (heartSprite.visible) {
-        heartSprite.position.set(dog.x, 1.6 + (1.6 - heartTimer) * 0.5, dog.z);
+        heartSprite.position.set(bark.position.x, 1.6 + (1.6 - heartTimer) * 0.5, bark.position.z);
         heartSprite.material.opacity = Math.min(1, heartTimer * 1.5);
       }
       // A found treasure rises from the soil, then goes to the shelf.
