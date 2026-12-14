@@ -243,7 +243,8 @@ const VIEWS = {
   },
   millpond: { bodies: ["millpond"], eye: [12.7, 4, -22.5], target: [12.7, 0, -30] },
   "brook-north": { bodies: ["brook-north"], eye: [16, 4, -19], target: [12, 0, -22.6] },
-  marsh: { bodies: ["marsh"], eye: [13, 4, 38], target: [13, 0, 29] },
+  // Where the sun glints on it.
+  marsh: { bodies: ["marsh"], eye: [15.1, 4.2, 27], target: [13, 0, 29] },
   // As the overview sees them, without perspective.
   "river from above": { bodies: ["river"], eye: [36, 34, 31], target: [12, 0, 6], height: 5 },
   "fountain from above": {

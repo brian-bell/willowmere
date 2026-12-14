@@ -203,7 +203,7 @@ async function exercisePools(page, initial) {
   const frozen = await getWater(page);
   await page.waitForTimeout(350);
   expect((await getWater(page)).time).toBe(frozen.time);
-  for (const quality of ["performance", "balanced", "high"]) {
+  for (const quality of ["balanced", "high", "performance"]) {
     await page.locator("#quality").selectOption(quality);
     await reflected(page, quality);
     const current = await getWater(page);
@@ -251,7 +251,7 @@ for (const [backend, query] of Object.entries(BACKENDS)) {
     await expect(page.locator("#loading")).toHaveClass(/loaded/);
     await reflected(page, "high");
     await exercisePools(page, await getWater(page));
-    // Every pool still holds a fluid, moving inside its banks.
+    // Every pool still holds a fluid, moving inside its banks on its new grid.
     for (const id of ["river", "fountain-lower", "fountain-upper"]) {
       const field = await page.evaluate((id) => window.__willowmere.inspectWater(id), id);
       expect(field.finite).toBe(true);
