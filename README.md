@@ -31,7 +31,7 @@ Open the address Vite prints. Three study pages sit beside the game: `/water-stu
 | Zoom, tilt, rotate and pan the map | Mouse wheel and the view buttons |
 | Look around in first person | Drag; **Free look** captures the mouse and Escape releases it |
 | First-person keys | WASD walk and strafe; ↑ / ↓ walk; ← / → turn; Page Up / Down look up and down |
-| Touch | Tap a neighbour or flower to walk over and interact; tap the prompt to interact; a direction pad appears in first person |
+| Touch | Tap a neighbour or flower to walk over and interact; tap the prompt to interact; a thumbstick appears in first person |
 
 ## Your first afternoon
 
