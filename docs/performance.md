@@ -327,6 +327,31 @@ Measurements recorded as each change landed, newest first, each against the `mai
 
 - **Colliders.** A step asks the colliders filed under the map chunks the visitor's circle touches (`src/engine/colliders.js`), where every frame used to go through the whole list.
 
+Frame times on an Apple M5, Chrome 159, 1600 × 1000 CSS pixels at device scale 2, high, `?resolution=fixed`, uncapped, on production builds. Both builds were open at once and took turns for seven rounds a view, with 1.5 s of rest before each sample of 60 frames, on the virtual clock at one step a frame. The change is the median of the rounds' own, beside the lowest and highest.
+
+| View | Before, ms | Now, ms | Change, ms | Rounds |
+| --- | --- | --- | --- | --- |
+| Village spawn | 5.08 | 5.05 | −0.02 | −0.12 to +0.07 |
+| Market square | 2.99 | 3.01 | +0.03 | −0.05 to +0.20 |
+| Marsh boardwalk | 4.71 | 4.68 | −0.03 | −0.10 to +0.15 |
+| Old wood | 4.19 | 4.18 | −0.04 | −0.17 to +0.14 |
+| The school | 2.89 | 2.92 | +0.04 | −0.17 to +0.09 |
+| The school, first person | 1.59 | 1.63 | +0.02 | −0.09 to +0.08 |
+| Village spawn, first person | 3.09 | 3.08 | 0.00 | −0.12 to +0.06 |
+| Market square, first person | 4.53 | 4.51 | −0.03 | −0.20 to +0.24 |
+| Village spawn at blue hour | 5.48 | 5.49 | +0.01 | −0.09 to +0.17 |
+| Market square at blue hour, first person | 4.83 | 4.89 | +0.06 | −0.15 to +0.23 |
+| The bakery | 5.65 | 5.66 | +0.01 | −0.07 to +0.12 |
+| Rosewood | 3.12 | 3.13 | 0.00 | −0.09 to +0.08 |
+| The Drowsy Heron | 5.26 | 5.18 | −0.02 | −0.13 to +0.01 |
+| The windmill | 3.61 | 3.62 | +0.01 | −0.03 to +0.07 |
+| The post office | 4.26 | 4.22 | −0.02 | −0.11 to +0.02 |
+| Thistledown | 3.46 | 3.44 | −0.03 | −0.12 to +0.08 |
+| The Copper Kettle | 3.82 | 3.84 | +0.03 | −0.07 to +0.05 |
+| Willow Mill | 3.78 | 3.77 | +0.01 | −0.06 to +0.07 |
+
+A picture costs what it did. Draws and triangles are the same too: 16 of the 18 views end on the same counts, and the two in the market in first person, where shadow and water passes take turns over eight frames, average within 0.05% over 240. Frame-locked at 1600 × 1000, with the same random numbers for the ambient occlusion's noise, the rooms match the old build's pictures but for a few pixels, once the two mills' wheels are brought to the same frame. Outdoors, people, animals, leaves and water are caught up to a step apart, and nothing that stands still differs.
+
 ### Three.js 0.187 without patches (2026-12-13)
 
 Three.js 0.180 to 0.187, and the end of `src/shader-chunks.js` and `src/shadow-maps.js`, which rewrote Three's own shader text for every material and swapped its shadow targets. What they did now enters through Three's public API. One tie to its shader text is left: the lamps' loop joins through `Material.onBeforeCompile`, which is public, but shades by the names Three's `lights_fragment_begin` chunk declares (`RE_Direct`, `directLight`, `geometryPosition` and the like), which are not. If an upgrade renames one, the outdoor programs fail to compile and the console names it. (The water's refraction copy still reads the renderer's framebuffers, as before.)
