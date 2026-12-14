@@ -8,6 +8,9 @@
 
 const HASH_SEED = 2166136261;
 
+// Vertices compared between two yields: about a millisecond's worth.
+const SLICE = 8192;
+
 /**
  * Welds `geometry`'s identical vertices in place and indexes it. Geometry
  * with interleaved or morph attributes is left as it is, and so is geometry
@@ -16,6 +19,17 @@ const HASH_SEED = 2166136261;
  * @param {import("three").BufferGeometry} geometry
  */
 export function weldVertices(T, geometry) {
+  for (const _ of weldInSlices(T, geometry));
+  return geometry;
+}
+
+/**
+ * The same, yielding between slices of the work, for a streamed builder.
+ * @param {typeof import("three")} T
+ * @param {import("three").BufferGeometry} geometry
+ * @returns {Generator<void, import("three").BufferGeometry, void>}
+ */
+export function* weldInSlices(T, geometry) {
   if (
     !geometry.attributes.position ||
     Object.values(geometry.attributes).some(
@@ -57,24 +71,31 @@ export function weldVertices(T, geometry) {
     remap = new Uint32Array(count),
     first = new Uint32Array(count);
   let unique = 0;
-  for (let v = 0; v < count; v++) {
-    let slot = hash(v) & mask;
-    for (;;) {
-      const found = table[slot];
-      if (found < 0) {
-        table[slot] = unique;
-        first[unique] = v;
-        remap[v] = unique++;
-        break;
+  const merge = (from, to) => {
+    for (let v = from; v < to; v++) {
+      let slot = hash(v) & mask;
+      for (;;) {
+        const found = table[slot];
+        if (found < 0) {
+          table[slot] = unique;
+          first[unique] = v;
+          remap[v] = unique++;
+          break;
+        }
+        if (same(first[found], v)) {
+          remap[v] = found;
+          break;
+        }
+        slot = (slot + 1) & mask;
       }
-      if (same(first[found], v)) {
-        remap[v] = found;
-        break;
-      }
-      slot = (slot + 1) & mask;
     }
+  };
+  for (let v = 0; v < count; v += SLICE) {
+    if (v) yield;
+    merge(v, Math.min(v + SLICE, count));
   }
   if (unique === count) return geometry;
+  yield;
   for (const [name, attribute] of Object.entries(named)) {
     const { array, itemSize, normalized } = attribute,
       welded = new array.constructor(unique * itemSize);

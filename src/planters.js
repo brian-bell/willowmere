@@ -93,7 +93,7 @@ export function createPlanters(seed = 4127) {
   // center), so a mound of leaves shades as one soft form instead of a mosaic,
   // and color darkens toward the clump's base to stand in for occlusion.
   function add(kind, matrix, color, bend = null, amount = 0.65, shade = null) {
-    const geometry = templates[kind].clone().applyMatrix4(matrix);
+    const geometry = new T.BufferGeometry().copy(templates[kind]).applyMatrix4(matrix);
     const position = geometry.attributes.position,
       normal = geometry.attributes.normal,
       colors = new Float32Array(position.count * 3);

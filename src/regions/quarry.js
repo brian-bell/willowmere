@@ -13,6 +13,7 @@
 // the rubble one instanced mesh per chunk and the gorse one merged mesh. No
 // textures and no new shader programs.
 import { chunkRandom, terrainHeight } from "../world-layout.js";
+import { sliced } from "./sliced.js";
 import { createKit, splitByChunk } from "./kit.js";
 import {
   BENCH,
@@ -102,7 +103,7 @@ export function quarryJobs(T, world, { life } = {}) {
       "quarry works",
       d.x,
       d.z,
-      () => works(T, painted, world.materials.glass, stream(29)),
+      sliced(() => works(T, painted, world.materials.glass, stream(29))),
       ([mesh, block, glass]) => {
         // Zoomed far out, their shadows are a few pixels.
         added([mesh, glass], { fineShadow: true });
@@ -137,7 +138,7 @@ export function quarryJobs(T, world, { life } = {}) {
         world.water.excludeFromCaptures(mesh);
       }
     }),
-    job("quarry gorse", -41, 30, () => [gorse(T, painted, stream(32))], (meshes) => added(meshes, { fineShadow: true })),
+    job("quarry gorse", -41, 30, sliced(() => gorse(T, painted, stream(32))), (meshes) => added(meshes, { fineShadow: true })),
     // Agnes joins once her banker stands.
     job("quarry mason", Q.residents.agnes.x, Q.residents.agnes.z, () => [], () => {
       for (const resident of QUARRY_RESIDENTS) life?.addResident(resident);
@@ -516,7 +517,7 @@ function jibTip() {
  * one mesh; the block on the derrick's hook as a second, which sways; and
  * the lantern's glass.
  */
-function works(T, material, glassMaterial, range) {
+function* works(T, material, glassMaterial, range) {
   const k = createKit(T, { segments: 8, sphereDetail: 0 }),
     hook = k.layer(),
     color = new T.Color(),
@@ -525,7 +526,9 @@ function works(T, material, glassMaterial, range) {
   derrick(k, hook, range);
   leanTo(k);
   banker(k);
+  yield;
   for (const stack of Q.stacks) blockStack(k, stack, stone, range);
+  yield;
   splitBlock(k, stone);
   heap(k, T, range);
   cart(k, stone);
@@ -533,8 +536,10 @@ function works(T, material, glassMaterial, range) {
   for (const { face, at } of Q.ladders) ladder(k, faceById(face), at);
   fence(k);
   findMarks(k, range);
-  const mesh = k.mesh("Quarry works", material),
-    block = k.mesh("Quarry derrick's load", material, hook),
+  yield;
+  const mesh = yield* k.slicedMesh("Quarry works", material);
+  yield;
+  const block = yield* k.slicedMesh("Quarry derrick's load", material, hook),
     glass = new T.Mesh(k.glass(), glassMaterial);
   glass.name = "Quarry lantern glass";
   glass.matrixAutoUpdate = false;
@@ -941,7 +946,7 @@ function rubble(T, range) {
 // --- Gorse ----------------------------------------------------------------
 
 /** Gorse bushes on the ridge: dark, prickly mounds starred with yellow flowers. */
-function gorse(T, material, range) {
+function* gorse(T, material, range) {
   const k = createKit(T, { segments: 6, sphereDetail: 0 }),
     greens = ["#4a6a33", "#557638", "#41602e"],
     yellows = ["#e8c33e", "#f1d45a", "#dcb337"];
@@ -970,8 +975,9 @@ function gorse(T, material, range) {
         range(0, 1.5),
       );
     }
+    yield;
   }
-  const mesh = k.mesh("Quarry gorse", material);
+  const mesh = yield* k.slicedMesh("Quarry gorse", material);
   k.dispose();
-  return mesh;
+  return [mesh];
 }

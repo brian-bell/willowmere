@@ -11,6 +11,7 @@
 // holds on the hill, and a shaken tree's leaves tremble.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { chunkRandom } from "../world-layout.js";
+import { sliced } from "./sliced.js";
 import { createKit, limb } from "./kit.js";
 import { buildWindmill } from "./orchard-windmill.js";
 import { millSails } from "../windmill/sails.js";
@@ -100,7 +101,7 @@ export function orchardJobs(T, world) {
       "orchard windmill, hives and bench",
       O.windmill.x,
       O.windmill.z,
-      () => structures(T, range, world.materials.glass),
+      sliced(() => structures(T, range, world.materials.glass)),
       ([mesh, sails, detail, panes]) => {
         world.addStreamed(mesh);
         world.addStreamed(sails);
@@ -417,19 +418,18 @@ function treeBuilder(T, world, kind, trees, harvest) {
     }
     crownClusters.push(...crown);
   }
-  return (deadline) => {
+  return sliced(function* () {
     while (next < trees.length) {
       build(trees[next], next);
       next++;
-      if (performance.now() > deadline) return null;
+      yield;
     }
-    // Merging and instancing run in a slice of their own.
-    if (next++ === trees.length) return null;
     const name = kind === "apple" ? "Apple" : "Pear";
     // Wood: one merged mesh in the village trees' bark.
     const woodGeometry = mergeGeometries(wood, false);
     for (const part of wood) part.dispose();
     woodGeometry.computeBoundingSphere();
+    yield;
     const woodMesh = new T.Mesh(woodGeometry, materials.wood);
     woodMesh.name = `${name} trees' bark and limbs`;
     // Shells: shade inside the crowns, so a modest number of leaves reads
@@ -438,6 +438,7 @@ function treeBuilder(T, world, kind, trees, harvest) {
     shellMesh.name = `${name} trees' canopy shade`;
     shellMesh.visible = true;
     shellMesh.castShadow = false;
+    yield;
     // Leaves: the village's blades, with each tree's ground height.
     const ordered = [...leaves.filter((_, i) => i % 2 === 0), ...leaves.filter((_, i) => i % 2)],
       lift = new T.InstancedBufferAttribute(
@@ -463,9 +464,11 @@ function treeBuilder(T, world, kind, trees, harvest) {
     leafMesh.userData.coarse = coarse;
     leafMesh.name = `${name} trees' leaves`;
     leafMesh.castShadow = true;
+    yield;
     // Distant crowns, for first person beyond the leaves' range.
     const crownMesh = crownShells(crownClusters, 1, materials.crown, new T.IcosahedronGeometry(1, 1));
     crownMesh.name = `${name} trees' distant crowns`;
+    yield;
     // Fruit.
     const fruitMesh = new T.InstancedMesh(
       kind === "apple" ? appleGeometry(T) : pearGeometry(T),
@@ -492,7 +495,7 @@ function treeBuilder(T, world, kind, trees, harvest) {
     }
     woodMesh.castShadow = true;
     return [woodMesh, shellMesh, leafMesh, crownMesh, fruitMesh];
-  };
+  });
 }
 
 // Sets a fruit's instance: at `position`, turned about its stalk and tipped
@@ -667,7 +670,7 @@ function createHarvest(T, world) {
 
 // Every structure shares one vertex-coloured material: one draw per pass.
 // The windmill's sails are a second mesh that turns.
-function structures(T, range, glass) {
+function* structures(T, range, glass) {
   const k = createKit(T, { segments: 10 }),
     { add, box, post, placed } = k,
     unitCylinder = k.unit.cylinder,
@@ -679,7 +682,8 @@ function structures(T, range, glass) {
   // The windmill (orchard-windmill.js): its shape and glass here, its small
   // things in `fine`, its sails in their own layer.
   const fine = createKit(T, { segments: 12 }),
-    { hub, shaft } = buildWindmill(T, k, fine, sailLayer);
+    { hub, shaft } = yield* buildWindmill(T, k, fine, sailLayer);
+  yield;
 
   // The beehives: white lifts under a pitched roof, on a little stand, their
   // entrances facing south.
@@ -741,10 +745,14 @@ function structures(T, range, glass) {
   }
 
   const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
-  const mesh = k.mesh("Orchard windmill, hives and bench", material),
-    sails = k.mesh("Windmill sails", material, sailLayer),
-    detail = fine.mesh("Orchard windmill detail", material),
-    panes = new T.Mesh(k.glass(), glass);
+  yield;
+  const mesh = yield* k.slicedMesh("Orchard windmill, hives and bench", material);
+  yield;
+  const sails = yield* k.slicedMesh("Windmill sails", material, sailLayer);
+  yield;
+  const detail = yield* fine.slicedMesh("Orchard windmill detail", material);
+  yield;
+  const panes = new T.Mesh(k.glass(), glass);
   k.dispose();
   fine.dispose();
   panes.name = "Orchard windmill glass";

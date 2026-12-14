@@ -18,6 +18,7 @@
 // chimney pots, the bell, the bicycle, the chalk), which the overview hides
 // zoomed far out. One canvas sign over the porch. No new shader programs
 // beyond the children's skinned one.
+import { sliced } from "./sliced.js";
 import { createKit } from "./kit.js";
 import { SCHOOL as S, SCHOOL_PATH, PITCH, FENCE_RUNS, swingFeet } from "./school-layout.js";
 import { SCHOOL_RESIDENTS, SCHOOL_GOAL_LINES } from "../content/school.js";
@@ -67,8 +68,9 @@ export function schoolJobs(T, world, { life, visitor = null, between = () => 1 }
   };
   // A finished piece: its structure, its glass, and its small detail, which
   // hides zoomed far out.
-  const finish = (name, k, fine) => {
-    const meshes = [k.mesh(name, material)];
+  const finish = function* (name, k, fine) {
+    const meshes = [yield* k.slicedMesh(name, material)];
+    yield;
     const pane = k.glass();
     if (pane) {
       const mesh = new T.Mesh(pane, glass);
@@ -79,7 +81,7 @@ export function schoolJobs(T, world, { life, visitor = null, between = () => 1 }
     }
     k.dispose();
     if (fine) {
-      const detail = fine.mesh(`${name} detail`, material);
+      const detail = yield* fine.slicedMesh(`${name} detail`, material);
       detail.userData.far = true;
       fine.dispose();
       meshes.push(detail);
@@ -100,25 +102,30 @@ export function schoolJobs(T, world, { life, visitor = null, between = () => 1 }
   const school = { match: null, kids: null, goalLines: SCHOOL_GOAL_LINES, onGoal: null };
   let building = null;
   const jobs = [
-    job("school grounds", PITCH.x, PITCH.z, () => {
+    job("school grounds", PITCH.x, PITCH.z, sliced(function* () {
       const k = createKit(T, { segments: 8, sphereDetail: 0 }),
         fine = createKit(T, { segments: 6, sphereDetail: 0 });
       grounds(k, fine);
-      const meshes = finish("School grounds", k, fine);
+      yield;
+      const meshes = yield* finish("School grounds", k, fine);
       // Flat ground casts nothing.
       for (const mesh of meshes) mesh.castShadow = false;
+      yield;
       return [...meshes, gravel(T, path)];
-    }, added),
+    }), added),
     job(
       "schoolroom",
       S.school.x,
       S.school.z,
-      () => {
+      sliced(function* () {
         const k = createKit(T, { segments: 10, sphereDetail: 1 }),
           fine = createKit(T, { segments: 6, sphereDetail: 0 });
         schoolroom(k, fine);
-        return [...finish("Schoolroom", k, fine), sign(T, "WILLOWMERE SCHOOL", signAt())];
-      },
+        yield;
+        const meshes = yield* finish("Schoolroom", k, fine);
+        yield;
+        return [...meshes, sign(T, "WILLOWMERE SCHOOL", signAt())];
+      }),
       (meshes) => {
         for (const mesh of meshes)
           add(mesh, { far: !!mesh.userData.far || mesh.name.startsWith("School sign"), fineShadow: !!mesh.userData.far });
@@ -133,14 +140,15 @@ export function schoolJobs(T, world, { life, visitor = null, between = () => 1 }
       "schoolhouse, fences and playthings",
       S.house.x,
       S.house.z + 6,
-      () => {
+      sliced(function* () {
         const k = createKit(T, { segments: 8, sphereDetail: 0 }),
           fine = createKit(T, { segments: 5, sphereDetail: 0 });
-        schoolhouse(k, fine);
-        fences(k, fine);
-        playthings(k, fine);
-        return finish("Schoolhouse and playground", k, fine);
-      },
+        for (const part of [schoolhouse, fences, playthings]) {
+          part(k, fine);
+          yield;
+        }
+        return yield* finish("Schoolhouse and playground", k, fine);
+      }),
       (meshes) => {
         added(meshes);
         world.addLamps([S.lamp]);

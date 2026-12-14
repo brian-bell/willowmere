@@ -100,7 +100,7 @@ function mesher(T) {
  * Builds the windmill into the orchard's kits. Returns where the sails' hub
  * stands and the windshaft's direction, for the turning sails.
  */
-export function buildWindmill(T, k, fine, sailLayer) {
+export function* buildWindmill(T, k, fine, sailLayer) {
   const w = O.windmill,
     rand = seeded(5407),
     pick = (list) => list[Math.floor(rand() * list.length)];
@@ -244,6 +244,7 @@ export function buildWindmill(T, k, fine, sailLayer) {
     k.piece(m.geometry());
   }
 
+  yield;
   // ---- The coursed stones over the shell, each a little proud and pillowed,
   // the shell showing between them as the joints.
   function coursed(m, { y0, y1, course, block, gap, radius, shadeOf }) {
@@ -318,6 +319,7 @@ export function buildWindmill(T, k, fine, sailLayer) {
     fine.piece(m.geometry());
   }
 
+  yield;
   // ---- Openings: built flat on the wall, leaning with its batter.
   const wallFrame = (a, y) =>
     new T.Matrix4()
@@ -439,6 +441,7 @@ export function buildWindmill(T, k, fine, sailLayer) {
       fine.box("#a79f89", 0, -0.068, 0.15 - sag(r, half), 2 * half + 0.2, 0.008, 0.012);
     });
 
+  yield;
   // ---- The head of the tower: a petticoat of boards hiding the curb, the
   // ogee cap above it in tarred boards, and the finial.
   const boards = 44;
@@ -605,6 +608,7 @@ export function buildWindmill(T, k, fine, sailLayer) {
     }
   }
 
+  yield;
   // ---- At the tower's foot: an old millstone leant by the door, a pair of
   // sacks on the other side, and the lightning conductor down the weather side.
   {
@@ -663,6 +667,7 @@ export function buildWindmill(T, k, fine, sailLayer) {
     for (let i = 0; i < tape.length - 1; i++) fine.beam(C.copper, tape[i], tape[i + 1], 0.016);
   }
 
+  yield;
   // ---- The sails, in the hub's frame (the windshaft along +z), turning
   // clockwise seen from the village: two stocks through the poll end, one
   // behind the other, and on each stock's arm a whip carrying the sail bars.
