@@ -25,7 +25,7 @@ const SLICES = 8;
 // out on the terrace with a tray. Nothing that moves casts a shadow, so its one
 // sun map is drawn on opening and kept. `state` is read and never written: it
 // only asks whether Hazel has had her loaf.
-export function createCopperKettle({ state }) {
+export function createCopperKettle({ state, shading }) {
   const scene = new T.Scene();
   scene.background = new T.Color("#a9cbd6");
   const root = new T.Group();
@@ -117,7 +117,7 @@ export function createCopperKettle({ state }) {
   }
   dustGeo.setAttribute("position", new T.BufferAttribute(dustPositions, 3));
   const dustMat = new T.PointsMaterial({ color: "#ffe9b8", map: softDot, size: 0.03, transparent: true, opacity: 0.4, depthWrite: false });
-  const dust = new T.Points(dustGeo, dustMat);
+  const dust = shading.points(dustGeo, dustMat);
   scene.add(dust);
   // One cloud of steam, its puffs shared between the hob's kettle, the urn
   // and the cup, so steam is a single draw.
@@ -125,7 +125,7 @@ export function createCopperKettle({ state }) {
   const steamGeo = new T.BufferGeometry(),
     steamPositions = new Float32Array(PUFFS * 3);
   steamGeo.setAttribute("position", new T.BufferAttribute(steamPositions, 3));
-  const steam = new T.Points(steamGeo, new T.PointsMaterial({ color: "#ffffff", map: softDot, size: 0.3, transparent: true, opacity: 0.12, depthWrite: false }));
+  const steam = shading.points(steamGeo, new T.PointsMaterial({ color: "#ffffff", map: softDot, size: 0.3, transparent: true, opacity: 0.12, depthWrite: false }));
   steam.frustumCulled = false;
   scene.add(steam);
 
@@ -328,7 +328,7 @@ export function createCopperKettle({ state }) {
       M.shadeUnder.emissiveIntensity += ((night ? 1.3 : 0.12) - M.shadeUnder.emissiveIntensity) * k;
       for (const material of shell.viewMaterials) material.color.lerp(night ? VIEW_NIGHT : VIEW_DAY, k);
       scene.background.lerp(night ? DUSK : DAY, k);
-      dustMat.opacity = night ? 0.12 : 0.4;
+      dust.material.opacity = night ? 0.12 : 0.4;
     },
     diagnostics: () => ({
       slices,

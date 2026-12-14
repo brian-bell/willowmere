@@ -294,7 +294,7 @@ function fruitTrees(material) {
 // A soft shaft of sun from each window it reaches: nested prisms that fade along
 // their length and toward every corner, and as a face turns edge-on, so no edge of
 // one ever shows. Merged, so all of them are one transparent draw.
-function sunShafts() {
+function sunShafts(material) {
   const positions = [],
     faces = [],
     down = SUN_DIRECTION.clone().negate();
@@ -337,39 +337,6 @@ function sunShafts() {
   geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
   geometry.setAttribute("uv", new T.Float32BufferAttribute(faces, 2));
   geometry.computeVertexNormals();
-  const material = new T.ShaderMaterial({
-    transparent: true,
-    blending: T.AdditiveBlending,
-    depthWrite: false,
-    side: T.DoubleSide,
-    uniforms: { strength: { value: 1 }, tint: { value: new T.Color("#ffdca8") } },
-    vertexShader: /* glsl */ `
-      varying vec2 vFace;
-      varying vec3 vNormal2;
-      varying vec3 vView;
-      void main() {
-        vFace = uv;
-        vec4 mv = modelViewMatrix * vec4(position, 1.0);
-        vNormal2 = normalMatrix * normal;
-        vView = -mv.xyz;
-        gl_Position = projectionMatrix * mv;
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float strength;
-      uniform vec3 tint;
-      varying vec2 vFace;
-      varying vec3 vNormal2;
-      varying vec3 vView;
-      void main() {
-        float across = sin(clamp(vFace.x, 0.0, 1.0) * 3.14159);
-        float left = clamp(1.0 - vFace.y, 0.0, 1.0);
-        float along = left * sqrt(left) * smoothstep(0.0, 0.05, vFace.y);
-        float onFace = abs(dot(vNormal2, vView)) / max(length(vNormal2) * length(vView), 1e-4);
-        float nearEye = smoothstep(0.2, 1.6, length(vView));
-        float a = across * across * along * onFace * onFace * nearEye;
-        gl_FragColor = vec4(tint * a * strength * 0.1, 1.0);
-      }`,
-  });
   const mesh = new T.Mesh(geometry, material);
   mesh.name = "Windmill's sun shafts";
   mesh.frustumCulled = false;
@@ -377,7 +344,7 @@ function sunShafts() {
 }
 
 // Flour dust hanging in the well, drifting; the sun's shafts catch it.
-function flourDust() {
+function flourDust(shading, uniforms) {
   const random = rng(6131),
     count = 340,
     positions = new Float32Array(count * 3),
@@ -393,71 +360,18 @@ function flourDust() {
   const geometry = new T.BufferGeometry();
   geometry.setAttribute("position", new T.BufferAttribute(positions, 3));
   geometry.setAttribute("seed", new T.BufferAttribute(seeds, 2));
-  const material = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    blending: T.AdditiveBlending,
-    uniforms: {
-      time: { value: 0 },
-      strength: { value: 1 },
-      tint: { value: new T.Color("#ffe6bd") },
-      scale: { value: 700 },
-    },
-    vertexShader: /* glsl */ `
-      attribute vec2 seed;
-      uniform float time;
-      uniform float scale;
-      varying float fade;
-      void main() {
-        vec3 p = position;
-        p.x += sin(time * 0.11 * seed.y + seed.x) * 0.42;
-        p.y += sin(time * 0.07 * seed.y + seed.x * 1.7) * 0.5;
-        p.z += cos(time * 0.09 * seed.y + seed.x * 2.3) * 0.42;
-        vec4 mv = modelViewMatrix * vec4(p, 1.0);
-        gl_Position = projectionMatrix * mv;
-        float d = max(0.3, -mv.z);
-        gl_PointSize = clamp(0.011 * seed.y * scale / d, 1.0, 6.0);
-        fade = smoothstep(0.3, 1.2, d) * (0.45 + 0.55 * sin(time * 0.4 * seed.y + seed.x * 5.0) * sin(time * 0.4 * seed.y + seed.x * 5.0));
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform vec3 tint;
-      uniform float strength;
-      varying float fade;
-      void main() {
-        float d = length(gl_PointCoord - 0.5) * 2.0;
-        float a = smoothstep(1.0, 0.1, d);
-        gl_FragColor = vec4(tint * a * fade * strength * 0.24, 1.0);
-      }`,
-  });
-  const points = new T.Points(geometry, material);
+  const points = shading.flourDust(geometry, uniforms);
   points.name = "Windmill's flour dust";
   points.frustumCulled = false;
   return points;
 }
 
-export function createWindmillSetting(scene, materials) {
+/** `shading` draws the sky, the sun's shafts and the dust (src/room-shading.js). */
+export function createWindmillSetting(scene, materials, shading) {
   const skyColors = { top: { value: new T.Color() }, bottom: { value: new T.Color() } };
   const sky = new T.Mesh(
     new T.SphereGeometry(58, 24, 12),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: skyColors,
-      vertexShader: /* glsl */ `
-        varying float h;
-        void main() {
-          h = normalize(position).y;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 top;
-        uniform vec3 bottom;
-        varying float h;
-        void main() {
-          gl_FragColor = vec4(mix(bottom, top, smoothstep(-0.02, 0.5, h)), 1.0);
-        }`,
-    }),
+    shading.gradientSky(skyColors, -0.02, 0.5),
   );
   sky.frustumCulled = false;
   sky.renderOrder = -2;
@@ -541,8 +455,10 @@ export function createWindmillSetting(scene, materials) {
     return light;
   });
 
-  const shafts = sunShafts(),
-    dust = flourDust();
+  const shaftStrength = { value: 1 },
+    dusty = { time: { value: 0 }, strength: { value: 1 }, scale: { value: 700 } };
+  const shafts = sunShafts(shading.sunShafts(shaftStrength)),
+    dust = flourDust(shading, dusty);
   scene.add(shafts, dust);
 
   return {
@@ -568,11 +484,10 @@ export function createWindmillSetting(scene, materials) {
         const sway = i % 2 ? flicker : 2 - flicker;
         lamps[i].intensity = (3.6 + 4.6 * d) * sway;
       }
-      shafts.material.uniforms.strength.value = 1 - 0.9 * d;
-      const dustShader = dust.material.uniforms;
-      dustShader.time.value = t;
-      dustShader.strength.value = 1 - 0.55 * d;
-      if (pixelHeight) dustShader.scale.value = pixelHeight;
+      shaftStrength.value = 1 - 0.9 * d;
+      dusty.time.value = t;
+      dusty.strength.value = 1 - 0.55 * d;
+      if (pixelHeight) dusty.scale.value = pixelHeight;
       sky.position.copy(eye);
       strip.position.copy(eye);
       lit.position.copy(eye);

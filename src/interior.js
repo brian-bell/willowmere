@@ -2,19 +2,25 @@ import * as T from "three";
 import { mix } from "./engine/blend.js";
 import { steer } from "./engine/character.js";
 import { viewportSize } from "./game/browser.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
-import { InteriorAO } from "./interior-ao.js";
-import { sceneTargetOptions } from "./scene-target.js";
 import { createInteriorWalker } from "./interior-movement.js";
 import "./interior.css";
 
-// The walkable interiors share one camera, postprocessing chain and panel. Each
-// room (src/rooms.js) is built the first time it opens and supplies its scene,
-// lights, walkable layout, the points E answers at, and its own rules and
+// The walkable interiors share one camera, one way of being drawn and one panel.
+// Each room (src/rooms.js) is built the first time it opens and supplies its
+// scene, lights, walkable layout, the points E answers at, and its own rules and
 // picture; `state` and `save` are the visit's progress.
+//
+// A page draws the rooms with its own renderer. It supplies `createPicture`,
+// which takes the rooms' camera and returns:
+//
+//   shading       the room's effects for that renderer (src/room-shading.js).
+//   environment   the soft light all round every room, as a texture.
+//   show(scene)   the room to draw from now on.
+//   resize({ width, height, pixelRatio, samples, ao, aoScale, aoSamples, bloom })
+//                 the size and quality to draw it at; without a `pixelRatio`,
+//                 the renderer's own.
+//   resizeShadow(light)  takes up a shadow map size that has changed.
+//   draw(exposure), diagnostics()
 
 // The eye's height over a room without stairs, and how far the visitor walks
 // between footfalls, in metres.
@@ -26,7 +32,8 @@ const EYE = 2.45,
  * `onExit()` leaves for the village.
  */
 export function createInterior({
-  renderer,
+  canvas,
+  createPicture,
   states,
   actions,
   input,
@@ -37,7 +44,6 @@ export function createInterior({
   const rooms = new Map();
   let room = null,
     walker = null;
-  const canvas = renderer.domElement;
   const camera = new T.PerspectiveCamera(
     66,
     innerWidth / innerHeight,
@@ -45,14 +51,7 @@ export function createInterior({
     60,
   );
   camera.rotation.order = "YXZ";
-  const pmrem = new T.PMREMGenerator(renderer);
-  const environment = new RoomEnvironment();
-  // Three lowers this room by 3.5 m, which brings its ceiling lamps nearer and
-  // over-lights ours: their colours are tuned to the room standing at zero.
-  environment.position.y = 0;
-  const environmentTarget = pmrem.fromScene(environment, 0.04);
-  environment.dispose();
-  pmrem.dispose();
+  let picture = createPicture(camera);
   // Every room's shadowing lights are fixed and almost everything they light
   // is merged static geometry. Their maps refresh in turn a few times a
   // second for the slow movers (the bakery's cat and star mobile), instead of
@@ -65,8 +64,6 @@ export function createInterior({
     for (const light of shadowLights) light.shadow.needsUpdate = true;
     shadowClock = 0;
   }
-  // A lost WebGL context takes every map's contents with it.
-  canvas.addEventListener("webglcontextrestored", refreshShadows);
   const save = () => {
     events.emit("quest");
     events.emit("save");
@@ -74,34 +71,18 @@ export function createInterior({
   const hear = (sound) => events.emit("sound", { cue: sound ?? "chime" });
   function openRoom(id, create) {
     if (!rooms.has(id)) {
-      const built = create({ state, save });
+      const built = create({ state, save, shading: picture.shading });
       built.id = id;
       built.scene.matrixWorldAutoUpdate = false;
-      built.scene.environment = environmentTarget.texture;
+      built.scene.environment = picture.environment;
       built.scene.environmentIntensity = built.environmentIntensity ?? 0.24;
       for (const light of built.shadowLights) light.shadow.autoUpdate = false;
       rooms.set(id, { room: built, walker: createInteriorWalker(built.layout) });
     }
     ({ room, walker } = rooms.get(id));
     shadowLights = room.shadowLights;
-    renderPass.scene = room.scene;
-    ao.scene = room.scene;
+    picture.show(room.scene);
   }
-  const renderTarget = new T.WebGLRenderTarget(innerWidth, innerHeight, {
-    samples: 2,
-    ...sceneTargetOptions(renderer, 4),
-  });
-  const composer = new EffectComposer(renderer, renderTarget);
-  const renderPass = new RenderPass(new T.Scene(), camera);
-  composer.addPass(renderPass);
-  const ao = new InteriorAO(renderPass.scene, camera, innerWidth, innerHeight, 12);
-  ao.kernelRadius = 0.35;
-  ao.minDistance = 0.001;
-  ao.maxDistance = 0.035;
-  composer.addPass(ao);
-  const bloom = new SoftBloomPass(0.13, 0.4, 1.3);
-  composer.addPass(bloom);
-  composer.addPass(new BloomOutputPass(bloom));
 
   const panel = document.createElement("section");
   panel.id = "bakery-view";
@@ -323,34 +304,41 @@ export function createInterior({
       camera.aspect = width / height;
       camera.fov = camera.aspect < 0.8 ? 78 : 66;
       camera.updateProjectionMatrix();
-      const quality = document.querySelector("#quality").value;
-      ao.enabled = overrides.ao ?? quality !== "performance";
-      bloom.enabled = overrides.bloom ?? quality !== "performance";
-      ao.resolutionScale = overrides.aoScale ?? 0.5;
-      ao.setKernelSize(overrides.aoSamples ?? 12);
       if (!room) return;
-      const shadowSize =
-        overrides.sunShadow ?? (quality === "high" ? 2048 : 1024);
+      const quality = document.querySelector("#quality").value,
+        shadowSize = overrides.sunShadow ?? (quality === "high" ? 2048 : 1024);
       if (room.sun.shadow.mapSize.x !== shadowSize) {
         room.sun.shadow.mapSize.setScalar(shadowSize);
-        room.sun.shadow.map?.dispose();
-        room.sun.shadow.map = null;
+        picture.resizeShadow(room.sun);
       }
       if (room.windowLight)
         room.windowLight.castShadow = overrides.windowShadow ?? true;
       for (const light of shadowLights)
         light.shadow.autoUpdate = overrides.shadowRefresh === 0;
       refreshShadows();
-      // 2x MSAA slightly steps curved edges at these ratios; high keeps 4x.
-      const samples = overrides.samples ?? (quality === "high" ? 4 : 2);
-      for (const target of [composer.renderTarget1, composer.renderTarget2])
-        if (target.samples !== samples) {
-          target.samples = samples;
-          target.dispose();
-        }
-      // The village sets its quality's full pixel ratio while the bakery is open.
-      composer.setPixelRatio(overrides.pixelRatio ?? renderer.getPixelRatio());
-      composer.setSize(width, height);
+      picture.resize({
+        width,
+        height,
+        // The village sets its quality's full pixel ratio while a room is open.
+        pixelRatio: overrides.pixelRatio,
+        // 2x MSAA slightly steps curved edges at these ratios; high keeps 4x.
+        samples: overrides.samples ?? (quality === "high" ? 4 : 2),
+        ao: overrides.ao ?? quality !== "performance",
+        aoScale: overrides.aoScale ?? 0.5,
+        aoSamples: overrides.aoSamples ?? 12,
+        bloom: overrides.bloom ?? quality !== "performance",
+      });
+    },
+    /**
+     * Draws everything anew, for a renderer that lost its graphics context and
+     * has it back: a loss takes the surroundings' light and every shadow with it.
+     */
+    restore() {
+      picture = createPicture(camera);
+      for (const { room } of rooms.values()) room.scene.environment = picture.environment;
+      if (!room) return;
+      picture.show(room.scene);
+      this.resize();
     },
     place(pose) {
       if (!room) return;
@@ -412,37 +400,31 @@ export function createInterior({
       }
       room.update(time, motion, { dt, alpha, eye: seenFrom });
       room.scene.updateMatrixWorld();
-      renderer.toneMappingExposure = room.exposure ?? 1.05;
-      renderer.info.reset();
-      composer.render();
+      picture.draw(room.exposure ?? 1.05);
     },
-    diagnostics: () => ({
-      active: states.inRoom,
-      room: room?.id ?? null,
-      mode: "first-person",
-      position: walker ? { ...walker.position } : null,
-      ...(walker && looking()),
-      nearest: nearest?.id || null,
-      paused: states.has("pause"),
-      night,
-      photo: states.inRoom && states.has("photo"),
-      pointerLocked: input.locked,
-      drawCalls: renderer.info.render.calls,
-      triangles: renderer.info.render.triangles,
-      programs: renderer.info.programs?.length ?? 0,
-      render: {
-        pixelRatio: composer._pixelRatio,
-        width: composer.renderTarget1.width,
-        height: composer.renderTarget1.height,
-        samples: composer.renderTarget1.samples,
-        ao: ao.enabled,
-        aoWidth: ao.width,
-        aoSamples: ao.kernel.length,
-        bloom: bloom.enabled,
-        sunShadow: room?.sun.shadow.mapSize.x,
-        shadowAutoUpdate: room?.sun.shadow.autoUpdate,
-      },
-      ...room?.diagnostics?.(),
-    }),
+    diagnostics() {
+      const { drawCalls, triangles, programs, render } = picture.diagnostics();
+      return {
+        active: states.inRoom,
+        room: room?.id ?? null,
+        mode: "first-person",
+        position: walker ? { ...walker.position } : null,
+        ...(walker && looking()),
+        nearest: nearest?.id || null,
+        paused: states.has("pause"),
+        night,
+        photo: states.inRoom && states.has("photo"),
+        pointerLocked: input.locked,
+        drawCalls,
+        triangles,
+        programs,
+        render: {
+          ...render,
+          sunShadow: room?.sun.shadow.mapSize.x,
+          shadowAutoUpdate: room?.sun.shadow.autoUpdate,
+        },
+        ...room?.diagnostics?.(),
+      };
+    },
   };
 }

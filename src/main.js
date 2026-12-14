@@ -28,6 +28,7 @@ import { createNavigation } from "./game/navigation.js";
 import { createActivities } from "./game/activities.js";
 import { FIRST_PERSON_FAR, createDaylight, glowAt } from "./game/daylight.js";
 import { createDebugApi } from "./game/debug-api.js";
+import { createDoors } from "./game/doors.js";
 import { createHud } from "./game/hud.js";
 import { createInteractions } from "./game/interactions.js";
 import {
@@ -50,7 +51,6 @@ import {
 import { QUALITY_PIXEL_RATIO, createResolutionScaler, startingQuality } from "./game/resolution.js";
 import { MILLPOND } from "./regions/millpond-layout.js";
 import { regions } from "./regions/index.js";
-import { ROOMS } from "./rooms.js";
 import { WORLD, regionAt } from "./world-layout.js";
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
@@ -219,48 +219,6 @@ const activities = createActivities({
 });
 let tool = "hand",
   day = "day";
-// The rooms and the engine that draws them (src/interior.js) load when the
-// first door opens.
-let interior = null;
-async function enterInterior(id = "bakery") {
-  const room = ROOMS[id];
-  if (!room || states.indoors) return;
-  hud.dismissDialogue();
-  hud.closeModal();
-  setPhoto(false);
-  begin();
-  if (!states.knock(id)) return;
-  try {
-    const [{ createInterior }, create] = await Promise.all([import("./interior.js"), room.load()]);
-    interior ??= createInterior({ renderer, states, actions, input, events, state, onExit: leaveInterior });
-    // The scaler only measures the village, so the bakery uses the quality's
-    // full ratio; the village resumes at its own ratio on the way out.
-    resolution.outdoor = resolution.pixelRatio;
-    scaler.apply(resolution.ceiling);
-    interior.enter(id, create);
-    states.enter();
-    const url = new URL(location.href);
-    url.searchParams.set("interior", id);
-    history.replaceState(null, "", url);
-    $("#loading").classList.add("loaded");
-  } catch (error) {
-    console.error(`Could not open ${id}`, error);
-    states.turnAway();
-    toast(`${room.name} couldn’t open. Please try again.`);
-  }
-}
-function leaveInterior() {
-  states.leave();
-  interior.exit();
-  audio.cue("music:off");
-  scaler.apply(Math.min(resolution.outdoor, resolution.ceiling));
-  const url = new URL(location.href);
-  url.searchParams.delete("interior");
-  history.replaceState(null, "", url);
-  updateViewUI();
-  resize();
-}
-$("#visit-bakery").onclick = () => enterInterior("bakery");
 $("#motion").checked = motion;
 function begin() {
   if (states.begin()) {
@@ -320,7 +278,7 @@ const interactions = createInteractions({
   },
   clickPath,
   begin,
-  enterInterior,
+  enterInterior: (id) => doors.enter(id),
 });
 const input = createInput({
   canvas,
@@ -348,13 +306,38 @@ const touch = createTouchControls({
     else if (states.accepts("point")) tapWorld(e);
   },
 });
+const doors = createDoors({
+  game: { canvas, states, actions, input, events, state },
+  loadPicture: () =>
+    import("./interior-picture.js").then(
+      ({ createInteriorPicture }) => (camera) => createInteriorPicture(renderer, camera),
+    ),
+  scaler,
+  onKnock() {
+    hud.dismissDialogue();
+    hud.closeModal();
+    setPhoto(false);
+    begin();
+  },
+  onEnter: () => $("#loading").classList.add("loaded"),
+  onLeave() {
+    audio.cue("music:off");
+    updateViewUI();
+    resize();
+  },
+  toast,
+});
+// The renderer starts over by itself when a lost WebGL context comes back; the
+// rooms' light and shadows were drawn once and have to be drawn again.
+canvas.addEventListener("webglcontextrestored", () => doors.interior?.restore());
+$("#visit-bakery").onclick = () => doors.enter("bakery");
 // Nothing stays held, and nobody keeps walking on it.
 function letGo() {
   input.release();
   touch.reset();
   actions.release();
   visitor.stop();
-  interior?.stop();
+  doors.interior?.stop();
 }
 states.on((change, what) => {
   // The visit begins with the key that begins it, and a photo is framed on the move.
@@ -453,11 +436,11 @@ $("#photo-button").onclick = togglePhoto;
 for (const tool of ["hand", "flowers", "seeds", "water"]) actions.on(tool, () => selectTool(tool));
 actions.on("view", switchView);
 actions.on("journal", openJournal);
-actions.on("photo", () => (states.inRoom ? interior.togglePhoto() : togglePhoto()));
-actions.on("interact", () => (states.inRoom ? interior : interactions).interact());
+actions.on("photo", () => (states.inRoom ? doors.interior.togglePhoto() : togglePhoto()));
+actions.on("interact", () => (states.inRoom ? doors.interior : interactions).interact());
 actions.on("cancel", () => {
   if (states.inRoom) {
-    interior.cancel();
+    doors.interior.cancel();
     return;
   }
   hud.closeModal();
@@ -613,7 +596,7 @@ function resize() {
   renderer.setSize(width, height);
   composer.setSize(width, height);
   updateFrustum();
-  interior?.resize();
+  doors.interior?.resize();
 }
 window.addEventListener("resize", () => {
   // Moving to a screen with another density changes the quality's ceiling.
@@ -636,7 +619,7 @@ const viewFrustum = new THREE.Frustum(),
 function step(dt, until) {
   actions.advance(until);
   if (states.inRoom) {
-    interior.step(dt);
+    doors.interior.step(dt);
     return;
   }
   overview.step(dt, motion);
@@ -657,7 +640,7 @@ function draw(frame) {
     // The Drowsy Heron's planting shares its material with the village's, so the
     // village's lamps would light the room wherever their coordinates meet.
     world.lightLanterns(0);
-    interior.draw(frame, motion);
+    doors.interior.draw(frame, motion);
     return;
   }
   const p = visitor.pose(alpha, actions.ahead());
@@ -799,8 +782,8 @@ window.__willowmere = createDebugApi({
     return camera;
   },
   get interior() {
-    return interior;
+    return doors.interior;
   },
 });
 const startRoom = new URLSearchParams(location.search).get("interior");
-if (startRoom) enterInterior(startRoom);
+if (startRoom) doors.enter(startRoom);

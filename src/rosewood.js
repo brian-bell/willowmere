@@ -61,7 +61,7 @@ const BARK_GAP = 2.1;
 // The height a throw leaves the visitor's hand at.
 const THROWN_FROM = 2;
 
-export function createRosewood({ state, save }) {
+export function createRosewood({ state, save, shading }) {
   const P = ROSEWOOD_PLAN;
   const W = P.halfWidth,
     H = P.ceiling,
@@ -1811,16 +1811,8 @@ export function createRosewood({ state, save }) {
   box(dark, 0, 0.36, 0, 0.3, 0.06, 0.3, 0.01, lantern);
   box(hallGlow, 0, 0.18, 0, 0.2, 0.3, 0.2, 0.01, lantern).castShadow = false;
   // A sky dome, warm at the horizon.
-  const skyMat = new T.ShaderMaterial({
-    side: T.BackSide,
-    depthWrite: false,
-    uniforms: { top: { value: new T.Color("#8fbcd6") }, horizon: { value: new T.Color("#f4e6c6") } },
-    vertexShader: `varying float vY;void main(){vY=normalize(position).y;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform vec3 top;uniform vec3 horizon;varying float vY;void main(){gl_FragColor=vec4(mix(horizon,top,smoothstep(0.,.45,vY)),1.);
-      #include <colorspace_fragment>
-    }`,
-  });
-  const sky = new T.Mesh(new T.SphereGeometry(45, 24, 12), skyMat);
+  const skyColors = { top: { value: new T.Color("#8fbcd6") }, bottom: { value: new T.Color("#f4e6c6") } };
+  const sky = new T.Mesh(new T.SphereGeometry(45, 24, 12), shading.gradientSky(skyColors, 0, 0.45));
   sky.position.set(0, -2, -6);
   scene.add(sky);
   // Bark's kennel, with his name over the door.
@@ -2002,13 +1994,7 @@ export function createRosewood({ state, save }) {
     tail,
   );
   // A soft contact shadow under him instead of a moving shadow caster.
-  const blobMat = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 vUv;void main(){float r=length(vUv-.5)*2.;gl_FragColor=vec4(.08,.06,.04,.42*(1.-smoothstep(.2,1.,r)));}`,
-  });
-  const blob = new T.Mesh(new T.PlaneGeometry(1.1, 1.5), blobMat);
+  const blob = new T.Mesh(new T.PlaneGeometry(1.1, 1.5), shading.contactShadow());
   blob.rotation.x = -Math.PI / 2;
   blob.position.y = 0.012;
   bark.add(blob);
@@ -2701,8 +2687,8 @@ export function createRosewood({ state, save }) {
       fairyMat.emissiveIntensity = night ? 2.2 : 0.1;
       shadeMat.emissiveIntensity = night ? 1.4 : 0.25;
       hallGlow.emissiveIntensity = night ? 1.6 : 0.8;
-      skyMat.uniforms.top.value.lerp(new T.Color(night ? "#1d2c4a" : "#8fbcd6"), k);
-      skyMat.uniforms.horizon.value.lerp(new T.Color(night ? "#5b5a7a" : "#f4e6c6"), k);
+      skyColors.top.value.lerp(new T.Color(night ? "#1d2c4a" : "#8fbcd6"), k);
+      skyColors.bottom.value.lerp(new T.Color(night ? "#5b5a7a" : "#f4e6c6"), k);
       scene.background.lerp(new T.Color(night ? "#1d2c4a" : "#a9cbd6"), k);
     },
     diagnostics: () => ({
