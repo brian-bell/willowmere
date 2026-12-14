@@ -36,7 +36,7 @@ import {
   max,
   mix,
   modelViewMatrix,
-  normalView,
+  normalViewGeometry,
   normalize,
   positionGeometry,
   positionLocal,
@@ -198,7 +198,9 @@ function leafy(cells, open) {
     reach = cell.get("reach"),
     // 1 where a leaf covers enough pixels to draw, fading to 0.
     leaf = smoothstep(0.18, 0.45, length(fwidth(point))).oneMinus().toVar(),
-    rim = abs(dot(normalView, normalize(positionView))).oneMinus();
+    // The shell's own normal: elsewhere than in a normal's own graph,
+    // `normalView` is the one made of it below.
+    rim = abs(dot(normalViewGeometry, normalize(positionView))).oneMinus();
   const kept = open
     ? rim
         .lessThanEqual(hash.y.mul(0.5).add(0.45))
@@ -206,12 +208,15 @@ function leafy(cells, open) {
         .and(reach.y.greaterThanEqual(0.16))
         .and(reach.x.lessThanEqual(hash.x.mul(0.2).add(0.48)))
     : rim.lessThanEqual(hash.y.mul(0.35).add(0.62));
-  material.maskNode = leaf.greaterThan(0.5).select(kept, rim.lessThanEqual(0.8));
+  // Not select(): what a branch works out first is worked out again after it,
+  // and `cell` is the dear part.
+  const drawn = leaf.greaterThan(0.5);
+  material.maskNode = drawn.and(kept).or(drawn.not().and(rim.lessThanEqual(0.8)));
   // Each leaf turns its own way; together they face the sky more than a
   // ball does, so the cluster takes the light evenly.
   const up = normalize(cameraViewMatrix.mul(vec4(0, 1, 0, 0)).xyz),
     turn = cameraViewMatrix.mul(vec4(hash.mul(2).sub(1), 0)).xyz;
-  material.normalNode = normalize(mix(normalView, up, 0.45).add(turn.mul(0.6).mul(leaf)));
+  material.normalNode = normalize(mix(normalViewGeometry, up, 0.45).add(turn.mul(0.6).mul(leaf)));
   // Its own tone of green; on a closed crown, some leaves lie in shade.
   const tone = hash.z.mul(0.45).add(0.75),
     shaded = open ? tone : tone.mul(hash.x.lessThan(0.3).select(0.62, 1));
