@@ -6,6 +6,7 @@
 import { HalfFloatType, Matrix4, QuadMesh, RenderTarget, RendererUtils, Vector2 } from "three/webgpu";
 import { STEP_IMPULSES, createWaterBodies } from "../water-bodies.js";
 import { clipUnder, createMirror } from "../water-mirror.js";
+import { SAMPLES } from "./pipeline.js";
 import { createSolverNodes, createSurfaceNodes } from "./water-nodes.js";
 
 // From the [-1, 1] square to a picture's own coordinates, which start at the top left.
@@ -52,7 +53,12 @@ export function createWaterSystem(scene, { quality = "high", sun }) {
   function addBody(options) {
     const body = pools.addBody(options),
       { reflection } = pools.settings;
-    body.reflection = new RenderTarget(reflection, reflection, { type: HalfFloatType });
+    // Three compiles a material anew for a target of another format or number of
+    // samples; with the scene's own, a reflection draws with what the scene does.
+    body.reflection = new RenderTarget(reflection, reflection, {
+      type: HalfFloatType,
+      samples: SAMPLES,
+    });
     body.toReflection = new Matrix4();
     body.reflectionScale = new Vector2(1, 1);
     body.passes = [new QuadMesh(solver.momentum), new QuadMesh(solver.continuity)];

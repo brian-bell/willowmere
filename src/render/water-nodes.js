@@ -426,6 +426,7 @@ export function createSurfaceNodes(sun, before) {
     return vec4(mix(color, foamColor, foam), 1);
   });
 
+  let stream;
   const material = new NodeMaterial();
   material.name = "Physical water";
   material.positionNode = position();
@@ -456,12 +457,14 @@ export function createSurfaceNodes(sun, before) {
       sunColor.value.copy(sun.color).multiplyScalar(sun.intensity);
       if (background?.isColor) skyColor.value.copy(background);
     },
-    /** A falling stream's material, which glints along its length. */
+    /** The one material the falling streams share; they glint along their length. */
     jet(look) {
-      const material = new MeshPhysicalNodeMaterial(look),
-        glint = sin(uv().x.mul(105).sub(time.mul(24)));
-      material.opacityNode = materialOpacity.mul(glint.mul(0.32).add(0.68));
-      return material;
+      if (!stream) {
+        stream = new MeshPhysicalNodeMaterial(look);
+        const glint = sin(uv().x.mul(105).sub(time.mul(24)));
+        stream.opacityNode = materialOpacity.mul(glint.mul(0.32).add(0.68));
+      }
+      return stream;
     },
   };
 }
