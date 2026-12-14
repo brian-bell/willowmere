@@ -5,85 +5,16 @@ import {
   waterVertex,
   waterFragment,
 } from "./water-shaders.js";
+import { STEP_IMPULSES, createWaterBodies, waterTimeStep } from "./water-bodies.js";
 import { boundsToPixels, clipBoxBounds, mergeRects } from "./water-bounds.js";
 import { sampleWaterField } from "./water-field.js";
-export { sampleWaterField };
-
-// `scale` sizes a body's own grid (addBody's `grid`, given for high quality).
-const QUALITY = {
-  high: {
-    scale: 1,
-    river: [64, 640],
-    basin: 96,
-    reflection: 768,
-    refraction: 1,
-    interval: 1 / 24,
-  },
-  balanced: {
-    scale: 0.75,
-    river: [48, 480],
-    basin: 64,
-    reflection: 512,
-    refraction: 0.75,
-    interval: 1 / 15,
-  },
-  performance: {
-    scale: 0.375,
-    river: [24, 240],
-    basin: 32,
-    reflection: 256,
-    refraction: 0.5,
-    interval: 1 / 8,
-  },
-};
-const GRAVITY = 9.81;
-
-export function waterTimeStep(size, resolution, depth) {
-  const dx = size[0] / resolution[0],
-    dz = size[1] / resolution[1];
-  // Two-dimensional gravity-wave CFL bound, with headroom for imposed advection.
-  return Math.min(
-    1 / 60,
-    0.5 / Math.sqrt(GRAVITY * depth * (1 / dx ** 2 + 1 / dz ** 2)),
-  );
-}
-
-function surfaceGeometry(config) {
-  const geometry = config.radius
-    ? new T.RingGeometry(config.hole || 0.0001, config.radius, 96, 28).rotateX(
-        -Math.PI / 2,
-      )
-    : new T.PlaneGeometry(...config.size, ...(config.segments || [48, 384])).rotateX(
-        -Math.PI / 2,
-      );
-  const p = geometry.attributes.position,
-    uv = geometry.attributes.uv;
-  for (let i = 0; i < p.count; i++)
-    uv.setXY(
-      i,
-      p.getX(i) / config.size[0] + 0.5,
-      p.getZ(i) / config.size[1] + 0.5,
-    );
-  geometry.computeBoundingBox();
-  geometry.boundingBox.min.y = -0.2;
-  geometry.boundingBox.max.y = 0.2;
-  geometry.computeBoundingSphere();
-  geometry.boundingSphere.radius += 0.2;
-  return geometry;
-}
+import { createMirror } from "./water-mirror.js";
+export { sampleWaterField, waterTimeStep };
 
 export function createWaterSystem(scene, { quality = "high" } = {}) {
-  const group = new T.Group();
-  group.name = "Willowmere water · shared fluid model";
-  group.userData.dynamic = true;
-  scene.add(group);
-  const bodies = [];
-  // Dense scenery that the captures barely resolve, such as individual leaves.
-  const captureExcluded = new Set();
-  // What a reflection shows as a pixel or two once the overview is zoomed far
-  // out: left out of reflection captures while setFarCaptures(true) holds.
-  const farExcluded = new Set();
-  let farCaptures = false;
+  const pools = createWaterBodies(scene, { quality, surface: surfaceMaterial, jet: jetMaterial }),
+    { bodies } = pools,
+    reflect = createMirror();
   const zero = new T.DataTexture(new Uint8Array(4), 1, 1);
   zero.needsUpdate = true;
   const sceneTarget = new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType });
@@ -105,28 +36,21 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
       uTime: { value: 0 },
       uPass: { value: 0 },
       uOpenEnds: { value: 0 },
-      uImpulses: { value: Array.from({ length: 8 }, () => new T.Vector4()) },
+      uImpulses: { value: Array.from({ length: STEP_IMPULSES }, () => new T.Vector4()) },
     },
   });
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), simMaterial);
   quad.frustumCulled = false;
   simScene.add(quad);
-  const frustum = new T.Frustum(),
-    projectionView = new T.Matrix4(),
-    visibleBox = new T.Box3(),
+  const projectionView = new T.Matrix4(),
     clipCorner = new T.Vector4(),
     clipCorners = new Float64Array(24),
     clipBounds = { minX: 0, minY: 0, maxX: 0, maxY: 0 },
-    refractionRects = [],
-    mirrorClip = new T.Matrix4(),
-    reflectionRect = { x0: 0, y0: 0, x1: 0, y1: 0 };
+    refractionRects = [];
   // How far the water shader's refraction samples can land from a surface's
   // pixel, in normalized device coordinates: its largest offset is 0.014 of the
   // screen, or 0.028 here. The rest covers the sampler's filtering.
   const REFRACTION_REACH = 0.032;
-  // How far past a surface's bounds its reflection can sample, in normalized
-  // device coordinates: the shader's offset of 0.018 at a steep wave's slope of 1.5.
-  const REFLECTION_REACH = 0.06;
   let refractionResolved = 1;
   const clipPlane = new T.Plane(new T.Vector3(0, 1, 0), 0);
   const savedViewport = new T.Vector4(),
@@ -134,51 +58,20 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
   const savedClear = new T.Color(),
     viewDirection = new T.Vector3(),
     drawingBufferSize = new T.Vector2();
-  const reflectionLook = new T.Vector3(),
-    cameraDirection = new T.Vector3(),
-    reflectionCorner = new T.Vector3(),
-    reflectionCrop = new T.Matrix4();
-  let time = 0,
-    pendingDt = 0,
-    renderFrame = 0,
+  let renderFrame = 0,
     initialized = false,
     gpuSimulation = true;
   let disposed = false,
     lastCaptureCount = 0,
     totalSteps = 0,
-    wallTime = 0,
     shared = null,
     refractionSource = "scene capture";
-  let settings = QUALITY[quality] || QUALITY.high;
 
+  // The targets and uniforms that go with a body's grid, for a new one.
   function allocate(body) {
-    body.field?.dispose();
     for (const target of body.states || []) target.dispose();
-    const resolution = body.config.grid
-      ? body.config.grid.map((n) => Math.max(8, Math.round(n * settings.scale)))
-      : body.config.radius
-        ? [settings.basin, settings.basin]
-        : settings.river;
-    body.resolution = [...resolution];
-    const [width, height] = resolution,
-      data = new Float32Array(width * height * 4);
-    for (let z = 0; z < height; z++)
-      for (let x = 0; x < width; x++) {
-        const f = sampleWaterField(
-          body.config,
-          ((x + 0.5) / width - 0.5) * body.config.size[0],
-          ((z + 0.5) / height - 0.5) * body.config.size[1],
-        );
-        data.set(f, (z * width + x) * 4);
-      }
-    body.field = new T.DataTexture(
-      data,
-      width,
-      height,
-      T.RGBAFormat,
-      T.FloatType,
-    );
-    body.field.needsUpdate = true;
+    const [width, height] = body.resolution,
+      { reflection } = pools.settings;
     body.states = Array.from(
       { length: 2 },
       () =>
@@ -191,44 +84,20 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
     );
     body.read = 0;
     body.needsClear = true;
-    body.maxStep = waterTimeStep(
-      body.config.size,
-      resolution,
-      body.config.depth,
-    );
     const u = body.mesh.material.uniforms;
     u.uField.value = body.field;
     u.uState.value = zero;
     u.uTexel.value.set(1 / width, 1 / height);
-    body.reflection.setSize(settings.reflection, settings.reflection);
-    body.lastReflection = -Infinity;
-    body.reflectionReady = false;
+    body.reflection.setSize(reflection, reflection);
     u.uReflectionReady.value = 0;
   }
 
-  function addBody(options) {
-    const config = {
-      depth: 0.6,
-      amplitude: 0.021,
-      flow: 0,
-      absorption: [1.45, 0.48, 0.29],
-      scatter: "#2b6861",
-      roughness: 0.18,
-      ...options,
-    };
-    config.size ||= [config.radius * 2, config.radius * 2];
-    if (bodies.some((b) => b.config.id === config.id))
-      throw Error(`Duplicate water body: ${config.id}`);
-    const reflection = new T.WebGLRenderTarget(
-      settings.reflection,
-      settings.reflection,
-      { type: T.HalfFloatType },
-    );
+  function surfaceMaterial(config) {
     const uniforms = T.UniformsUtils.merge([
       T.UniformsLib.lights,
       T.UniformsLib.fog,
       {
-        uTime: { value: time },
+        uTime: { value: pools.time },
         uAmplitude: { value: config.amplitude },
         uSize: { value: new T.Vector2(...config.size) },
         uTexel: { value: new T.Vector2() },
@@ -257,8 +126,7 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
     // UniformsUtils clones textures: these render targets must remain live shared inputs.
     uniforms.uScene.value = sceneTarget.texture;
     uniforms.uDepth.value = sceneTarget.depthTexture;
-    uniforms.uReflection.value = reflection.texture;
-    const material = new T.ShaderMaterial({
+    return new T.ShaderMaterial({
       name: `Physical water · ${config.id}`,
       uniforms,
       vertexShader: waterVertex,
@@ -266,104 +134,11 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
       lights: true,
       fog: true,
     });
-    const mesh = new T.Mesh(surfaceGeometry(config), material);
-    mesh.name = `Water surface · ${config.id}`;
-    mesh.position.set(config.x, config.y, config.z);
-    mesh.receiveShadow = true;
-    // Draw after every other opaque object, so the first surface in the main pass
-    // can resolve the finished opaque scene into the refraction inputs.
-    mesh.renderOrder = 1e6;
-    mesh.onBeforeRender = resolveSharedScene;
-    mesh.userData.waterBody = config.id;
-    group.add(mesh);
-    const body = {
-      config,
-      mesh,
-      reflection,
-      impulses: [],
-      sources: [],
-      jets: [],
-      lastReflection: -Infinity,
-      reflectionReady: false,
-      // For diagnostics: whether the last frame drew this surface, how many
-      // reflections it has captured, and what the last one drew.
-      inView: false,
-      reflections: 0,
-      lastCapture: [0, 0],
-    };
-    bodies.push(body);
-    allocate(body);
-    return body;
   }
 
-  function disturb(id, x, z, strength = 0.018, radius = 0.12) {
-    const body = bodies.find((b) => b.config.id === id);
-    if (!body || !Number.isFinite(x + z + strength + radius) || radius <= 0)
-      return false;
-    const localX = x - body.config.x,
-      localZ = z - body.config.z;
-    if (
-      Math.abs(localX) > body.config.size[0] / 2 ||
-      Math.abs(localZ) > body.config.size[1] / 2 ||
-      !sampleWaterField(body.config, localX, localZ)[3]
-    )
-      return false;
-    if (body.impulses.length >= 32) body.impulses.shift();
-    body.impulses.push(
-      new T.Vector4(
-        localX,
-        localZ,
-        Math.max(0.04, radius),
-        T.MathUtils.clamp(strength, -0.08, 0.08),
-      ),
-    );
-    return true;
-  }
-
-  function addSource(
-    id,
-    { x, z, radius = 0.09, strength = 0.008, interval = 0.22, phase = 0 },
-  ) {
-    const body = bodies.find((b) => b.config.id === id);
-    if (!body) throw Error(`Unknown water body: ${id}`);
-    body.sources.push({ x, z, radius, strength, interval, next: time + phase });
-  }
-
-  function addJet(id, { start, end, arc = 0.25, radius = 0.014, phase = 0 }) {
-    const body = bodies.find((b) => b.config.id === id);
-    if (!body) throw Error(`Unknown water body: ${id}`);
-    const origin = new T.Vector3(...start),
-      landing = new T.Vector3(...end);
-    // Ballistic trajectory reaches the actual water plane; droplet phase and impact
-    // source have the same period, so ripples originate beneath falling water.
-    const duration =
-      Math.sqrt((2 * (Math.max(0, start[1] - end[1]) + arc)) / GRAVITY) +
-      Math.sqrt((2 * arc) / GRAVITY);
-    const velocityY =
-      (end[1] - start[1] + 0.5 * GRAVITY * duration ** 2) / duration;
-    const point = (f, p = new T.Vector3()) => {
-      p.copy(origin).lerp(landing, f);
-      p.y =
-        origin.y +
-        velocityY * f * duration -
-        0.5 * GRAVITY * (f * duration) ** 2;
-      return p;
-    };
-    const points = Array.from({ length: 41 }, (_, i) => point(i / 40));
-    const material = new T.MeshPhysicalMaterial({
-      color: "#b7d9d0",
-      roughness: 0.09,
-      metalness: 0,
-      transparent: true,
-      opacity: 0.55,
-      clearcoat: 1,
-      depthWrite: false,
-    });
-    const stream = new T.Mesh(
-      new T.TubeGeometry(new T.CatmullRomCurve3(points), 40, radius, 6, false),
-      material,
-    );
-    stream.name = `Water jet · ${id}`;
+  // A falling stream glints along its length.
+  function jetMaterial(look, body) {
+    const material = new T.MeshPhysicalMaterial(look);
     material.onBeforeCompile = (shader) => {
       shader.uniforms.uJetTime = body.mesh.material.uniforms.uTime;
       shader.vertexShader = "varying float vJetAlong;\n" + shader.vertexShader;
@@ -379,71 +154,25 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
         "#include <alphamap_fragment>\ndiffuseColor.a *= .68 + .32 * sin(vJetAlong * 105.0 - uJetTime * 24.0);",
       );
     };
-    group.add(stream);
-    const drops = new T.InstancedMesh(
-      new T.SphereGeometry(radius * 1.2, 6, 4),
-      material,
-      12,
-    );
-    // The drops fall along the stream, so the stream's bounds, grown by a
-    // drop's size, hold every one of them wherever it is on its arc.
-    stream.geometry.computeBoundingSphere();
-    drops.boundingSphere = stream.geometry.boundingSphere.clone();
-    drops.boundingSphere.radius += radius * 1.2 * 2.6;
-    group.add(drops);
-    farExcluded.add(stream).add(drops);
-    const dummy = new T.Object3D();
-    for (let i = 0; i < drops.count; i++) {
-      dummy.position.copy(point(i / drops.count));
-      dummy.scale.set(0.75, 1.2 + (i / drops.count) * 1.4, 0.75);
-      dummy.updateMatrix();
-      drops.setMatrixAt(i, dummy.matrix);
-    }
-    body.jets.push({ stream, drops, point, phase, duration, dummy });
-    const period = duration / drops.count;
-    addSource(id, {
-      x: end[0],
-      z: end[2],
-      radius: 0.075,
-      strength: 0.004,
-      interval: period,
-      phase: (period - (phase % period)) % period,
+    return material;
+  }
+
+  function addBody(options) {
+    const body = pools.addBody(options),
+      { reflection } = pools.settings;
+    body.reflection = new T.WebGLRenderTarget(reflection, reflection, {
+      type: T.HalfFloatType,
     });
-    return stream;
+    body.mesh.material.uniforms.uReflection.value = body.reflection.texture;
+    body.mesh.onBeforeRender = resolveSharedScene;
+    allocate(body);
+    return body;
   }
 
   function update(dt) {
-    if (disposed || !Number.isFinite(dt) || dt <= 0) return;
-    dt = Math.min(dt, 0.05);
-    time += dt;
-    pendingDt = Math.min(0.05, pendingDt + dt);
-    for (const body of bodies) {
-      body.mesh.material.uniforms.uTime.value = time;
-      for (const source of body.sources)
-        if (time >= source.next) {
-          disturb(
-            body.config.id,
-            source.x,
-            source.z,
-            source.strength,
-            source.radius,
-          );
-          source.next +=
-            source.interval *
-            (Math.floor((time - source.next) / source.interval) + 1);
-        }
-      for (const jet of body.jets) {
-        for (let i = 0; i < jet.drops.count; i++) {
-          const f =
-            ((time + jet.phase) / jet.duration + i / jet.drops.count) % 1;
-          jet.point(f, jet.dummy.position);
-          jet.dummy.scale.set(0.75, 1.2 + f * 1.4, 0.75);
-          jet.dummy.updateMatrix();
-          jet.drops.setMatrixAt(i, jet.dummy.matrix);
-        }
-        jet.drops.instanceMatrix.needsUpdate = true;
-      }
-    }
+    if (disposed) return;
+    pools.update(dt);
+    for (const body of bodies) body.mesh.material.uniforms.uTime.value = pools.time;
   }
 
   function simulate(renderer, body, dt) {
@@ -468,7 +197,7 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
         for (const impulse of u.uImpulses.value) impulse.set(0, 0, 1, 0);
         if (step === 0)
           body.impulses
-            .splice(0, 8)
+            .splice(0, STEP_IMPULSES)
             .forEach((p, i) => u.uImpulses.value[i].copy(p));
         for (let pass = 0; pass < 2; pass++) {
           u.uPass.value = pass;
@@ -484,168 +213,38 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
   }
 
   function captureReflection(renderer, camera, body) {
-    // Clone the camera type: orthographic village views require an orthographic mirror.
-    if (!body.mirrorCamera || body.mirrorCamera.type !== camera.type)
-      body.mirrorCamera = camera.clone();
-    const mirror = body.mirrorCamera;
-    mirror.copy(camera, false);
-    camera.getWorldPosition(mirror.position);
-    mirror.position.y = 2 * body.config.y - mirror.position.y;
-    camera.getWorldDirection(cameraDirection);
-    reflectionLook.copy(camera.position).add(cameraDirection);
-    reflectionLook.y = 2 * body.config.y - reflectionLook.y;
-    mirror.up.set(0, -1, 0);
-    mirror.lookAt(reflectionLook);
-    mirror.updateMatrixWorld(true);
-    const reflectionScale = body.mesh.material.uniforms.uReflectionScale.value;
-    reflectionScale.set(1, 1);
-    if (camera.isOrthographicCamera) {
-      // Only the reflected footprint of this pool is sampled by its surface.
-      // Crop conservatively around the displaced geometry, keeping the crop in
-      // the texture matrix so cached reflections remain aligned as the view moves.
-      const bounds = body.mesh.geometry.boundingBox;
-      let minX = Infinity,
-        minY = Infinity,
-        maxX = -Infinity,
-        maxY = -Infinity;
-      for (const x of [bounds.min.x, bounds.max.x])
-        for (const y of [bounds.min.y, bounds.max.y])
-          for (const z of [bounds.min.z, bounds.max.z]) {
-            reflectionCorner
-              .set(x, y, z)
-              .applyMatrix4(body.mesh.matrixWorld)
-              .project(mirror);
-            minX = Math.min(minX, reflectionCorner.x);
-            maxX = Math.max(maxX, reflectionCorner.x);
-            minY = Math.min(minY, reflectionCorner.y);
-            maxY = Math.max(maxY, reflectionCorner.y);
-          }
-      // Keep a guard band for normal distortion at the shoreline.
-      minX = Math.max(-1, minX - 0.05);
-      maxX = Math.min(1, maxX + 0.05);
-      minY = Math.max(-1, minY - 0.05);
-      maxY = Math.min(1, maxY + 0.05);
-      const width = maxX - minX,
-        height = maxY - minY;
-      if (width > 0 && height > 0) {
-        reflectionCrop.set(
-          2 / width,
-          0,
-          0,
-          -(maxX + minX) / width,
-          0,
-          2 / height,
-          0,
-          -(maxY + minY) / height,
-          0,
-          0,
-          1,
-          0,
-          0,
-          0,
-          0,
-          1,
-        );
-        mirror.projectionMatrix.premultiply(reflectionCrop);
-        mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
-        reflectionScale.set(2 / width, 2 / height);
-        renderer.getDrawingBufferSize(drawingBufferSize);
-        // Quantize allocation sizes to avoid resizing targets for every zoom step.
-        const pixels = (extent, size) =>
-          Math.min(
-            settings.reflection,
-            Math.max(64, Math.ceil((extent * size) / 2 / 64) * 64),
-          );
-        body.reflection.setSize(
-          pixels(width, drawingBufferSize.x),
-          pixels(height, drawingBufferSize.y),
-        );
-      }
-    } else {
-      // A resized target has lost what the surface might sample outside its bounds.
-      if (body.reflection.width !== settings.reflection) body.reflectionReady = false;
-      body.reflection.setSize(settings.reflection, settings.reflection);
-    }
-    const matrix = body.mesh.material.uniforms.uReflectionMatrix.value;
-    matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1);
-    matrix
-      .multiply(mirror.projectionMatrix)
-      .multiply(mirror.matrixWorldInverse);
-    limitReflection(camera, mirror, body);
+    const { reflection } = body,
+      u = body.mesh.material.uniforms,
+      view = reflect(
+        camera,
+        body,
+        pools.settings.reflection,
+        renderer.getDrawingBufferSize(drawingBufferSize),
+      );
+    u.uReflectionScale.value.copy(view.scale);
+    u.uReflectionMatrix.value
+      .set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1)
+      .multiply(view.toClip);
+    const { x0, y0, x1, y1 } = view.part ?? {
+      x0: 0,
+      y0: 0,
+      x1: reflection.width,
+      y1: reflection.height,
+    };
+    reflection.viewport.set(x0, y0, x1 - x0, y1 - y0);
+    reflection.scissor.copy(reflection.viewport);
+    reflection.scissorTest = !!view.part;
     clipPlane.constant = -body.config.y + 0.015;
     renderer.clippingPlanes = [clipPlane];
-    renderer.setRenderTarget(body.reflection);
+    renderer.setRenderTarget(reflection);
     if (!renderer.autoClear) renderer.clear();
     const { info } = renderer,
       calls = info.autoReset ? 0 : info.render.calls,
       triangles = info.autoReset ? 0 : info.render.triangles;
-    renderer.render(scene, mirror);
-    body.lastCapture[0] = info.render.calls - calls;
-    body.lastCapture[1] = info.render.triangles - triangles;
-    body.reflections++;
-    body.lastReflection = wallTime;
-    body.reflectionReady = true;
-    body.mesh.material.uniforms.uReflectionReady.value = 1;
+    renderer.render(scene, view.camera);
+    pools.reflected(body, info.render.calls - calls, info.render.triangles - triangles);
+    u.uReflectionReady.value = 1;
     lastCaptureCount++;
-  }
-
-  // A perspective mirror keeps the whole view's texture and texture matrix, but
-  // draws only the part of it where this surface lies: the same texels, from a
-  // frustum cropped to them, which culls most of the scene when the water is a
-  // sliver across the view. Orthographic views already crop, in captureReflection.
-  function limitReflection(camera, mirror, body) {
-    const target = body.reflection;
-    target.viewport.set(0, 0, target.width, target.height);
-    target.scissor.copy(target.viewport);
-    target.scissorTest = false;
-    if (camera.isOrthographicCamera || !body.reflectionReady) return;
-    const box = body.mesh.geometry.boundingBox;
-    mirrorClip
-      .multiplyMatrices(mirror.projectionMatrix, mirror.matrixWorldInverse)
-      .multiply(body.mesh.matrixWorld);
-    for (let i = 0; i < 8; i++) {
-      clipCorner
-        .set(
-          i & 1 ? box.max.x : box.min.x,
-          i & 2 ? box.max.y : box.min.y,
-          i & 4 ? box.max.z : box.min.z,
-          1,
-        )
-        .applyMatrix4(mirrorClip);
-      clipCorners[i * 3] = clipCorner.x;
-      clipCorners[i * 3 + 1] = clipCorner.y;
-      clipCorners[i * 3 + 2] = clipCorner.w;
-    }
-    const { width, height } = target;
-    if (
-      !clipBoxBounds(clipCorners, clipBounds) ||
-      !boundsToPixels(clipBounds, REFLECTION_REACH, width, height, reflectionRect)
-    )
-      return;
-    const { x0, y0, x1, y1 } = reflectionRect;
-    reflectionCrop.set(
-      width / (x1 - x0),
-      0,
-      0,
-      (width - x0 - x1) / (x1 - x0),
-      0,
-      height / (y1 - y0),
-      0,
-      (height - y0 - y1) / (y1 - y0),
-      0,
-      0,
-      1,
-      0,
-      0,
-      0,
-      0,
-      1,
-    );
-    mirror.projectionMatrix.premultiply(reflectionCrop);
-    mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
-    target.viewport.set(x0, y0, x1 - x0, y1 - y0);
-    target.scissor.copy(target.viewport);
-    target.scissorTest = true;
   }
 
   // The caller's main pass can supply refraction when its target has one RGBA or
@@ -775,32 +374,17 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
       }
       initialized = true;
     }
-    wallTime += Math.max(0, dt);
+    pools.passTime(dt);
     camera.updateMatrixWorld();
     if (scene.matrixWorldAutoUpdate) scene.updateMatrixWorld();
     projectionView.multiplyMatrices(
       camera.projectionMatrix,
       camera.matrixWorldInverse,
     );
-    frustum.setFromProjectionMatrix(projectionView);
-    // The surface's flat box, not its bounding sphere: a long pool's sphere
-    // reaches far past its banks and would keep it capturing out of view.
-    const visible = bodies.filter(
-      (body) =>
-        body.mesh.visible &&
-        frustum.intersectsBox(
-          visibleBox.copy(body.mesh.geometry.boundingBox).applyMatrix4(body.mesh.matrixWorld),
-        ),
-    );
+    const visible = pools.see(camera),
+      step = pools.takePending();
     lastCaptureCount = 0;
-    for (const body of bodies) {
-      body.inView = visible.includes(body);
-      if (!body.inView) body.impulses.length = 0;
-    }
-    if (!visible.length) {
-      pendingDt = 0;
-      return;
-    }
+    if (!visible.length) return;
     const previousTarget = renderer.getRenderTarget(),
       previousToneMapping = renderer.toneMapping;
     const previousClipping = renderer.clippingPlanes,
@@ -809,10 +393,7 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
     const previousXr = renderer.xr.enabled,
       previousScissorTest = renderer.getScissorTest();
     const previousClearAlpha = renderer.getClearAlpha();
-    const surfaceVisibility = bodies.map((body) => body.mesh.visible);
-    const excludedVisibility = [...captureExcluded, ...(farCaptures ? farExcluded : [])].map(
-      (o) => [o, o.visible],
-    );
+    const shown = [];
     renderer.getClearColor(savedClear);
     renderer.getViewport(savedViewport);
     renderer.getScissor(savedScissor);
@@ -823,12 +404,10 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
       renderer.toneMapping = T.NoToneMapping;
       renderer.setScissorTest(false);
       for (const body of visible) {
-        if (gpuSimulation) simulate(renderer, body, pendingDt);
+        if (gpuSimulation) simulate(renderer, body, step);
         else body.impulses.length = 0;
       }
-      pendingDt = 0;
-      for (const body of bodies) body.mesh.visible = false;
-      for (const object of captureExcluded) object.visible = false;
+      shown.push(pools.hideForCapture({ reflection: false }));
       renderer.setClearColor(savedClear, previousClearAlpha);
       renderer.clippingPlanes = [];
       let width, height;
@@ -844,8 +423,8 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
         refractionSource = "unresolved";
       } else {
         const size = renderer.getDrawingBufferSize(drawingBufferSize);
-        width = Math.max(1, Math.round(size.x * settings.refraction));
-        height = Math.max(1, Math.round(size.y * settings.refraction));
+        width = Math.max(1, Math.round(size.x * pools.settings.refraction));
+        height = Math.max(1, Math.round(size.y * pools.settings.refraction));
         setSceneTarget(
           renderer,
           width,
@@ -858,21 +437,10 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
         renderer.render(scene, camera);
         refractionSource = "scene capture";
       }
-      // One scene reflection per frame after warmup; basins and river cache independently.
-      const overdue = visible
-        .filter(
-          (b) =>
-            wallTime - b.lastReflection >=
-            settings.interval * (b.config.reflectionEvery ?? 1),
-        )
-        .sort((a, b) => a.lastReflection - b.lastReflection);
       // Zoomed far out, the reflections leave out what they would show as a
       // pixel or two; the main pass, and refraction from it, still draw them.
-      if (farCaptures) for (const object of farExcluded) object.visible = false;
-      for (const body of overdue.filter(
-        (b, i) => !b.reflectionReady || i === 0,
-      ))
-        captureReflection(renderer, camera, body);
+      shown.push(pools.hideForCapture({ reflection: true }));
+      for (const body of pools.dueReflections(visible)) captureReflection(renderer, camera, body);
       camera.getWorldDirection(viewDirection).negate();
       for (const body of visible) {
         const u = body.mesh.material.uniforms;
@@ -893,11 +461,7 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
       }
       renderFrame++;
     } finally {
-      bodies.forEach((body, i) => {
-        body.mesh.visible = surfaceVisibility[i];
-      });
-      for (const [object, wasVisible] of excludedVisibility)
-        object.visible = wasVisible;
+      for (const show of shown) show();
       renderer.clippingPlanes = previousClipping;
       renderer.toneMapping = previousToneMapping;
       renderer.shadowMap.autoUpdate = previousShadow;
@@ -921,65 +485,28 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
     renderer.clippingPlanes = [clipPlane];
     renderer.setRenderTarget(body.reflection);
     const compiled = objects
-      .filter((object) => !captureExcluded.has(object))
+      .filter((object) => !pools.captureExcluded.has(object))
       .map((object) => renderer.compileAsync(object, camera, scene));
     renderer.clippingPlanes = clippingPlanes;
     renderer.setRenderTarget(previous);
     return compiled;
   }
 
-  // Hidden from refraction and reflection captures, kept in shadows and the main view.
-  function excludeFromCaptures(...objects) {
-    for (const object of objects) if (object) captureExcluded.add(object);
-  }
-
-  // Hidden from reflection captures only while far captures are on: things a
-  // reflection seen from the zoomed-out overview shrinks to a pixel or two.
-  function excludeFromFarCaptures(...objects) {
-    for (const object of objects) if (object) farExcluded.add(object);
-  }
-
-  function setFarCaptures(on) {
-    farCaptures = on;
-  }
-
   function setQuality(value) {
-    if (!QUALITY[value] || quality === value) return;
-    quality = value;
-    settings = QUALITY[value];
-    for (const body of bodies) allocate(body);
+    if (pools.setQuality(value)) for (const body of bodies) allocate(body);
   }
 
   function diagnostics() {
     return {
-      model: "shallow-water + gravity/capillary waves",
-      quality,
+      ...pools.diagnostics(),
       simulation: gpuSimulation ? "GPU RGBA16F" : "analytic fallback",
-      time,
       steps: totalSteps,
       captures: lastCaptureCount,
-      farCaptures,
       frame: renderFrame,
       refraction: [sceneTarget.width, sceneTarget.height],
       refractionSource,
       // The share of the screen the last main-pass resolve covered.
       refractionResolved,
-      bodies: bodies.map((b) => ({
-        id: b.config.id,
-        resolution: [...b.resolution],
-        maxStep: b.maxStep,
-        reflectionReady: b.reflectionReady,
-        reflectionSize: [b.reflection.width, b.reflection.height],
-        reflectionDrawn: [b.reflection.viewport.z, b.reflection.viewport.w],
-        inView: b.inView,
-        reflections: b.reflections,
-        // Draw calls and triangles of its last reflection capture.
-        lastCapture: [...b.lastCapture],
-        impulses: b.impulses.length,
-        sources: b.sources.length,
-        vertices: b.mesh.geometry.attributes.position.count,
-        surface: b.config.y,
-      })),
     };
   }
 
@@ -990,55 +517,14 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
     const [w, h] = body.resolution,
       pixels = new Uint16Array(w * h * 4);
     renderer.readRenderTargetPixels(body.states[body.read], 0, 0, w, h, pixels);
-    let maxHeight = 0,
-      maxVelocity = 0,
-      foam = 0,
-      energy = 0,
-      finite = true,
-      dryError = 0,
-      activeCells = 0;
-    for (let i = 0; i < pixels.length; i += 4) {
-      const height = T.DataUtils.fromHalfFloat(pixels[i]);
-      const vx = T.DataUtils.fromHalfFloat(pixels[i + 1]),
-        vz = T.DataUtils.fromHalfFloat(pixels[i + 2]);
-      const f = T.DataUtils.fromHalfFloat(pixels[i + 3]);
-      finite &&= Number.isFinite(height + vx + vz + f);
-      maxHeight = Math.max(maxHeight, Math.abs(height));
-      maxVelocity = Math.max(maxVelocity, Math.hypot(vx, vz));
-      foam = Math.max(foam, f);
-      energy += height * height;
-      if (Math.abs(height) > 0.00005) activeCells++;
-      if (!body.field.image.data[i + 3])
-        dryError = Math.max(
-          dryError,
-          Math.abs(height) + Math.abs(vx) + Math.abs(vz),
-        );
-    }
-    return {
-      finite,
-      maxHeight,
-      maxVelocity,
-      foam,
-      energy,
-      dryError,
-      activeCells,
-    };
+    return pools.measure(body, pixels);
   }
 
   function dispose() {
     if (disposed) return;
     disposed = true;
-    group.removeFromParent();
-    const geometries = new Set(),
-      materials = new Set();
-    group.traverse((o) => {
-      if (o.geometry) geometries.add(o.geometry);
-      if (o.material) materials.add(o.material);
-    });
-    for (const geometry of geometries) geometry.dispose();
-    for (const material of materials) material.dispose();
+    pools.dispose();
     for (const body of bodies) {
-      body.field.dispose();
       body.reflection.dispose();
       for (const target of body.states) target.dispose();
     }
@@ -1049,19 +535,19 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
   }
   return {
     get time() {
-      return time;
+      return pools.time;
     },
-    group,
+    group: pools.group,
     addBody,
-    addSource,
-    addJet,
-    disturb,
+    addSource: pools.addSource,
+    addJet: pools.addJet,
+    disturb: pools.disturb,
     update,
     render,
-    excludeFromCaptures,
+    excludeFromCaptures: pools.excludeFromCaptures,
     compileCaptures,
-    excludeFromFarCaptures,
-    setFarCaptures,
+    excludeFromFarCaptures: pools.excludeFromFarCaptures,
+    setFarCaptures: pools.setFarCaptures,
     setQuality,
     diagnostics,
     inspect,
