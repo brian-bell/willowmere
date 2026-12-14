@@ -20,6 +20,7 @@ import { DEFAULT_VIEW_HEIGHT, createOverviewCamera } from "./game/overview-camer
 import { createResolutionScaler, startingQuality } from "./game/resolution.js";
 import { loadState, saveState } from "./game/save.js";
 import { createSunShadow } from "./game/shadows.js";
+import { toast } from "./game/toast.js";
 import { createWalk } from "./game/walk.js";
 import { createLampPool } from "./render/lamps.js";
 import { createPipeline } from "./render/pipeline.js";
@@ -40,8 +41,22 @@ scene.matrixWorldAutoUpdate = false;
 
 // The pipeline draws the scene into a multisampled target of its own, and only
 // a full-screen pass reaches the canvas.
-const renderer = await createRenderer({ canvas, antialias: false, depth: false });
-$("#backend").textContent = backendOf(renderer) === "webgpu" ? "WebGPU" : "WebGL 2";
+let renderer = await createRenderer(
+    { canvas, antialias: false, depth: false },
+    {
+      onRemade(next) {
+        renderer = next;
+        startDrawing();
+        doors.interior?.restore();
+      },
+      onGone(error) {
+        console.error("The graphics did not come back", error);
+        toast("Your browser stopped drawing Willowmere. Please reload the page.");
+      },
+    },
+  ),
+  // How the village reaches the screen.
+  pipeline;
 
 // localStorage itself can throw where site data is blocked.
 const storage = () => localStorage,
@@ -72,9 +87,7 @@ const sunShadow = createSunShadow({
     overviewCamera,
     firstPersonCamera,
     pass: createFrameShadow(daylight.sun, scene),
-  }),
-  pipeline = createPipeline(renderer, scene, camera);
-
+  });
 sunShadow.prepare(scene);
 
 const { blocked } = createNavigation({ walk: WORLD.walk, colliders: world.colliders });
@@ -132,7 +145,7 @@ function showView() {
   daylight.sky.mesh.visible = firstPerson;
   sunShadow.setMapSize($("#quality").value, firstPerson);
   camera = firstPerson ? firstPersonCamera : overviewCamera;
-  pipeline.setCamera(camera);
+  pipeline?.setCamera(camera);
   nameView();
 }
 function nameView() {
@@ -225,11 +238,6 @@ $("#quality").value = startQuality;
 $("#quality").onchange = (e) => setQuality(e.target.value);
 addEventListener("resize", () => setQuality($("#quality").value));
 
-overview.zoomAt(DEFAULT_VIEW_HEIGHT);
-overview.bindControls();
-showView();
-setQuality(startQuality);
-
 // The room whose door is within reach, if the visitor stands at one.
 let reachable = null;
 function findDoor() {
@@ -315,13 +323,25 @@ const loop = createLoop({ step, draw }),
   timer = new THREE.Timer();
 // Time away from the page is not played.
 timer.connect(document);
-renderer.setAnimationLoop((now) => {
-  timer.update(now);
-  if (document.hidden) return;
-  const seconds = timer.getDelta();
-  if (!states.inRoom) scaler.update(now, seconds * 1000);
-  loop.advance(seconds, now);
-});
+/** Takes up the page's renderer: the first, or one made after a lost context. */
+function startDrawing() {
+  $("#backend").textContent = backendOf(renderer) === "webgpu" ? "WebGPU" : "WebGL 2";
+  pipeline = createPipeline(renderer, scene, camera);
+  setQuality($("#quality").value);
+  // Its map went with the context.
+  daylight.sun.shadow.needsUpdate = true;
+  renderer.setAnimationLoop((now) => {
+    timer.update(now);
+    if (document.hidden) return;
+    const seconds = timer.getDelta();
+    if (!states.inRoom) scaler.update(now, seconds * 1000);
+    loop.advance(seconds, now);
+  });
+}
+overview.zoomAt(DEFAULT_VIEW_HEIGHT);
+overview.bindControls();
+showView();
+startDrawing();
 
 // The hooks the browser tests and the benchmark drive, by the names the game
 // gives them (src/game/debug-api.js).
