@@ -17,6 +17,7 @@ import { WORLD, regionAt, terrainHeight } from "../src/world-layout.js";
 import { collides, createNavigation } from "../src/game/navigation.js";
 import { createMatch, MATCH } from "../src/game/school.js";
 import { createKids } from "../src/regions/school-kids.js";
+import { schoolJobs } from "../src/regions/school.js";
 import { SCHOOL_CHILDREN } from "../src/content/school.js";
 
 const bounds = { minX: S.fence.minX + 0.12, maxX: S.fence.maxX - 0.12, minZ: S.yard.minZ + 0.1, maxZ: S.fence.maxZ - 0.12 };
@@ -61,6 +62,39 @@ test("the school lies flat in the south-east corner, railed, with a path to its 
   expect(schoolGrass(PITCH.x, PITCH.z)).toBe(false);
   expect(schoolGrass(25, 20)).toBe(true);
   expect(schoolGrass(-30, 30)).toBe(true);
+});
+
+// From a bug: the gates' uprights stood in a row by the village fountain, and
+// the gates had only their rails.
+test("both open gates carry their uprights, and no fence or plaything stands outside the school", { tag: "@logic" }, () => {
+  const materials = { glass: new T.MeshStandardMaterial(), path: new T.MeshStandardMaterial() },
+    { jobs } = schoolJobs(T, { materials }),
+    meshes = jobs.find((job) => job.key === "schoolhouse, fences and playthings").step();
+  // The lamp and the board stand just outside the railings; nothing else does.
+  for (const { name, geometry } of meshes) {
+    geometry.computeBoundingBox();
+    const { min, max } = geometry.boundingBox;
+    expect(inside(S.fence, min.x, min.z, 1), `${name} from ${min.x}, ${min.z}`).toBe(true);
+    expect(inside(S.fence, max.x, max.z, 1), `${name} to ${max.x}, ${max.z}`).toBe(true);
+  }
+  // Each gate stands open into the lot, 0.84 m of it along the path's edge,
+  // with an upright every 0.14 m from its hinge.
+  const { position } = meshes.find((mesh) => mesh.name === "Schoolhouse and playground detail").geometry.attributes;
+  for (const side of [-1, 1]) {
+    const hinge = { x: S.gate.x + side * S.gate.halfWidth, z: S.fence.minZ + 0.05 },
+      heights = new Map();
+    for (let i = 0; i < position.count; i++) {
+      const out = Math.hypot(position.getX(i) - hinge.x, position.getZ(i) - hinge.z);
+      if (position.getZ(i) < hinge.z - 0.02 || out > 0.9) continue;
+      const bar = Math.round(out / 0.14);
+      heights.set(bar, [...(heights.get(bar) ?? []), position.getY(i)]);
+    }
+    expect([...heights.keys()].sort(), `gate ${side}`).toEqual([0, 1, 2, 3, 4, 5, 6]);
+    for (const [bar, y] of heights) {
+      expect(Math.min(...y), `gate ${side}, upright ${bar}`).toBeCloseTo(0.25);
+      expect(Math.max(...y), `gate ${side}, upright ${bar}`).toBeCloseTo(1.05);
+    }
+  }
 });
 
 test("walkers reach the playground, the pitch, Miss Juniper and the swings from the market", { tag: "@logic" }, () => {
