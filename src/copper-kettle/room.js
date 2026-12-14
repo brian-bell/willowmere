@@ -11,6 +11,7 @@ import {
   TRAY_FULL,
 } from "../content/copper-kettle.js";
 import { hazelHasLoaf } from "../game/market.js";
+import { createPaper } from "../paper.js";
 import { createParts } from "../post-office/parts.js";
 import { TRAY_SIZE, buildKitchen } from "./kitchen.js";
 import { KETTLE as K, answersFrom, kettleLayout } from "./layout.js";
@@ -97,8 +98,7 @@ export function createCopperKettle({ state, shading }) {
 
   // ------------------------------------------------------- dust and steam
   const softDot = (() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
+    const canvas = createPaper(64, 64);
     const c = canvas.getContext("2d"),
       g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255,255,255,1)");

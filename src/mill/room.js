@@ -1,5 +1,6 @@
 import * as T from "three";
 import { MILL_GREETING, MILL_NOTES, MILL_POINTS, MILL_ROOM } from "../content/mill.js";
+import { createPaper } from "../paper.js";
 import { createParts } from "../post-office/parts.js";
 import { buildFittings } from "./fittings.js";
 import { MILL as K, millLayout } from "./layout.js";
@@ -72,8 +73,7 @@ export function createMill({ shading }) {
 
   // ------------------------------------------- flour in the air, and steam
   const softDot = (() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
+    const canvas = createPaper(64, 64);
     const c = canvas.getContext("2d"),
       g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255,255,255,1)");

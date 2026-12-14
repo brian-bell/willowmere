@@ -1,4 +1,5 @@
 import * as T from "three";
+import { createPaper } from "../paper.js";
 import { FRUIT_TREES, ORCHARD, orchardGround, pathWeight } from "../regions/orchard-layout.js";
 import { SCALE, TOWER, WINDOWS, polar, wallRadius } from "./layout.js";
 import { LANTERNS } from "./tower.js";
@@ -380,9 +381,7 @@ export function createWindmillSetting(scene, materials, shading) {
 
   // The panorama, with a matching strip of lit windows for the evening.
   const canvases = [0, 1].map(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = PANORAMA.width;
-    canvas.height = PANORAMA.height;
+    const canvas = createPaper(PANORAMA.width, PANORAMA.height);
     return canvas;
   });
   const lightCtx = canvases[1].getContext("2d");

@@ -10,6 +10,7 @@
 // windows and lamps (which glow at blue hour) and a painted sign or two, so
 // the lane adds a handful of draws and no new shader programs.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createPaper } from "../paper.js";
 import { chunkRandom } from "../world-layout.js";
 import { sliced } from "./sliced.js";
 import { createKit } from "./kit.js";
@@ -191,9 +192,7 @@ export function marketJobs(T, world, { life } = {}) {
 
 // A painted sign board: cream with dark lettering, like the village's.
 function sign(T, text, { x, y, z, width, height = width / 4, ry = 0 }) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 128;
+  const canvas = createPaper(512, 128);
   const q = canvas.getContext("2d");
   q.fillStyle = "#e9d9ae";
   q.fillRect(0, 0, 512, 128);
@@ -1049,9 +1048,7 @@ function stall(T, k, f, kind, range) {
 const BOARD = { w: 1.5, h: 0.29, y: 2.53 };
 
 function stallBoards(T) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 512;
-  canvas.height = 512;
+  const canvas = createPaper(512, 512);
   const q = canvas.getContext("2d"),
     planes = [];
   M.stalls.forEach((s, row) => {

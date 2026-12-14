@@ -26,6 +26,7 @@ import {
   dig,
   placePiece,
 } from "./game/rosewood.js";
+import { createPaper } from "./paper.js";
 
 // Rosewood, your cottage, as a walkable room set. Room coordinates: +z is the
 // front door, -z the back garden, +x the bedroom side; the eye is 2.45 above
@@ -95,9 +96,7 @@ export function createRosewood({ state, save, shading }) {
 
   // ---------------------------------------------------------------- textures
   function paint(w, h, draw, repeat = true) {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    const canvas = createPaper(w, h);
     draw(canvas.getContext("2d"), w, h);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
@@ -1096,9 +1095,7 @@ export function createRosewood({ state, save, shading }) {
   for (const x of [-0.75, 0.75]) for (const zz of [-0.42, 0.42]) cyl(oak, x, 0.38, zz, 0.05, 0.76, 0.04, coffee, 12);
   box(oak, 0, 0.22, 0, 1.5, 0.04, 0.85, 0.012, coffee);
   for (let i = 0; i < 3; i++) box([rose, teal, mustard][i], -0.3 + i * 0.05, 0.27 + i * 0.05, 0.1, 0.5, 0.05, 0.36, 0.01, coffee);
-  const picture = document.createElement("canvas");
-  picture.width = 512;
-  picture.height = 384;
+  const picture = createPaper(512, 384);
   {
     const c = picture.getContext("2d");
     const sky = c.createLinearGradient(0, 0, 0, 200);
@@ -1151,9 +1148,7 @@ export function createRosewood({ state, save, shading }) {
     }
     barkFace(c, 380, 320, 0.9);
   }
-  const puzzleCanvas = document.createElement("canvas");
-  puzzleCanvas.width = 512;
-  puzzleCanvas.height = 384;
+  const puzzleCanvas = createPaper(512, 384);
   const puzzleTexture = new T.CanvasTexture(puzzleCanvas);
   puzzleTexture.colorSpace = T.SRGBColorSpace;
   puzzleTexture.anisotropy = 8;
@@ -2053,8 +2048,7 @@ export function createRosewood({ state, save, shading }) {
   windowLight.position.set(-4.4, 4.8, P.front + 2.2);
   windowLight.target.position.set(-4.0, 0, 1.6);
   scene.add(windowLight, windowLight.target);
-  const goboCanvas = document.createElement("canvas");
-  goboCanvas.width = goboCanvas.height = 256;
+  const goboCanvas = createPaper(256, 256);
   {
     const gc = goboCanvas.getContext("2d");
     gc.fillStyle = "#fff";

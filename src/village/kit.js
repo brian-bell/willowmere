@@ -5,6 +5,8 @@
 // and resets it (the brook does). `shading` draws what moves in the wind and
 // what the water wets (src/scenery-shading.js).
 
+import { createPaper } from "../paper.js";
+
 export function createVillageKit(T, scene, { water, shading, colliders, interactables, animate, animated }) {
   let seed = 91372;
   const rand = () =>
@@ -35,8 +37,7 @@ export function createVillageKit(T, scene, { water, shading, colliders, interact
     roughness: 0.3,
   });
   function texture(bg, kind) {
-    const c = document.createElement("canvas");
-    c.width = c.height = 256;
+    const c = createPaper(256, 256);
     const x = c.getContext("2d");
     x.fillStyle = bg;
     x.fillRect(0, 0, 256, 256);
@@ -144,9 +145,7 @@ export function createVillageKit(T, scene, { water, shading, colliders, interact
     return o;
   }
   function label(text, color = "#4d5745", size = 55) {
-    const c = document.createElement("canvas");
-    c.width = 512;
-    c.height = 128;
+    const c = createPaper(512, 128);
     const q = c.getContext("2d");
     q.fillStyle = "#e9d9ae";
     q.fillRect(0, 0, 512, 128);

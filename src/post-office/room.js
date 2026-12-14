@@ -1,5 +1,6 @@
 import * as T from "three";
 import { LOAF_NOTE, POST_OFFICE_NOTES, POST_OFFICE_POINTS, POST_OFFICE_ROOM, SHOP_BELL } from "../content/post-office.js";
+import { createPaper } from "../paper.js";
 import { buildBackRoom } from "./back-room.js";
 import { buildCounter } from "./counter.js";
 import { buildHall } from "./hall.js";
@@ -92,8 +93,7 @@ export function createPostOffice({ state, shading }) {
   }
   dustGeo.setAttribute("position", new T.BufferAttribute(dustPositions, 3));
   const softDot = (() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
+    const canvas = createPaper(64, 64);
     const c = canvas.getContext("2d"),
       g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255,255,255,1)");

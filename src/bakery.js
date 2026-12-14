@@ -2,6 +2,7 @@ import * as T from "three";
 import { createCat } from "./cats.js";
 import { createRoomKit } from "./interior-kit.js";
 import { BAKERY_POINTS, BAKERY_ROOM } from "./content/bakery.js";
+import { createPaper } from "./paper.js";
 
 // An authored, deterministic set: all materials and objects are made locally.
 // Static props are merged by material after dressing; moving details stay separate.
@@ -510,9 +511,7 @@ export function createBakery({ shading }) {
   const windowGroup = group(0.0, 2.05, -5.34);
   arch(walnut, 0, -0.12, -0.03, 3.65, 3.7, 0.2, windowGroup);
   arch(brass, 0, -0.025, 0.18, 3.35, 3.44, 0.035, windowGroup);
-  const skyCanvas = document.createElement("canvas");
-  skyCanvas.width = 512;
-  skyCanvas.height = 640;
+  const skyCanvas = createPaper(512, 640);
   const sky = skyCanvas.getContext("2d"),
     sg = sky.createLinearGradient(0, 0, 0, 640);
   sg.addColorStop(0, "#85b6b1");
@@ -815,7 +814,6 @@ export function createBakery({ shading }) {
   box(teal, 0, 0.5, 0, 1.15, 0.75, 2.0, 0.06, bench);
   box(mat("#b78257"), 0, 0.94, 0, 1.2, 0.2, 2.02, 0.1, bench);
   const cinnamon = createCat(
-    T,
     {
       fur: "#bf824d",
       stripe: "#925b37",
@@ -1385,8 +1383,7 @@ export function createBakery({ shading }) {
   );
   pot(7.15, 0.17, 4.88, 0.42);
   // Grounding shadows under the set and small soft contacts under the furniture.
-  const shadowCanvas = document.createElement("canvas");
-  shadowCanvas.width = shadowCanvas.height = 128;
+  const shadowCanvas = createPaper(128, 128);
   const sc = shadowCanvas.getContext("2d"),
     gradient = sc.createRadialGradient(64, 64, 2, 64, 64, 64);
   gradient.addColorStop(0, "rgba(9,19,16,.5)");
@@ -1457,8 +1454,7 @@ export function createBakery({ shading }) {
   windowLight.target.position.set(-0.2, 0, 3.5);
   scene.add(windowLight, windowLight.target);
   // Window-shaped sunlight breaks up the floor and makes the light feel motivated.
-  const goboCanvas = document.createElement("canvas");
-  goboCanvas.width = goboCanvas.height = 512;
+  const goboCanvas = createPaper(512, 512);
   const gc = goboCanvas.getContext("2d");
   gc.fillStyle = "#fff";
   gc.fillRect(0, 0, 512, 512);

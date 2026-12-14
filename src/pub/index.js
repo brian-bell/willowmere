@@ -1,5 +1,6 @@
 import * as T from "three";
 import { createCat } from "../cats.js";
+import { createPaper } from "../paper.js";
 import { buildExterior } from "./exterior.js";
 import { buildGreatRoom } from "./great-room.js";
 import { buildLoft } from "./loft.js";
@@ -10,8 +11,7 @@ import { createPubMaterials, createStorey } from "./parts.js";
 // material; what moves (the fire, the sign, the sleepers) stays apart.
 
 function createSmoke(stacks) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 64;
+  const canvas = createPaper(64, 64);
   const c = canvas.getContext("2d"),
     g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
   g.addColorStop(0, "rgba(240,236,226,.5)");
@@ -66,7 +66,6 @@ export function createPub({ shading }) {
 
   // Cinnamon's cousin, asleep on the hearth rug: every inn has one.
   const cat = createCat(
-    T,
     { fur: "#6d6d68", stripe: "#45453f", cream: "#ddd6c4", pink: "#b58a82" },
     (color) => new T.MeshStandardMaterial({ color, roughness: 0.9 }),
     true,

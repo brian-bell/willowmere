@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createPaper } from "../paper.js";
 import { FIXTURES as F, POST_OFFICE as P } from "./layout.js";
 
 // The counter: two panelled mahogany runs either side of a raised flap, the
@@ -211,9 +212,7 @@ export function buildCounter(parts, surfaces, keep) {
   const stampX = F.stamp.x,
     stampZ = F.stamp.z;
   rb(M.mahoganyDark, stampX, ledge + 0.016, stampZ, 0.62, 0.032, 0.42, 0.01);
-  const postmarkCanvas = document.createElement("canvas");
-  postmarkCanvas.width = 384;
-  postmarkCanvas.height = 240;
+  const postmarkCanvas = createPaper(384, 240);
   const pc = postmarkCanvas.getContext("2d");
   const resetEnvelope = () => {
     pc.fillStyle = "#efe7d3";

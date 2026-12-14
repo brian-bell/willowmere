@@ -18,6 +18,7 @@
 // chimney pots, the bell, the bicycle, the chalk), which the overview hides
 // zoomed far out. One canvas sign over the porch. No new shader programs
 // beyond the children's skinned one.
+import { createPaper } from "../paper.js";
 import { sliced } from "./sliced.js";
 import { createKit } from "./kit.js";
 import { SCHOOL as S, SCHOOL_PATH, PITCH, FENCE_RUNS, swingFeet } from "./school-layout.js";
@@ -479,9 +480,7 @@ const signAt = () => ({
 
 /** A painted board with `text`, hung where `signAt` says. One draw. */
 function sign(T, text, { x, y, z, width, height = width / 5 }) {
-  const canvas = document.createElement("canvas");
-  canvas.width = 640;
-  canvas.height = 128;
+  const canvas = createPaper(640, 128);
   const q = canvas.getContext("2d");
   q.fillStyle = "#294536";
   q.fillRect(0, 0, 640, 128);

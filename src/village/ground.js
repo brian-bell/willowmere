@@ -3,6 +3,7 @@
 // cut out of it, and the soft contact shadows under buildings and shrubs.
 
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createPaper } from "../paper.js";
 import { regions } from "../regions/index.js";
 import { WORLD, inset, terrainHeight } from "../world-layout.js";
 
@@ -221,8 +222,7 @@ export function buildGround(kit) {
     m.updateMatrix();
     return m;
   });
-  const shadowCanvas = document.createElement("canvas");
-  shadowCanvas.width = shadowCanvas.height = 128;
+  const shadowCanvas = createPaper(128, 128);
   const sh = shadowCanvas.getContext("2d"),
     shade = sh.createRadialGradient(64, 64, 5, 64, 64, 63);
   shade.addColorStop(0, "rgba(31,46,27,.34)");
