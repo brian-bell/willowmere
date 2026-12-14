@@ -46,7 +46,7 @@ const faceHeight = (z) => sheetHeight(z) - 0.03;
  * along the crest and each wall, the hatch's posts and beam), tucked just
  * inside the stones, which is all a far view needs.
  */
-export function buildWeir(T, k, fine, range) {
+export function* buildWeir(T, k, fine, range) {
   const pick = (list) => list[Math.floor(range(0, list.length))];
   const dry = ["#a49d89", "#968f7c", "#aaa18a", "#8f8a7a", "#9d9682", "#b0a68f"].map(
       (c) => new T.Color(c),
@@ -134,6 +134,7 @@ export function buildWeir(T, k, fine, range) {
   }
   // The stand-in along the crest, wet where the water runs over it.
   k.box("#717666", X0, W.top - 0.02 - copingH / 2, copingZ, (FACE + 0.26) * 2, copingH, copingDepth - 0.04);
+  yield;
   // The glacis: courses of stones laid down the face, joints broken course
   // to course, under the falling water.
   const rows = 5;
@@ -161,6 +162,7 @@ export function buildWeir(T, k, fine, range) {
         });
       x = end;
     }
+    yield;
   }
   // The apron: big flags on the pool's bed, where the falling water lands.
   for (let z = FOOT + 0.14; z < TAIL - 0.3; z += 0.42) {
@@ -180,7 +182,7 @@ export function buildWeir(T, k, fine, range) {
   // Coursed walls along both banks, upstream into the pond's outlet and
   // downstream along the brook, splayed out at their ends. Their coping
   // follows the bank behind, stepping down from the weir.
-  function wall(side, path, waterline, least) {
+  function* wall(side, path, waterline, least) {
     const thick = 0.36;
     for (let s = 0; s < path.length - 1; s++) {
       const [ax, az] = path[s],
@@ -235,6 +237,7 @@ export function buildWeir(T, k, fine, range) {
         y += h;
         if (!any) break;
       }
+      yield;
       // The coping, a touch proud on the water's side.
       for (let t = s === 0 ? 0 : 0.01; t < length - 0.04; ) {
         const t1 = Math.min(length, t + range(0.44, 0.7)),
@@ -256,7 +259,7 @@ export function buildWeir(T, k, fine, range) {
   for (const side of [-1, 1]) {
     const at = (offset) => X0 + side * offset;
     // Downstream, along the brook.
-    wall(
+    yield* wall(
       side,
       [
         [at(centre), W.upstream - 0.06],
@@ -267,7 +270,7 @@ export function buildWeir(T, k, fine, range) {
       (z) => (z < W.downstream + 0.1 ? 0.56 : 0.3),
     );
     // Upstream, along the pond's outlet.
-    wall(
+    yield* wall(
       side,
       [
         [at(centre), W.upstream - 0.06],
@@ -279,6 +282,7 @@ export function buildWeir(T, k, fine, range) {
     );
   }
 
+  yield;
   // --- The hatch -------------------------------------------------------------
   // Two oak posts in the crest, a head beam across, a shut paddle of boards
   // between them, and the rack and winding gear that lift it.

@@ -174,6 +174,8 @@ renderer.info.autoReset = false;
 const streamer = createStreamer(renderer, scene, {
   target: composer.readBuffer,
   prepare: world.lightByLamps,
+  finish: world.weld,
+  variants: (objects, camera) => world.water.compileCaptures(renderer, objects, camera),
 });
 let openCountryRequested = false;
 // Lit windows and lamp glass brighten at blue hour, streamed regions' too.

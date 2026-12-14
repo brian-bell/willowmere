@@ -5,8 +5,9 @@
 // a piece at a time. Its shape, colliders and ground heights live in
 // millpond-layout.js, which loads with the village.
 import { chunkRandom } from "../world-layout.js";
+import { sliced } from "./sliced.js";
 import { createKit } from "./kit.js";
-import { createReeds } from "../reeds.js";
+import { createReedBuilder } from "../reeds.js";
 import { buildWeir, weirCascade } from "./millpond-weir.js";
 import {
   MILLPOND as M,
@@ -53,7 +54,7 @@ export function millpondJobs(T, world) {
       "millpond structures",
       10,
       -26,
-      () => structures(T, range),
+      sliced(() => structures(T, range)),
       ([mesh, stonework]) => {
         world.addStreamed(mesh);
         world.addStreamed(stonework, { far: true });
@@ -77,7 +78,7 @@ export function millpondJobs(T, world) {
         world.water.excludeFromCaptures(mesh);
       }
     }),
-    job("millpond reeds", 13, -32, () => reeds(range), ([group]) => {
+    job("millpond reeds", 13, -32, sliced(() => reeds(range)), ([group]) => {
       for (const mesh of group.children) world.addStreamed(mesh);
       const update = group.userData.update;
       world.animate(M.centre.x, M.centre.z, (dt, t) => update(t));
@@ -242,7 +243,7 @@ function water(T, world) {
 // --- Structures -----------------------------------------------------------
 
 // Every structure shares one vertex-coloured material: one draw per pass.
-function structures(T, range) {
+function* structures(T, range) {
   const k = createKit(T, { segments: 10, sphereDetail: 2 }),
     { add, box, post, beam } = k,
     { cylinder: unitCylinder, sphere: unitSphere } = k.unit;
@@ -261,7 +262,8 @@ function structures(T, range) {
   // lilies, reeds) where it has always been.
   const fine = k.layer(),
     weirRandom = chunkRandom(1, -2, 7);
-  buildWeir(T, k, fine, (a, b) => a + (b - a) * weirRandom());
+  yield* buildWeir(T, k, fine, (a, b) => a + (b - a) * weirRandom());
+  yield;
   for (let i = 0; i < 63; i++) range();
 
   // The footbridge: planks over a humped pair of stringers, posts and rails.
@@ -296,6 +298,7 @@ function structures(T, range) {
     }
   }
 
+  yield;
   // The jetty: planks across two stringers on posts driven into the bed.
   const j = M.jetty,
     deckY = j.deck;
@@ -345,6 +348,7 @@ function structures(T, range) {
   // Its painter rope runs to the nearest mooring post.
   beam("#cdbb8f", [boat.x, boat.y + 0.18, boat.z - 1.32], [j.x + j.halfWidth - 0.05, deckY + 0.2, -29.4], 0.018);
 
+  yield;
   // The boathouse: weatherboarded walls on a stone base, its open gable over
   // the water, and a slipway into the pond.
   const h = M.boathouse,
@@ -442,9 +446,11 @@ function structures(T, range) {
     }
   });
 
-  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }),
-    mesh = k.mesh("Millpond weir, footbridge, jetty and boathouse", material),
-    stonework = k.mesh("Millpond weir stonework", material, fine);
+  const material = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
+  yield;
+  const mesh = yield* k.slicedMesh("Millpond weir, footbridge, jetty and boathouse", material);
+  yield;
+  const stonework = yield* k.slicedMesh("Millpond weir stonework", material, fine);
   k.dispose();
   hull.dispose();
   return [mesh, stonework];
@@ -590,7 +596,7 @@ function lilies(T, range) {
   return [pads, flowers];
 }
 
-function reeds(range) {
+function* reeds(range) {
   const placements = [],
     // Reed heights are measured from the brook's surface; the pond stands
     // higher, so its reeds grow taller to show as much above the water.
@@ -615,7 +621,13 @@ function reeds(range) {
           height: range(0.45, 0.85) + lift,
         });
     }
-  const reedBeds = createReeds(placements, (x, z) => millpondGround(x, z) - 0.02);
+  yield;
+  const reedBeds = createReedBuilder((x, z) => millpondGround(x, z) - 0.02);
+  for (const [i, placement] of placements.entries()) {
+    reedBeds.add(placement);
+    if (i % 4 === 3) yield;
+  }
+  while (!reedBeds.merge(0)) yield;
   reedBeds.group.name = "Millpond reeds";
   reedBeds.group.userData.update = reedBeds.update;
   return reedBeds.group;

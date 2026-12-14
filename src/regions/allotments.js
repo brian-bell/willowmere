@@ -14,6 +14,7 @@
 // let" boards one more, both hidden when the overview zooms far out. No
 // textures and no new shader programs.
 import { chunkRandom } from "../world-layout.js";
+import { sliced } from "./sliced.js";
 import { createKit } from "./kit.js";
 import { ALLOTMENTS as A, FENCE_RUNS, plotFront } from "./allotments-layout.js";
 import { ALLOTMENT_RESIDENTS } from "../content/allotments.js";
@@ -58,22 +59,26 @@ export function allotmentJobs(T, world, { life } = {}) {
       "allotments west",
       -17.5,
       29,
-      () => {
+      sliced(function* () {
         const k = createKit(T, { segments: 6, sphereDetail: 0 }),
           crops = k.layer();
         fence(k, (x) => x < A.path.x);
         for (const plot of A.neighbours) {
           bed(k, plot);
           k.into(crops, () => NEIGHBOUR_CROPS[plot.id](k, plot, range));
+          yield;
         }
         scarecrow(k, A.scarecrow);
         coldFrames(k, A.coldFrames);
         noticeboard(k, A.noticeboard);
         barrow(k, A.barrow);
-        const meshes = [k.mesh("Allotments (west)", material), k.mesh("Allotment neighbours' crops", material, crops)];
+        yield;
+        const structures = yield* k.slicedMesh("Allotments (west)", material);
+        yield;
+        const grown = yield* k.slicedMesh("Allotment neighbours' crops", material, crops);
         k.dispose();
-        return meshes;
-      },
+        return [structures, grown];
+      }),
       ([structures, crops]) => {
         // Zoomed far out, their shadows are a few pixels, and the crops,
         // like the player's, hide.

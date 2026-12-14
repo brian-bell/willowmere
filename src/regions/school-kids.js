@@ -103,7 +103,7 @@ function* build(T, { groundHeight, player, obstacles }) {
       [far ? farParts : null, far === true ? null : far],
     ]) {
       if (!list) continue;
-      const g = (shape ?? geometry).clone().applyMatrix4(matrix);
+      const g = new T.BufferGeometry().copy(shape ?? geometry).applyMatrix4(matrix);
       const piece = g.index ? g.toNonIndexed() : g;
       if (piece !== g) g.dispose();
       for (const name of Object.keys(piece.attributes))
@@ -192,9 +192,22 @@ function* build(T, { groundHeight, player, obstacles }) {
     };
   }
 
+  // Nothing is shared between two bones, so parts weld a figure at a time.
+  function compact(parts) {
+    const from = parts.findLastIndex((p) => p.index) + 1,
+      fresh = parts.splice(from);
+    if (!fresh.length) return;
+    parts.push(weldVertices(T, mergeGeometries(fresh, false)));
+    fresh.forEach((p) => p.dispose());
+  }
   const kids = [];
   for (const [i, look] of SCHOOL_CHILDREN.entries()) {
-    kids.push(figureToBones(person(look), root, `Child ${i + 1}`));
+    const figure = person(look);
+    yield;
+    kids.push(figureToBones(figure, root, `Child ${i + 1}`));
+    yield;
+    compact(nearParts);
+    compact(farParts);
     yield;
   }
   const footballers = kids.slice(0, match.kids.length),
@@ -290,12 +303,12 @@ function* build(T, { groundHeight, player, obstacles }) {
     return geometry;
   };
   yield;
+  compact(nearParts);
+  compact(farParts);
+  yield;
   const nearGeometry = merge(nearParts);
   yield;
-  weldVertices(T, nearGeometry);
-  yield;
   const farGeometry = merge(farParts);
-  weldVertices(T, farGeometry);
   yield;
   const near = new T.SkinnedMesh(nearGeometry, material0),
     far = new T.SkinnedMesh(farGeometry, material0);

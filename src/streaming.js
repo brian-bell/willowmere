@@ -16,13 +16,16 @@
 // `load(label, promise)` counts the promise as pending until its jobs are
 // queued, so `pending` reaches 0 only once every builder has loaded and
 // every job has joined the scene.
-export function createStreamer(renderer, scene, { budget = 2.5, target = null, prepare = null } = {}) {
+export function createStreamer(renderer, scene, { budget = 4, target = null, prepare = null, finish = null, variants = null } = {}) {
   const queue = [],
     // Compiled pieces join the scene one per frame, so their first draws and
     // buffer uploads spread out even when their shaders finish together.
     ready = [],
     parallel = renderer.extensions.has("KHR_parallel_shader_compile");
-  let compiling = 0,
+  // Built pieces whose meshes are still being finished (welded), one at a time.
+  const finishing = [];
+  let current = null,
+    compiling = 0,
     loading = 0,
     finished = 0;
   // Jobs queued per loaded label.
@@ -70,6 +73,8 @@ export function createStreamer(renderer, scene, { budget = 2.5, target = null, p
     const compiled = objects.map((object) =>
       renderer.compileAsync(object, camera, scene),
     );
+    // Programs other passes draw the piece with.
+    if (variants) compiled.push(...variants(objects, camera));
     renderer.setRenderTarget(previous);
     Promise.all(compiled).then(join, join);
   }
@@ -89,7 +94,7 @@ export function createStreamer(renderer, scene, { budget = 2.5, target = null, p
     },
     /** Builders still loading, and jobs still building or compiling. */
     get pending() {
-      return loading + queue.length + compiling + ready.length;
+      return loading + queue.length + (current ? 1 : 0) + finishing.length + compiling + ready.length;
     },
     /** How many jobs each loaded label queued. */
     get loaded() {
@@ -103,17 +108,31 @@ export function createStreamer(renderer, scene, { budget = 2.5, target = null, p
      * milliseconds, nearest (x, z) first.
      */
     update(x, z, camera) {
-      ready.shift()?.();
-      if (!queue.length) return;
+      // What joining costs comes out of this frame's budget.
       const deadline = performance.now() + budget;
-      let index = nearest(x, z);
-      while (queue.length && performance.now() < deadline) {
-        const job = queue[index],
+      ready.shift()?.();
+      while ((finishing.length || current || queue.length) && performance.now() < deadline) {
+        if (finishing.length) {
+          const [{ job, objects, left }] = finishing;
+          if (left.length) {
+            if (left[0].next().done) left.shift();
+          } else {
+            finishing.shift();
+            place(job, objects, camera);
+          }
+          continue;
+        }
+        // A started job runs to its end, so a region's builders never
+        // interleave their draws from its random stream.
+        current ??= queue.splice(nearest(x, z), 1)[0];
+        const job = current,
           result = job.step(deadline);
         if (result == null) continue;
-        queue.splice(index, 1);
-        place(job, [].concat(result), camera);
-        index = nearest(x, z);
+        current = null;
+        const objects = [].concat(result),
+          left = [];
+        if (finish) for (const object of objects) if (object.isMesh) left.push(finish(object));
+        finishing.push({ job, objects, left });
       }
     },
   };

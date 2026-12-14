@@ -1,4 +1,6 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { weldInSlices } from "../geometry-weld.js";
+import { sliced } from "./sliced.js";
 import { createPlanters } from "../planters.js";
 import { HERON_KEEPER } from "../content/pub.js";
 import { PUB } from "../pub/layout.js";
@@ -34,13 +36,14 @@ export function heronJobs(T, world, { life } = {}) {
   };
   // Moves everything the last section built out of its meshes, into the
   // buckets it will merge into, painted its material's colour.
-  function collect() {
+  function* collect() {
     root.updateMatrixWorld(true);
     const meshes = [];
     root.traverse((o) => {
       if (o.isMesh && !o.isInstancedMesh) meshes.push(o);
     });
-    for (const o of meshes) {
+    for (const [i, o] of meshes.entries()) {
+      if (i % 16 === 15) yield;
       const material = o.material;
       if (material.map) {
         if (!painted.has(material)) painted.set(material, { parts: [], casts: o.castShadow });
@@ -62,6 +65,7 @@ export function heronJobs(T, world, { life } = {}) {
     for (const bucket of [buckets.structure, buckets.trim, buckets.glass, ...[...painted.values()].map((p) => p.parts)]) {
       const fresh = bucket.splice(bucket.solid ?? 0);
       if (!fresh.length) continue;
+      yield;
       bucket.push(mergeGeometries(fresh, false));
       bucket.solid = bucket.length;
       for (const part of fresh) part.dispose();
@@ -111,21 +115,31 @@ export function heronJobs(T, world, { life } = {}) {
       steps.splice(
         2,
         0,
-        ...shell.sections.map(({ build }) => () => {
+        ...shell.sections.map(({ build }) => function* () {
           build(kit);
-          collect();
+          yield;
+          yield* collect();
         }),
-        () => {
-          shell.gallery(kit, kit);
-          collect();
+        function* () {
+          for (const _ of shell.galleryParts(kit, kit)) {
+            yield;
+            yield* collect();
+            yield;
+          }
+          yield* collect();
         },
-        () => {
-          shell.yard(kit);
-          collect();
+        function* () {
+          for (const _ of shell.yardParts(kit)) {
+            yield;
+            yield* collect();
+            yield;
+          }
+          yield* collect();
         },
-        () => {
+        function* () {
           shell.lanterns(kit);
-          collect();
+          yield;
+          yield* collect();
         },
       );
     },
@@ -159,22 +173,34 @@ export function heronJobs(T, world, { life } = {}) {
     key: "drowsy heron",
     x: HERON.x,
     z: HERON.z,
-    step(deadline) {
-      while (steps.length && performance.now() < deadline) steps.shift()();
-      if (steps.length) return undefined;
+    step: sliced(function* () {
+      while (steps.length) {
+        const more = steps.shift()();
+        if (more) for (const _ of more) yield;
+        yield;
+      }
       const colour = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 });
       const pieces = [
         { mesh: meshFrom("Drowsy Heron", buckets.structure, colour) },
+        yield,
         { mesh: meshFrom("Drowsy Heron trim", buckets.trim, colour, false), far: true },
+        yield,
         { mesh: tileRoof(), far: true },
+        yield,
         { mesh: meshFrom("Drowsy Heron glass", buckets.glass, m.glass, false) },
         { mesh: court, ground: true },
-      ];
-      for (const [material, { parts, casts }] of painted)
+      ].filter(Boolean);
+      for (const [material, { parts, casts }] of painted) {
+        yield;
         pieces.push({ mesh: meshFrom(`Drowsy Heron ${material.name || "painted"}`, parts, material, casts) });
+      }
+      for (const { mesh } of pieces) {
+        yield;
+        if (!mesh.geometry.index) yield* weldInSlices(T, mesh.geometry);
+      }
       job.pieces = pieces;
       return pieces.map((p) => p.mesh);
-    },
+    }),
     added() {
       for (const { mesh, far = false, ground } of job.pieces) {
         world.addStreamed(mesh, { far, fineShadow: !ground && mesh.castShadow });

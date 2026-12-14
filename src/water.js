@@ -946,6 +946,23 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
     }
   }
 
+  // Starts compiling the programs a reflection capture draws `objects` with: the
+  // capture clips at the waterline, and that is a program of its own.
+  function compileCaptures(renderer, objects, camera) {
+    const body = bodies[0],
+      previous = renderer.getRenderTarget(),
+      { clippingPlanes } = renderer;
+    if (!body) return [];
+    renderer.clippingPlanes = [clipPlane];
+    renderer.setRenderTarget(body.reflection);
+    const compiled = objects
+      .filter((object) => !captureExcluded.has(object))
+      .map((object) => renderer.compileAsync(object, camera, scene));
+    renderer.clippingPlanes = clippingPlanes;
+    renderer.setRenderTarget(previous);
+    return compiled;
+  }
+
   // Hidden from refraction and reflection captures, kept in shadows and the main view.
   function excludeFromCaptures(...objects) {
     for (const object of objects) if (object) captureExcluded.add(object);
@@ -1077,6 +1094,7 @@ export function createWaterSystem(scene, { quality = "high" } = {}) {
     update,
     render,
     excludeFromCaptures,
+    compileCaptures,
     excludeFromFarCaptures,
     setFarCaptures,
     setQuality,

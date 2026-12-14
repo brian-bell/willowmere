@@ -11,6 +11,7 @@
 // the lane adds a handful of draws and no new shader programs.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { chunkRandom } from "../world-layout.js";
+import { sliced } from "./sliced.js";
 import { createKit } from "./kit.js";
 import {
   LANE,
@@ -37,8 +38,9 @@ export function marketJobs(T, world, { life } = {}) {
   const job = (key, x, z, step, added) => ({ key, x, z, step, added });
   // A finished piece: its structure, its glass and its signs, registered with
   // the chunk each stands in.
-  const finish = (name, kit, signs = []) => {
-    const meshes = [kit.mesh(name, material)];
+  const finish = function* (name, kit, signs = []) {
+    const meshes = [yield* kit.slicedMesh(name, material)];
+    yield;
     const glassGeometry = kit.glass();
     kit.dispose();
     if (glassGeometry) {
@@ -59,17 +61,21 @@ export function marketJobs(T, world, { life } = {}) {
       world.addStreamed(mesh);
       world.water.excludeFromCaptures(mesh);
     }),
-    job("market footbridge", 12, M.bridge.minZ, () => finish("Market footbridge", footbridge(T)), added),
+    job("market footbridge", 12, M.bridge.minZ, sliced(() => finish("Market footbridge", footbridge(T))), added),
     job(
       "market tea room",
       M.teaRoom.x,
       M.teaRoom.z,
-      () => {
-        const [main, fine] = teaRoom(T, range),
-          detail = fine.mesh("Market tea room detail", material);
+      sliced(function* () {
+        const [main, fine] = yield* teaRoom(T, range);
+        yield;
+        const detail = yield* fine.slicedMesh("Market tea room detail", material);
         fine.dispose();
-        return [...finish("Market tea room", main, [sign(T, "THE COPPER KETTLE", teaSignAt())]), detail];
-      },
+        yield;
+        const board = sign(T, "THE COPPER KETTLE", teaSignAt());
+        yield;
+        return [...(yield* finish("Market tea room", main, [board])), detail];
+      }),
       (meshes) => {
         // The small round things hide zoomed far out.
         for (const mesh of meshes) world.addStreamed(mesh, { far: mesh.name === "Market tea room detail" });
@@ -86,12 +92,16 @@ export function marketJobs(T, world, { life } = {}) {
       "market post office",
       M.postOffice.x,
       M.postOffice.z,
-      () => {
-        const { main, fine } = postOfficeKits(T),
-          detail = fine.mesh("Market post office detail", material);
+      sliced(function* () {
+        const { main, fine } = yield* postOfficeKits(T);
+        yield;
+        const detail = yield* fine.slicedMesh("Market post office detail", material);
         fine.dispose();
-        return [...finish("Market post office", main, [sign(T, "POST OFFICE", postSignAt())]), detail];
-      },
+        yield;
+        const board = sign(T, "POST OFFICE", postSignAt());
+        yield;
+        return [...(yield* finish("Market post office", main, [board])), detail];
+      }),
       (meshes) => {
         // Its small things, and its planting's leaves and flowers, hide zoomed far out.
         for (const mesh of meshes) world.addStreamed(mesh, { far: mesh.name === "Market post office detail" });
@@ -117,12 +127,16 @@ export function marketJobs(T, world, { life } = {}) {
       "market stalls, bunting and lamps",
       M.square.x,
       M.square.z,
-      () => {
-        const [main, fine] = stalls(T, range),
-          detail = fine.mesh("Market stalls detail", material);
+      sliced(function* () {
+        const [main, fine] = yield* stalls(T, range);
+        yield;
+        const detail = yield* fine.slicedMesh("Market stalls detail", material);
         fine.dispose();
-        return [...finish("Market stalls and bunting", main, [stallBoards(T)]), detail];
-      },
+        yield;
+        const boards = stallBoards(T);
+        yield;
+        return [...(yield* finish("Market stalls and bunting", main, [boards])), detail];
+      }),
       (meshes) => {
         // The wares and the name boards hide zoomed far out.
         for (const mesh of meshes)
@@ -150,11 +164,12 @@ export function marketJobs(T, world, { life } = {}) {
       "market signpost and cart",
       M.signpost.x,
       M.signpost.z,
-      () =>
+      sliced(() =>
         finish("Market signpost and cart", lanesEnd(T), [
           sign(T, "WILLOWMERE", { x: M.signpost.x - 0.42, y: 2.02, z: M.signpost.z + 0.06, width: 0.86 }),
           sign(T, "THE COAST · 9 MI", { x: M.signpost.x + 0.46, y: 1.66, z: M.signpost.z + 0.06, width: 0.92 }),
         ]),
+      ),
       (meshes) => {
         added(meshes);
         world.interactables.push({
@@ -401,19 +416,16 @@ const TEA = {
 // Returns two kits: the building, and its small round things (flowers, the
 // rose, knobs, cups, the hanging kettle), which the overview hides zoomed far
 // out, where they are a pixel each.
-function teaRoom(T, range) {
+function* teaRoom(T, range) {
   const main = createKit(T),
     fine = createKit(T),
     k = { ...main, ball: fine.ball, fine },
     t = M.teaRoom,
     front = t.d / 2;
-  main.placed(t.x, 0, t.z, 0, () =>
-    fine.placed(t.x, 0, t.z, 0, () => {
-      teaShell(k, t);
-      teaFront(k, t, front);
-      teaSides(k, t);
-    }),
-  );
+  for (const part of [teaShell, teaFront, teaSides]) {
+    main.placed(t.x, 0, t.z, 0, () => fine.placed(t.x, 0, t.z, 0, () => part(k, t, front)));
+    yield;
+  }
   // The terrace: round tables, chairs about them, and a teapot on each.
   for (const [i, table] of M.tables.entries()) {
     k.cyl("#6a5442", table.x, 0.36, table.z, 0.06, 0.72);
@@ -603,7 +615,7 @@ function teaFront(k, t, front) {
   k.fine.box("#d8b25a", 0, 0.76, dz + 0.055, 0.26, 0.05, 0.015);
   // A fan of glass over the door, with its bars.
   k.box(timber, 0, 1.72, dz + 0.02, 1.15, 0.08, 0.1);
-  const fan = new k.unit.cylinder.constructor(0.42, 0.42, 0.04, 16, 1, false, -Math.PI / 2, Math.PI);
+  const fan = new k.Cylinder(0.42, 0.42, 0.04, 16, 1, false, -Math.PI / 2, Math.PI);
   k.glazed(() => k.add(fan, null, 0, 1.76, dz + 0.04, 1, 1, 0.55, -Math.PI / 2));
   fan.dispose();
   for (let i = 1; i < 5; i++) {
@@ -1096,11 +1108,13 @@ function lamp(k, x, z) {
 
 // Returns two kits: the stalls, bunting, lamps and shrubs, and the stalls'
 // wares and small fittings, which the overview hides zoomed far out.
-function stalls(T, range) {
+function* stalls(T, range) {
   const k = createKit(T),
     fine = createKit(T);
-  for (const s of M.stalls)
+  for (const s of M.stalls) {
     k.placed(s.x, 0, s.z, s.facing, () => fine.placed(s.x, 0, s.z, s.facing, () => stall(T, k, fine, s.id, range)));
+    yield;
+  }
   // Bunting: two strings crossing the square from pole to pole, sagging in
   // the middle, with pennants of every awning's colour.
   const pennants = ["#c46a4a", "#e6c35a", "#5f7fa3", "#6f9a5a", "#f2ead5", "#d39a3c"],
@@ -1143,7 +1157,9 @@ function stalls(T, range) {
       );
     }
   }
+  yield;
   for (const l of M.lamps) lamp(k, l.x, l.z);
+  yield;
   // Flowering shrubs by the tea room and the square (the post office's own
   // planting is built with it, in post-office.js).
   const leaves = ["#5f8546", "#6b9150", "#577d42"],

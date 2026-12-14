@@ -7,6 +7,8 @@
 // means the same thing in each.
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { chunkKey } from "../world-layout.js";
+import { weldInSlices } from "../geometry-weld.js";
+import { plain } from "./sliced.js";
 
 /**
  * A fresh kit: `segments` round each cylinder, `sphereDetail` subdivides
@@ -24,10 +26,10 @@ export function createKit(T, { segments = 12, sphereDetail = 1 } = {}) {
     from = new T.Vector3(),
     to = new T.Vector3();
   const unit = {
-    box: new T.BoxGeometry(1, 1, 1),
-    cylinder: new T.CylinderGeometry(1, 1, 1, segments),
-    sphere: new T.IcosahedronGeometry(1, sphereDetail),
-    cone: new T.ConeGeometry(1, 1, 4),
+    box: plain(T, new T.BoxGeometry(1, 1, 1)),
+    cylinder: plain(T, new T.CylinderGeometry(1, 1, 1, segments)),
+    sphere: plain(T, new T.IcosahedronGeometry(1, sphereDetail)),
+    cone: plain(T, new T.ConeGeometry(1, 1, 4)),
   };
   const layer = (painted) => ({ parts: [], painted }),
     main = layer(true),
@@ -72,6 +74,7 @@ export function createKit(T, { segments = 12, sphereDetail = 1 } = {}) {
   }
   const k = {
     unit,
+    Cylinder: T.CylinderGeometry,
     /** `base` cloned, scaled, turned (y, then x, then z) and placed at (x, y, z). */
     add(base, hex, x, y, z, sx, sy, sz, rx = 0, ry = 0, rz = 0) {
       const geometry = base.clone();
@@ -172,6 +175,13 @@ export function createKit(T, { segments = 12, sphereDetail = 1 } = {}) {
       mesh.name = name;
       mesh.castShadow = mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
+      return mesh;
+    },
+    /** `mesh`, as a streamed builder's pieces: merging, then welding. */
+    *slicedMesh(name, material, target = main) {
+      const mesh = k.mesh(name, material, target);
+      yield;
+      yield* weldInSlices(T, mesh.geometry);
       return mesh;
     },
     /** Frees the unit shapes once every mesh is made. */

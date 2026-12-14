@@ -727,7 +727,7 @@ function ridgeHeron(s, m) {
 }
 
 /** The gallery: posts and arcade below, floor, balustrade and fascia above. */
-function galleryFront(ground, upper, m, planters) {
+function* galleryFront(ground, upper, m, planters) {
   const { timber: gt, sheet: gs, block: gb } = ground,
     { timber: ut, block: ub, cyl } = upper,
     posts = [-2.85, -1.2, 1.2, 2.85],
@@ -766,6 +766,7 @@ function galleryFront(ground, upper, m, planters) {
   };
   bench(-2.05);
   bench(2.05);
+  yield;
   // The floor's boards run along the gallery, with a dark edge to the street.
   ub(m.boards, -wing.inner, U - 0.02, halfD, wing.inner, U + 0.03, gallery.front + 0.1);
   ut(m.oakDark, [-3, U + 0.05, gallery.front + 0.02], [3, U + 0.05, gallery.front + 0.02], 0.1, 0.12);
@@ -786,6 +787,7 @@ function galleryFront(ground, upper, m, planters) {
       upper.orb(m.oakWarm, x, U + 0.55, f, 0.044, 0.1, 0.044);
     }
   }
+  yield;
   // Flower boxes on the rail's street side.
   for (const [x, w] of [[-2.02, 1.3], [2.02, 1.3]]) {
     ub(m.oak, x - w / 2, rail + 0.04, f + 0.03, x + w / 2, rail + 0.2, f + 0.28);
@@ -803,6 +805,7 @@ function galleryFront(ground, upper, m, planters) {
     }
   }
   planters.flush(upper.root);
+  yield;
   // The quilt aired over the rail in the centre bay.
   const quilt = ub(m.quilts[1], -0.5, rail - 0.62, f + 0.07, 0.5, rail + 0.05, f + 0.09);
   quilt.castShadow = true;
@@ -1089,7 +1092,7 @@ function landscape(s, m) {
 }
 
 /** What stands in the yard wherever the pub is: sign, tables, trough, casks. */
-function yardFurniture(s, m, planters, { sway }) {
+function* yardFurniture(s, m, planters, { sway }) {
   const { block, timber, bar, cyl, group, orb, box, torus } = s;
   // Hanging sign on a post in the yard.
   const { x: sx, z: sz } = YARD.signPost;
@@ -1124,6 +1127,7 @@ function yardFurniture(s, m, planters, { sway }) {
     art.castShadow = false;
     sign.add(art);
   }
+  yield;
   // Benches and trestle tables out front.
   for (const b of YARD.benches) {
     const g = group(b.x, 0, b.z, b.rotation);
@@ -1149,6 +1153,7 @@ function yardFurniture(s, m, planters, { sway }) {
   const { x: rx, z: rz } = YARD.hitchingRail;
   for (const dz of [-1.15, 1.15]) timber(m.oak, [rx, 0, rz + dz], [rx, 1.1, rz + dz], 0.13, 0.13);
   timber(m.oak, [rx, 1.04, rz - 1.25], [rx, 1.04, rz + 1.25], 0.09, 0.09);
+  yield;
   // Lavender along the wings' feet and pots by the door.
   for (const side of [-1, 1]) {
     planters.bed(side * 5, wing.front + 0.34, 3.5, 0.46);
@@ -1165,8 +1170,10 @@ function yardFurniture(s, m, planters, { sway }) {
       planters.recipes[i % 3 === 1 ? "daisies" : "geranium"](x, 0.69, wing.front + 0.18, 0.13, i % 3 === 1 ? planters.blooms.butter : planters.blooms.coral);
       planters.trail(x, 0.7, wing.front + 0.29, planters.range(0.14, 0.3), planters.foliage.ivy);
     }
+    yield;
   }
   planters.flush(s.root);
+  yield;
   // Rear yard: stacked casks, cellar flap and the wood store.
   block(m.stone, -1.92, 0, -5.42, -0.2, 0.12, -4);
   for (const [x0, x1] of [[-1.86, -1.08], [-1.02, -0.26]]) {
@@ -1252,10 +1259,18 @@ export function exteriorSections(m, planters, { sway = true } = {}) {
     tilePanes,
     out,
     /** The gallery spans two storeys, so it takes both of their kits. */
-    gallery: (ground, upper) => galleryFront(ground, upper, m, planters),
-    yard: (s) => {
-      out.sign = yardFurniture(s, m, planters, { sway }).sign;
+    gallery: (ground, upper) => {
+      for (const _ of galleryFront(ground, upper, m, planters));
     },
+    galleryParts: (ground, upper) => galleryFront(ground, upper, m, planters),
+    yard: (s) => {
+      const work = yardFurniture(s, m, planters, { sway });
+      let stage;
+      do stage = work.next();
+      while (!stage.done);
+      out.sign = stage.value.sign;
+    },
+    yardParts: (s) => yardFurniture(s, m, planters, { sway }),
     lanterns: (s) => lanterns(s, m),
     landscape: (s) => landscape(s, m),
   };

@@ -14,6 +14,7 @@
 // here draws from its own seeded stream, never the lane's shared one.
 import { MARKET as M } from "./market-layout.js";
 import { createKit } from "./kit.js";
+import { plain } from "./sliced.js";
 
 const TAU = Math.PI * 2;
 
@@ -69,28 +70,27 @@ function seeded(seed) {
  * The post office, its pillar box and its planting, as two kits: `main`, the
  * building with its glass, and `fine`, its small things.
  */
-export function postOfficeKits(T) {
+export function* postOfficeKits(T) {
   const main = createKit(T),
     fine = createKit(T),
     p = M.postOffice,
     rand = seeded(5150),
     shapes = {
       // A leaf: a flattened diamond, seen from either side.
-      leaf: new T.OctahedronGeometry(1, 0),
-      pot: new T.CylinderGeometry(1, 0.74, 1, 10),
-      wheel: new T.TorusGeometry(1, 0.075, 4, 16),
+      leaf: plain(T, new T.OctahedronGeometry(1, 0)),
+      pot: plain(T, new T.CylinderGeometry(1, 0.74, 1, 10)),
+      wheel: plain(T, new T.TorusGeometry(1, 0.075, 4, 16)),
     };
   const b = { m: main, f: fine, T, rand, shapes };
-  main.placed(p.x, 0, p.z, 0, () =>
-    fine.placed(p.x, 0, p.z, 0, () => {
-      shell(b, p);
-      roof(b, p);
-      shopfront(b, p);
-      sides(b, p);
-    }),
-  );
+  for (const part of [shell, roof, shopfront, sides]) {
+    main.placed(p.x, 0, p.z, 0, () => fine.placed(p.x, 0, p.z, 0, () => part(b, p)));
+    yield;
+  }
   pillarBox(b);
-  for (const plant of M.postGarden) PLANTS[plant.kind](b, plant);
+  for (const plant of M.postGarden) {
+    PLANTS[plant.kind](b, plant);
+    yield;
+  }
   for (const shape of Object.values(shapes)) shape.dispose();
   return { main, fine };
 }

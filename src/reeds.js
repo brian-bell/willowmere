@@ -232,9 +232,11 @@ export function createReedBuilder(
 
   const merged = new Set();
   function merge(deadline = Infinity) {
+    let worked = false;
     for (const [key, parts] of batches) {
       if (merged.has(key)) continue;
-      if (performance.now() > deadline) return false;
+      if (worked && performance.now() > deadline) return false;
+      worked = true;
       merged.add(key);
       mergeBatch(key, parts);
     }

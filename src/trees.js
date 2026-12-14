@@ -990,7 +990,7 @@ export function crownShells(clusters, stretch, material, shell, rough = 0) {
   const parts = [],
     color = new T.Color();
   for (const { center, radius, color: base } of clusters) {
-    const geometry = shell.clone(),
+    const geometry = new T.BufferGeometry().copy(shell),
       position = geometry.attributes.position,
       normal = geometry.attributes.normal,
       colors = new Float32Array(position.count * 3);

@@ -1,5 +1,5 @@
 import { bakeScenery, createChunks, createDetail } from "./bake.js";
-import { weldVertices } from "./geometry-weld.js";
+import { weldInSlices } from "./geometry-weld.js";
 import { createWaterSystem } from "./water.js";
 import { WORLD, inVillage, terrainHeight } from "./world-layout.js";
 import { allowsPlanting, regionDeck, regionWater, regions } from "./regions/index.js";
@@ -109,10 +109,13 @@ export function createWorld(T, scene) {
   // The bake and the builders leave geometry non-indexed so it can merge;
   // welding its identical vertices shades each one once (geometry-weld.js).
   const welded = new WeakSet();
-  const weld = (geometry) => {
+  const weldSlices = function* (geometry) {
     if (geometry.index || welded.has(geometry)) return;
     welded.add(geometry);
-    weldVertices(T, geometry);
+    yield* weldInSlices(T, geometry);
+  };
+  const weld = (geometry) => {
+    for (const _ of weldSlices(geometry));
   };
   scene.traverse((node) => node.isMesh && weld(node.geometry));
   /**
@@ -167,6 +170,8 @@ export function createWorld(T, scene) {
     // Shared by the village's meadow grass and the open country's.
     grassBlade: { geometry: blades.geometry, material: blades.material },
     addStreamed,
+    /** Welds a mesh's geometry in slices, ahead of `addStreamed`, which would otherwise. */
+    weld: (mesh) => weldSlices(mesh.geometry),
     /**
      * Shows or hides the open country (for measuring its cost): true, false,
      * or "ground" to hide only its grass.
