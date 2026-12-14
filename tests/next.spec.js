@@ -77,6 +77,15 @@ async function blocks(page) {
   }, png.toString("base64"));
 }
 
+/** How far apart two pictures' blocks are, of 255: on average, and in the worst. */
+function distance(a, b) {
+  const apart = a.map((value, i) => Math.abs(value - b[i]));
+  return {
+    mean: apart.reduce((sum, value) => sum + value) / apart.length,
+    most: Math.max(...apart),
+  };
+}
+
 for (const backend of Object.keys(BACKENDS)) {
   test(`the village draws on ${backend} in every view and quality with a clean console`, async ({
     page,
@@ -108,12 +117,11 @@ for (const backend of Object.keys(BACKENDS)) {
 
   test(`${backend} draws the same picture as the game`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
-    // From under the grove in the south-west, looking back over the kitchen
-    // garden at the houses, with no water or people in view: light, shade,
-    // leaves and sky by day, and the lamps at blue hour.
+    // Beside a lamp on the way to the kitchen garden, with no water or people
+    // in view: light, shade, leaves and sky by day, and the lamps at blue hour.
     const shoot = async () => {
       await page.locator("#view-toggle").click();
-      await page.evaluate(() => window.__willowmere.moveTo(-14, 12, -2.4));
+      await page.evaluate(() => window.__willowmere.moveTo(-8, 14, -2.4));
       await page.waitForTimeout(500);
       const day = await blocks(page);
       await page.locator("#settings").click();
@@ -136,11 +144,28 @@ for (const backend of Object.keys(BACKENDS)) {
     await showCameraControls(page);
     const game = await shoot();
     for (const hour of ["day", "dusk"]) {
-      const apart = next[hour].map((value, i) => Math.abs(value - game[hour][i]));
-      // Measured: half a level on average, and 17 in the block furthest apart,
-      // where the two filter the edge of a shadow differently.
-      expect(apart.reduce((sum, value) => sum + value) / apart.length, hour).toBeLessThan(1);
-      expect(Math.max(...apart), hour).toBeLessThan(30);
+      const { mean, most } = distance(game[hour], next[hour]);
+      // Measured: half a level, and 23 in the block where some of the game's
+      // wildflowers stand.
+      expect(mean, hour).toBeLessThan(1);
+      expect(most, hour).toBeLessThan(40);
+    }
+  });
+
+  test(`${backend} draws each of the village's own materials as the game does`, async ({ page }) => {
+    await skipWithoutWebGPU(page, backend);
+    // Any page on the dev server will do; the fixture brings its own renderers.
+    await page.goto("/package.json");
+    const [game, next] = await page.evaluate(async (backend) => {
+      const { drawSpecimens } = await import("/tests/next-materials-fixture.js");
+      return [await drawSpecimens("game"), await drawSpecimens(backend)];
+    }, backend);
+    for (const [specimen, colours] of Object.entries(game)) {
+      const { mean, most } = distance(colours, next[specimen]);
+      // Measured: three quarters of a level, and 25 where the two smooth a
+      // thin blade's edge differently.
+      expect(mean, specimen).toBeLessThan(1);
+      expect(most, specimen).toBeLessThan(40);
     }
   });
 
@@ -232,12 +257,16 @@ test("what stands behind the eye sits the sun's map out", async ({ page }) => {
   expect(outward).toBeLessThan(overTheVillage / 3);
 });
 
-test("the reeds bend in the wind and stand still without it", async ({ page }) => {
-  await openStill(page, "webgl");
-  await page.locator("#view-toggle").click();
-  await page.evaluate(() => window.__willowmere.moveTo(8.2, 8.2, 1.2));
-  const blades = { x: 560, y: 600, width: 240, height: 260 };
-  expect(await changes(page, blades)).toBe(false);
-  await setMotion(page, true);
-  expect(await changes(page, blades)).toBe(true);
-});
+for (const [plant, pose, clip] of [
+  ["reeds", [8.2, 8.2, 1.2], { x: 480, y: 680, width: 280, height: 300 }],
+  ["grass", [14, 14, 0], { x: 40, y: 620, width: 500, height: 340 }],
+])
+  test(`the wind bends the ${plant}, and nothing else does`, async ({ page }) => {
+    await openStill(page, "webgl");
+    await page.locator("#view-toggle").click();
+    // Nothing else in this part of the picture can move.
+    await page.evaluate((pose) => window.__willowmere.moveTo(...pose), pose);
+    expect(await changes(page, clip)).toBe(false);
+    await setMotion(page, true);
+    expect(await changes(page, clip)).toBe(true);
+  });
