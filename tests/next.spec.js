@@ -152,7 +152,7 @@ for (const backend of Object.keys(BACKENDS)) {
       const { mean, most } = distance(colours, next[specimen]);
       // Measured: no difference on WebGL 2; on WebGPU half a level, and 19
       // where the two smooth a thin blade's edge differently.
-      expect(mean, specimen).toBeLessThan(1);
+      expect(mean, specimen).toBeLessThan(0.75);
       expect(most, specimen).toBeLessThan(30);
     }
   });
