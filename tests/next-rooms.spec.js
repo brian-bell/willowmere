@@ -84,8 +84,12 @@ for (const [id, pose] of Object.entries(VIEWS))
           },
           [pose, { ao }],
         );
-        await page.waitForTimeout(500);
-        return blocks(page, { style: "#bakery-view { visibility: hidden }" });
+        // Until it comes to rest: the mill's wheel takes a while to stop.
+        for (let last, picture; ; last = picture) {
+          await frames(page, 10);
+          picture = await blocks(page, { style: "#bakery-view { visibility: hidden }" });
+          if (last && distance(last, picture).most <= 1) return picture;
+        }
       };
       return { bare: await view(false), shaded: await view(true) };
     };

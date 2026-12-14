@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { distance, skipWithoutWebGPU } from "./backends.js";
-import { PAGES, blocks } from "./pages.js";
+import { PAGES, blocks, frames } from "./pages.js";
 
 // A browser takes a page's graphics away when the computer wakes or its driver
 // restarts, and gives them back a moment later, empty. A room and the pub study
@@ -57,7 +57,7 @@ for (const [place, { on, address }] of Object.entries(PLACES))
       await page.waitForFunction(
         () => window.__willowmere?.getInterior().active || window.__pubStudy,
       );
-      await page.waitForTimeout(2500);
+      await frames(page, 60);
       const look = () =>
           blocks(page, { style: "canvas ~ *, #bakery-view { visibility: hidden }" }),
         before = await look();
@@ -65,7 +65,10 @@ for (const [place, { on, address }] of Object.entries(PLACES))
       await cdp.send("Browser.crashGpuProcess");
       await page.waitForFunction(() => window.graphics.framesSince > 60);
       expect(await page.evaluate(() => window.graphics.lost)).toBe(1);
-      expect(distance(before, await look()).mean).toBeLessThan(3);
+      // The new page compiles its room again before it draws it.
+      await expect
+        .poll(async () => distance(before, await look()).mean, { timeout: 30000 })
+        .toBeLessThan(3);
     } finally {
       await browser.close();
     }
