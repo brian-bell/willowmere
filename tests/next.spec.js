@@ -1,16 +1,13 @@
 import { test, expect } from "@playwright/test";
 import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { showCameraControls } from "./camera-controls.js";
+import { blocks, frames, watchCompiling } from "./pages.js";
 
 // /next.html draws the village's scenery on WebGPURenderer, on WebGPU or on its
 // WebGL 2 backend, and shows the world the game shows (docs/architecture.md,
 // "The new renderer").
 
 const diagnostics = (page) => page.evaluate(() => window.__willowmere.getDiagnostics());
-const frames = (page, count) =>
-  page.evaluate(async (count) => {
-    for (let i = 0; i < count; i++) await new Promise(requestAnimationFrame);
-  }, count);
 
 /** Opens the new page with nothing moving by itself. */
 async function openStill(page, backend = "webgpu") {
@@ -38,24 +35,6 @@ async function changes(page, clip) {
   const before = await page.screenshot({ clip });
   await page.waitForTimeout(400);
   return !before.equals(await page.screenshot({ clip }));
-}
-
-/** The middle of the picture, clear of the controls and messages, averaged over 35 x 19 blocks. */
-async function blocks(page) {
-  const png = await page.screenshot({ clip: { x: 300, y: 268, width: 1120, height: 608 } });
-  return page.evaluate(async (png) => {
-    const width = 35,
-      height = 19,
-      picture = await (await fetch(`data:image/png;base64,${png}`)).blob(),
-      small = await createImageBitmap(picture, {
-        resizeWidth: width,
-        resizeHeight: height,
-        resizeQuality: "high",
-      }),
-      context = new OffscreenCanvas(width, height).getContext("2d");
-    context.drawImage(small, 0, 0);
-    return [...context.getImageData(0, 0, width, height).data].filter((_, i) => i % 4 < 3);
-  }, png.toString("base64"));
 }
 
 for (const backend of Object.keys(BACKENDS)) {
@@ -93,25 +72,11 @@ for (const backend of Object.keys(BACKENDS)) {
     page,
   }) => {
     await skipWithoutWebGPU(page, backend);
-    await page.addInitScript(() => {
-      window.compiled = [];
-      const note = (owner, name, label) => {
-        const make = owner[name];
-        owner[name] = function (...args) {
-          window.compiled.push(label(...args));
-          return make.apply(this, args);
-        };
-      };
-      if (window.GPUDevice)
-        for (const name of ["createRenderPipeline", "createRenderPipelineAsync"])
-          note(GPUDevice.prototype, name, ({ label }) => label);
-      note(WebGL2RenderingContext.prototype, "linkProgram", () => "program");
-    });
+    const compiled = await watchCompiling(page);
     await openStill(page, backend);
     await frames(page, 4);
-    const before = await page.evaluate(() => window.compiled.splice(0).length);
     // Fifty-odd when this was written; none would say that nothing is counted.
-    expect(before).toBeGreaterThan(30);
+    expect((await compiled()).length).toBeGreaterThan(30);
     await page.locator("#view-toggle").click();
     for (const [x, z] of [[-2.8, 6.2], [8.2, 8.2], [-14, 12]])
       for (const heading of [0, 1.6, 3.1, 4.7]) {
@@ -126,7 +91,7 @@ for (const backend of Object.keys(BACKENDS)) {
     for (let i = 0; i < 12; i++) await page.locator("#zoom-out").click({ force: true });
     await expect.poll(async () => (await diagnostics(page)).camera.viewHeight).toBeGreaterThan(38);
     await frames(page, 4);
-    expect(await page.evaluate(() => window.compiled)).toEqual([]);
+    expect(await compiled()).toEqual([]);
   });
 
   test(`${backend} draws the same picture as the game`, async ({ page }) => {
@@ -175,7 +140,7 @@ for (const backend of Object.keys(BACKENDS)) {
     }
   });
 
-  test(`${backend} draws each of the village's own materials as the game does`, async ({ page }) => {
+  test(`${backend} draws each of the village's and the rooms' own materials as the game does`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
     // Any page on the dev server will do; the fixture brings its own renderers.
     await page.goto("/package.json");
@@ -185,10 +150,10 @@ for (const backend of Object.keys(BACKENDS)) {
     }, backend);
     for (const [specimen, colours] of Object.entries(game)) {
       const { mean, most } = distance(colours, next[specimen]);
-      // Measured: three quarters of a level, and 25 where the two smooth a
-      // thin blade's edge differently.
+      // Measured: no difference on WebGL 2; on WebGPU half a level, and 19
+      // where the two smooth a thin blade's edge differently.
       expect(mean, specimen).toBeLessThan(1);
-      expect(most, specimen).toBeLessThan(40);
+      expect(most, specimen).toBeLessThan(30);
     }
   });
 

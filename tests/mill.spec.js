@@ -3,6 +3,7 @@ import { createInteriorWalker } from "../src/interior-movement.js";
 import { MILL_NOTES, MILL_POINTS, MILL_SIGNS } from "../src/content/mill.js";
 import { FIXTURES, MILL as K, middle, millColliders, millLayout } from "../src/mill/layout.js";
 import { WHEEL_RATE, createWheel } from "../src/mill/wheel.js";
+import { testOnEach } from "./pages.js";
 
 // Flood-fills the floor from the door with the room's own walker and colliders.
 function walkable() {
@@ -111,8 +112,8 @@ test("the sluice runs the wheel down and the race brings it back", { tag: "@logi
 const inside = (page) => page.evaluate(() => window.__willowmere.getInterior());
 const place = (page, pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
 const frame = (page) => page.evaluate(() => new Promise(requestAnimationFrame));
-async function openRoom(page, url = "/?interior=mill&resolution=fixed") {
-  await page.goto(url);
+async function openRoom(page, address) {
+  await page.goto(`${address}interior=mill&resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
   await frame(page);
 }
@@ -128,11 +129,11 @@ async function press(page, id, x, z) {
   await frame(page);
 }
 
-test("the mill opens, its stones turn, and its fittings answer", async ({ page }) => {
+testOnEach("the mill opens, its stones turn, and its fittings answer", async ({ page, address }) => {
   test.setTimeout(240000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await openRoom(page);
+  await openRoom(page, address);
   await expect(page.locator("#bakery-view")).toHaveAttribute("aria-label", "Inside Willow Mill");
   await expect(page.locator("#bakery-note span")).toHaveText("WILLOW MILL");
   expect((await inside(page)).turning).toBe(true);
@@ -204,9 +205,9 @@ test("the door on the green opens the mill, and the sluice stills the wheel outs
   expect(errors).toEqual([]);
 });
 
-test("the mill keeps the rooms' budget, with its shadow map cached", async ({ page }) => {
+testOnEach("the mill keeps the rooms' budget, with its shadow map cached", async ({ page, address }) => {
   test.setTimeout(240000);
-  await openRoom(page);
+  await openRoom(page, address);
   const sample = () =>
     page.evaluate(async () => {
       const values = [];

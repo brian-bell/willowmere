@@ -13,6 +13,7 @@ import {
 import { HERON_DOOR, heronColliders } from "../src/regions/heron-layout.js";
 import { marketColliders } from "../src/regions/market-layout.js";
 import { WORLD } from "../src/world-layout.js";
+import { testOnEach } from "./pages.js";
 
 // Flood-fills the walkable floor from the street with the study's own walker
 // and colliders, crossing storeys only where the stair's flight allows it.
@@ -210,7 +211,14 @@ async function atTheDoor(page) {
   });
 }
 
-test("the inn's door opens the room, and its stairs reach the balcony", async ({ page }) => {
+const inside = (page) => page.evaluate(() => window.__willowmere.getInterior());
+const place = (page, pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
+async function enter(page, address) {
+  await page.goto(`${address}interior=heron&resolution=fixed`);
+  await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
+}
+
+test("the inn's door opens the room, and lets you back out where you came in", async ({ page }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -227,43 +235,8 @@ test("the inn's door opens the room, and its stairs reach the balcony", async ({
   await page.keyboard.press("e");
   await page.waitForFunction(() => window.__willowmere.getInterior().active, null, { timeout: 120000 });
   await expect(page).toHaveURL(/interior=heron/);
-  const inside = () => page.evaluate(() => window.__willowmere.getInterior());
-  const place = (pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
-  expect((await inside()).level).toBe("ground");
-  // A point upstairs says nothing to someone standing beneath it.
-  await place({ x: -0.8, z: -2.6, yaw: Math.PI, pitch: 0 });
-  await page.evaluate(() => new Promise(requestAnimationFrame));
-  expect((await inside()).nearest).not.toBe("cot");
-  // Up the flight with the keys: the eye climbs with the floor.
-  const { minX, maxX, bottomZ, topZ } = PUB.stair;
-  await place({ x: (minX + maxX) / 2, z: bottomZ + 0.1, yaw: 0, pitch: 0 });
-  await page.keyboard.down("w");
-  await page.waitForFunction((z) => window.__willowmere.getInterior().position.z < z, topZ + 0.2, {
-    timeout: 120000,
-  });
-  await page.keyboard.up("w");
-  expect((await inside()).level).toBe("loft");
-  expect((await inside()).floor).toBeGreaterThan(PUB.loft * 0.9);
-  // A bed answers up here, and lying down lets the day go by.
-  await place({ x: -0.8, z: -2.45, yaw: 0, pitch: -0.2 });
-  await expect.poll(async () => (await inside()).nearest).toBe("cot");
-  await page.keyboard.press("e");
-  await expect.poll(async () => (await inside()).night).toBe(true);
-  // The balcony, through the loft's door.
-  await place({ x: 0, z: 2.8, yaw: Math.PI, pitch: 0 });
-  await page.keyboard.down("w");
-  await page.waitForFunction(() => window.__willowmere.getInterior().position.z > 4.6, null, { timeout: 120000 });
-  await page.keyboard.up("w");
-  expect((await inside()).position.z).toBeLessThan(PUB.gallery.front);
-  await expect.poll(async () => (await inside()).nearest).toBe("balcony");
-  // Back downstairs, the front door lets you out where you came in.
-  await place({ x: (minX + maxX) / 2, z: topZ - 0.1, yaw: Math.PI, pitch: 0 });
-  await page.keyboard.down("w");
-  await page.waitForFunction((z) => window.__willowmere.getInterior().position.z > z, bottomZ, { timeout: 120000 });
-  await page.keyboard.up("w");
-  expect((await inside()).level).toBe("ground");
-  await place({ x: 0, z: 2.9, yaw: Math.PI, pitch: 0 });
-  await expect.poll(async () => (await inside()).nearest).toBe("door");
+  await place(page, { x: 0, z: 2.9, yaw: Math.PI, pitch: 0 });
+  await expect.poll(async () => (await inside(page)).nearest).toBe("door");
   await page.keyboard.press("e");
   await page.waitForFunction(() => !window.__willowmere.getInterior().active);
   const back = await page.evaluate(() => window.__willowmere.getPlayer());
@@ -271,34 +244,78 @@ test("the inn's door opens the room, and its stairs reach the balcony", async ({
   expect(errors).toEqual([]);
 });
 
-test("the inn keeps the regions' budget outside and the rooms' inside", async ({ page }) => {
+testOnEach("the inn's stairs reach its beds and the balcony", async ({ page, address }) => {
+  test.setTimeout(300000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await enter(page, address);
+  expect((await inside(page)).level).toBe("ground");
+  // A point upstairs says nothing to someone standing beneath it.
+  await place(page, { x: -0.8, z: -2.6, yaw: Math.PI, pitch: 0 });
+  await page.evaluate(() => new Promise(requestAnimationFrame));
+  expect((await inside(page)).nearest).not.toBe("cot");
+  // Up the flight with the keys: the eye climbs with the floor.
+  const { minX, maxX, bottomZ, topZ } = PUB.stair;
+  await place(page, { x: (minX + maxX) / 2, z: bottomZ + 0.1, yaw: 0, pitch: 0 });
+  await page.keyboard.down("w");
+  await page.waitForFunction((z) => window.__willowmere.getInterior().position.z < z, topZ + 0.2, {
+    timeout: 120000,
+  });
+  await page.keyboard.up("w");
+  expect((await inside(page)).level).toBe("loft");
+  expect((await inside(page)).floor).toBeGreaterThan(PUB.loft * 0.9);
+  // A bed answers up here, and lying down lets the day go by.
+  await place(page, { x: -0.8, z: -2.45, yaw: 0, pitch: -0.2 });
+  await expect.poll(async () => (await inside(page)).nearest).toBe("cot");
+  await page.keyboard.press("e");
+  await expect.poll(async () => (await inside(page)).night).toBe(true);
+  // The balcony, through the loft's door.
+  await place(page, { x: 0, z: 2.8, yaw: Math.PI, pitch: 0 });
+  await page.keyboard.down("w");
+  await page.waitForFunction(() => window.__willowmere.getInterior().position.z > 4.6, null, { timeout: 120000 });
+  await page.keyboard.up("w");
+  expect((await inside(page)).position.z).toBeLessThan(PUB.gallery.front);
+  await expect.poll(async () => (await inside(page)).nearest).toBe("balcony");
+  // Back downstairs.
+  await place(page, { x: (minX + maxX) / 2, z: topZ - 0.1, yaw: Math.PI, pitch: 0 });
+  await page.keyboard.down("w");
+  await page.waitForFunction((z) => window.__willowmere.getInterior().position.z > z, bottomZ, { timeout: 120000 });
+  await page.keyboard.up("w");
+  expect((await inside(page)).level).toBe("ground");
+  expect(errors).toEqual([]);
+});
+
+/** What one of the page's hooks (src/game/debug-api.js) says over six frames. */
+const sample = (page, hook) =>
+  page.evaluate(async (hook) => {
+    const values = [];
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    for (let i = 0; i < 6; i++) {
+      await new Promise(requestAnimationFrame);
+      values.push(window.__willowmere[hook]());
+    }
+    return values;
+  }, hook);
+
+test("the inn keeps the regions' budget outside", async ({ page }) => {
   test.setTimeout(900000);
   await atTheDoor(page);
-  const sample = (read) =>
-    page.evaluate(async (expression) => {
-      const values = [];
-      for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
-      for (let i = 0; i < 6; i++) {
-        await new Promise(requestAnimationFrame);
-        // eslint-disable-next-line no-eval
-        values.push((0, eval)(expression));
-      }
-      return values;
-    }, read);
-  const outdoors = "window.__willowmere.getDiagnostics()";
   await page.evaluate(() => window.__willowmere.moveTo(35, -8.2, Math.PI));
-  let samples = await sample(outdoors);
+  let samples = await sample(page, "getDiagnostics");
   expect(Math.max(...samples.map((s) => s.drawCalls))).toBeLessThan(1000);
   expect(Math.max(...samples.map((s) => s.triangles))).toBeLessThan(2.5e6);
   await page.evaluate(() => {
     for (let i = 0; i < 4; i++) document.querySelector("#zoom-out").click();
   });
-  samples = await sample(outdoors);
+  samples = await sample(page, "getDiagnostics");
   expect(Math.max(...samples.map((s) => s.drawCalls))).toBeLessThan(1000);
   expect(Math.max(...samples.map((s) => s.triangles))).toBeLessThan(2.5e6);
-  await page.goto("/?interior=heron&resolution=fixed");
-  await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
-  samples = await sample("window.__willowmere.getInterior()");
+});
+
+testOnEach("the inn keeps the rooms' budget, with its shadow maps cached", async ({ page, address }) => {
+  test.setTimeout(240000);
+  await enter(page, address);
+  const samples = await sample(page, "getInterior");
   const draws = samples.map((s) => s.drawCalls).sort((a, b) => a - b);
   expect(draws[Math.floor(draws.length / 2)]).toBeLessThan(420);
   // Nothing that moves casts into its maps, so they stay cached.

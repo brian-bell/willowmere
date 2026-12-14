@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
 import { defaultState } from "../src/game/save.js";
 import { DIG, PUZZLE_PIECES, TREASURES, createTrail, dig, placePiece } from "../src/game/rosewood.js";
+import { testOnEach } from "./pages.js";
 
 test("Bark digs up each treasure once, pays for it, then finds his bone", { tag: "@logic" }, () => {
   const state = defaultState();
@@ -55,9 +56,9 @@ test("old saves gain Rosewood's progress", { tag: "@logic" }, () => {
 
 // --------------------------------------------------------------- in the game
 
-async function enter(page) {
-  await page.goto("/?interior=rosewood&resolution=fixed");
-  await page.waitForFunction(() => window.__willowmere?.getInterior().room === "rosewood");
+async function enter(page, address) {
+  await page.goto(`${address}interior=rosewood&resolution=fixed`);
+  await page.waitForFunction(() => window.__willowmere?.getInterior().active);
 }
 // Stands the visitor at (x, z) facing (tx, tz), like the bakery tests' face().
 async function stand(page, x, z, tx, tz, pitch = -0.2) {
@@ -85,13 +86,13 @@ async function walk(page, x, z) {
   }
 }
 
-test("Rosewood's front door opens your cottage, Bark greets you, and the door leads back out", async ({ page }) => {
+testOnEach("Rosewood's front door opens your cottage, Bark greets you, and the door leads back out", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.evaluate(() => window.__willowmere.moveTo(-7, -2.6, Math.PI));
   await expect(page.locator("#interaction")).toContainText("Step inside Rosewood");
@@ -110,8 +111,8 @@ test("Rosewood's front door opens your cottage, Bark greets you, and the door le
   expect(errors).toEqual([]);
 });
 
-test("the hall leads to the living room, bedroom, kitchen and garden, and Bark follows", async ({ page }) => {
-  await enter(page);
+testOnEach("the hall leads to the living room, bedroom, kitchen and garden, and Bark follows", async ({ page, address }) => {
+  await enter(page, address);
   await walk(page, 0, 3.9);
   await walk(page, -2.2, 3.9);
   await walk(page, 0, 3.9);
@@ -124,8 +125,8 @@ test("the hall leads to the living room, bedroom, kitchen and garden, and Bark f
   await page.waitForFunction(() => window.__willowmere.getInterior().bark.z < -4.5, null, { timeout: 15000 });
 });
 
-test("fetch, dig, feed the fish, fit a piece and nap", async ({ page }) => {
-  await enter(page);
+testOnEach("fetch, dig, feed the fish, fit a piece and nap", async ({ page, on, address }) => {
+  await enter(page, address);
   const state = () => page.evaluate(() => window.__willowmere.getState());
   const before = await state();
   // Pick up the ball and throw it down the lawn; Bark brings it back.
@@ -146,7 +147,8 @@ test("fetch, dig, feed the fish, fit a piece and nap", async ({ page }) => {
   await page.waitForFunction(() => window.__willowmere.getState().rosewood.treasures.length === 1, null, { timeout: 20000 });
   await expect(page.locator("#bakery-note")).toContainText("brass button");
   expect((await state()).coins).toBe(before.coins + 3);
-  await expect(page.locator("#coin-count")).toHaveText(`${before.coins + 3}`);
+  // The purse is not on the new page yet.
+  if (on === "game") await expect(page.locator("#coin-count")).toHaveText(`${before.coins + 3}`);
   // The fish, the jigsaw and a nap.
   await stand(page, -2.45, 3.6, -2.45, 5.5, -0.3);
   await expect(page.locator("#bakery-interact")).toContainText("Feed the fish");
@@ -163,8 +165,8 @@ test("fetch, dig, feed the fish, fit a piece and nap", async ({ page }) => {
   await expect(page.locator("#bakery-light")).toHaveText("Golden afternoon");
 });
 
-test("Rosewood keeps its shadows cached and its draws within budget", async ({ page }) => {
-  await enter(page);
+testOnEach("Rosewood keeps its shadows cached and its draws within budget", async ({ page, address }) => {
+  await enter(page, address);
   const measure = (quality) =>
     page.evaluate(async (quality) => {
       const select = document.querySelector("#quality");

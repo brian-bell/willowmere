@@ -22,6 +22,7 @@ import {
   wallRadius,
 } from "../src/windmill/layout.js";
 import { SAIL_RATE, createSails } from "../src/windmill/sails.js";
+import { testOnEach } from "./pages.js";
 
 // A visitor with the room's own walker, whose colliders and ladder follow its
 // level exactly as src/windmill/room.js swaps them.
@@ -391,33 +392,46 @@ test("the brake brings the sails to a stand and holds them, and letting go start
   expect(sails.turning).toBe(false);
 });
 
-test("the door opens the tower, and the ladders climb it with the keys", async ({ page }) => {
-  test.setTimeout(900000);
+const inside = (page) => page.evaluate(() => window.__willowmere.getInterior());
+const place = (page, pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
+const frames = (page, count) =>
+  page.evaluate(async (count) => {
+    for (let i = 0; i < count; i++) await new Promise(requestAnimationFrame);
+  }, count);
+async function enter(page, address) {
+  await page.goto(`${address}interior=windmill&resolution=fixed`);
+  await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
+}
+// Up the last ladder to the brake, to lean on it or let it go.
+async function pressBrake(page) {
+  const lever = polar(2.05, 4.3),
+    target = polar(2.5, 4.65);
+  await place(page, {
+    ...lever,
+    yaw: Math.atan2(lever.x - target.x, lever.z - target.z),
+    pitch: -0.2,
+    level: FLOORS[LADDERS.at(-1).to].id,
+  });
+  await expect.poll(async () => (await inside(page)).nearest).toBe("brake");
+  await page.keyboard.press("e");
+}
+
+testOnEach("the ladders climb the tower with the keys, and its brake and window seat answer", async ({ page, address }) => {
+  test.setTimeout(300000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await atTheDoor(page);
-  const { windmill: w } = ORCHARD,
-    door = { x: w.x + 1.6, z: w.z + 1.6 };
-  await page.evaluate(({ x, z }) => window.__willowmere.moveTo(x, z, 0.8), door);
-  await expect(page.locator("#interaction")).toContainText("Step inside the old windmill");
-  const outside = await page.evaluate(() => window.__willowmere.getPlayer());
-  await page.keyboard.press("e");
-  await page.waitForFunction(() => window.__willowmere.getInterior().active, null, { timeout: 120000 });
-  await expect(page).toHaveURL(/interior=windmill/);
-
-  const inside = () => page.evaluate(() => window.__willowmere.getInterior());
-  const place = (pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
-  expect((await inside()).level).toBe("meal");
+  await enter(page, address);
+  expect((await inside(page)).level).toBe("meal");
 
   // A point upstairs says nothing to someone beneath it.
   const under = polar(2.2, 4.65);
-  await place({ ...under, yaw: Math.PI / 2, pitch: 0 });
-  await page.evaluate(() => new Promise(requestAnimationFrame));
-  expect((await inside()).nearest).not.toBe("brake");
+  await place(page, { ...under, yaw: Math.PI / 2, pitch: 0 });
+  await frames(page, 1);
+  expect((await inside(page)).nearest).not.toBe("brake");
 
   // Up every ladder with the key held, the eye rising with the feet.
   for (const ladder of LADDERS) {
-    await place({
+    await place(page, {
       x: ladder.foot.x - ladder.axis.x * 0.45,
       z: ladder.foot.z - ladder.axis.z * 0.45,
       yaw: Math.atan2(-ladder.axis.x, -ladder.axis.z),
@@ -430,37 +444,30 @@ test("the door opens the tower, and the ladders climb it with the keys", async (
       timeout: 60000,
     });
     await page.keyboard.up("w");
-    const eye = await inside();
+    const eye = await inside(page);
     expect(eye.floor).toBeCloseTo(FLOORS[ladder.to].y, 1);
   }
   // The first ladder says how ladders go.
   await expect(page.locator("#bakery-note")).toContainText("UP THE LADDERS");
 
   // Up here the brake answers, and stops the mill until it is let go.
-  const lever = polar(2.05, 4.3),
-    target = polar(2.5, 4.65);
-  await place({ ...lever, yaw: Math.atan2(lever.x - target.x, lever.z - target.z), pitch: -0.2 });
-  await expect.poll(async () => (await inside()).nearest).toBe("brake");
-  await page.keyboard.press("e");
+  await pressBrake(page);
   await expect(page.locator("#bakery-note")).toContainText("THE BRAKE");
-  await expect.poll(async () => (await inside()).turning, { timeout: 30000 }).toBe(false);
+  await expect.poll(async () => (await inside(page)).turning, { timeout: 30000 }).toBe(false);
   await page.keyboard.press("e");
-  await expect.poll(async () => (await inside()).turning, { timeout: 30000 }).toBe(true);
-  // Leant on again, the brake is still on when you go out.
-  await page.keyboard.press("e");
-  await expect.poll(async () => (await inside()).turning, { timeout: 30000 }).toBe(false);
+  await expect.poll(async () => (await inside(page)).turning, { timeout: 30000 }).toBe(true);
 
   // The window seat lets the light move on.
   const seat = polar(2.3, FURNITURE.seat.theta),
     sill = polar(3, FURNITURE.seat.theta);
-  await place({ ...seat, yaw: Math.atan2(seat.x - sill.x, seat.z - sill.z), pitch: -0.1, level: "seat" });
-  await expect.poll(async () => (await inside()).nearest).toBe("seat");
+  await place(page, { ...seat, yaw: Math.atan2(seat.x - sill.x, seat.z - sill.z), pitch: -0.1, level: "seat" });
+  await expect.poll(async () => (await inside(page)).nearest).toBe("seat");
   await page.keyboard.press("e");
-  await expect.poll(async () => (await inside()).night).toBe(true);
+  await expect.poll(async () => (await inside(page)).night).toBe(true);
 
-  // Back down by the last ladder, face first, and out where you came in.
+  // Back down by the last ladder, face first.
   const down = LADDERS[0];
-  await place({
+  await place(page, {
     x: down.head.x + down.axis.x * 0.3,
     z: down.head.z + down.axis.z * 0.3,
     yaw: Math.atan2(down.axis.x, down.axis.z),
@@ -470,9 +477,28 @@ test("the door opens the tower, and the ladders climb it with the keys", async (
   await page.keyboard.down("w");
   await page.waitForFunction(() => window.__willowmere.getInterior().level === "meal", null, { timeout: 60000 });
   await page.keyboard.up("w");
-  expect((await inside()).floor).toBe(0);
-  await place({ x: 0, z: 3, yaw: Math.PI, pitch: 0 });
-  await expect.poll(async () => (await inside()).nearest).toBe("door");
+  expect((await inside(page)).floor).toBe(0);
+  expect(errors).toEqual([]);
+});
+
+test("the door opens the tower, and outside its sails stand where the brake inside stopped them", async ({ page }) => {
+  test.setTimeout(900000);
+  const errors = [];
+  page.on("pageerror", (error) => errors.push(String(error)));
+  await atTheDoor(page);
+  const { windmill: w } = ORCHARD,
+    door = { x: w.x + 1.6, z: w.z + 1.6 };
+  await page.evaluate(({ x, z }) => window.__willowmere.moveTo(x, z, 0.8), door);
+  await expect(page.locator("#interaction")).toContainText("Step inside the old windmill");
+  const outside = await page.evaluate(() => window.__willowmere.getPlayer());
+  await page.keyboard.press("e");
+  await page.waitForFunction(() => window.__willowmere.getInterior().active, null, { timeout: 120000 });
+  await expect(page).toHaveURL(/interior=windmill/);
+  await pressBrake(page);
+  await expect.poll(async () => (await inside(page)).turning, { timeout: 30000 }).toBe(false);
+  // Out where you came in.
+  await place(page, { x: 0, z: 3, yaw: Math.PI, pitch: 0, level: "meal" });
+  await expect.poll(async () => (await inside(page)).nearest).toBe("door");
   await page.keyboard.press("e");
   await page.waitForFunction(() => !window.__willowmere.getInterior().active);
   const back = await page.evaluate(() => window.__willowmere.getPlayer());
@@ -480,21 +506,20 @@ test("the door opens the tower, and the ladders climb it with the keys", async (
   // Outside, the sails stand where the brake stopped them. Their pose was last
   // set before you went in, so give the hill a few frames to catch it up.
   const sails = () => page.evaluate(() => window.__willowmere.getWindmillSails());
-  for (let n = 0; n < 10; n++) await page.evaluate(() => new Promise(requestAnimationFrame));
+  await frames(page, 10);
   const before = await sails();
   expect(before.braked).toBe(true);
   expect(before.outside).not.toBeNull();
-  for (let n = 0; n < 30; n++) await page.evaluate(() => new Promise(requestAnimationFrame));
+  await frames(page, 30);
   const after = await sails();
   expect(after.turn).toBe(before.turn);
   expect(after.outside).toEqual(before.outside);
   expect(errors).toEqual([]);
 });
 
-test("the tower keeps the rooms' budget, and evening compiles nothing new", async ({ page }) => {
+testOnEach("the tower keeps the rooms' budget, and evening compiles nothing new", async ({ page, address }) => {
   test.setTimeout(300000);
-  await page.goto("/?interior=windmill&resolution=fixed");
-  await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
+  await enter(page, address);
   const sample = () =>
     page.evaluate(async () => {
       const values = [];
@@ -505,9 +530,8 @@ test("the tower keeps the rooms' budget, and evening compiles nothing new", asyn
       }
       return values;
     });
-  const place = (pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
   // From the flags looking up the well, where the most of the tower is in view.
-  await place({ x: -1.9, z: 1.4, yaw: -0.85, pitch: 0.95 });
+  await place(page, { x: -1.9, z: 1.4, yaw: -0.85, pitch: 0.95 });
   let samples = await sample();
   const median = (list) => list.map((s) => s.drawCalls).sort((a, b) => a - b)[Math.floor(list.length / 2)];
   expect(median(samples)).toBeLessThan(120);
@@ -517,7 +541,7 @@ test("the tower keeps the rooms' budget, and evening compiles nothing new", asyn
   // Out of the top window, through the sails.
   const eye = polar(2.3, TOWER.shaftTheta),
     out = polar(4, TOWER.shaftTheta);
-  await place({ ...eye, yaw: Math.atan2(eye.x - out.x, eye.z - out.z), pitch: -0.12, level: "dust" });
+  await place(page, { ...eye, yaw: Math.atan2(eye.x - out.x, eye.z - out.z), pitch: -0.12, level: "dust" });
   samples = await sample();
   expect(median(samples)).toBeLessThan(120);
   // Evening changes the lights' strength and the sky, and compiles nothing.

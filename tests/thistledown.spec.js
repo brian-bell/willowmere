@@ -14,6 +14,7 @@ import {
   upperColliders,
   zoneAt,
 } from "../src/thistledown/layout.js";
+import { testOnEach } from "./pages.js";
 
 // Flood-fills the floors from the front door with the room's own walker and
 // colliders, crossing floors only where the stair's flight allows it.
@@ -141,9 +142,9 @@ test("breakfast cooks, waits on the table and can be had again", { tag: "@logic"
 // --------------------------------------------------------------- in the game
 
 const inside = (page) => page.evaluate(() => window.__willowmere.getInterior());
-async function enter(page) {
-  await page.goto("/?interior=thistledown&resolution=fixed");
-  await page.waitForFunction(() => window.__willowmere?.getInterior().room === "thistledown", null, { timeout: 120000 });
+async function enter(page, address) {
+  await page.goto(`${address}interior=thistledown&resolution=fixed`);
+  await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
 }
 // Stands the visitor at (x, z) facing (tx, tz), and waits for E to catch up.
 async function stand(page, x, z, tx, tz, pitch = -0.2) {
@@ -162,13 +163,13 @@ async function climb(page) {
   await page.keyboard.up("w");
 }
 
-test("the cottage is Thistledown outside, its door opens the B&B, and the door leads back", async ({ page }) => {
+testOnEach("the cottage is Thistledown outside, its door opens the B&B, and the door leads back", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.evaluate(() => window.__willowmere.moveTo(-15, -0.1, Math.PI));
   await expect(page.locator("#interaction")).toContainText("Step into Thistledown");
@@ -186,8 +187,8 @@ test("the cottage is Thistledown outside, its door opens the B&B, and the door l
   expect(errors).toEqual([]);
 });
 
-test("breakfast is rung for at the hatch, arrives on the table and can be eaten", async ({ page }) => {
-  await enter(page);
+testOnEach("breakfast is rung for at the hatch, arrives on the table and can be eaten", async ({ page, address }) => {
+  await enter(page, address);
   // The plate is not there to eat until it has been cooked.
   await stand(page, -2.7, 3.2, -3.5, 3.92, -0.5);
   expect((await inside(page)).nearest).not.toBe("table");
@@ -205,8 +206,8 @@ test("breakfast is rung for at the hatch, arrives on the table and can be eaten"
   await expect(page.locator("#bakery-note")).toContainText("illegal");
 });
 
-test("the stairs lead up to Goldfinch, Linnet and the bath, each behind its own door", async ({ page }) => {
-  await enter(page);
+testOnEach("the stairs lead up to Goldfinch, Linnet and the bath, each behind its own door", async ({ page, address }) => {
+  await enter(page, address);
   // Nothing upstairs answers while you stand beneath it.
   await stand(page, -0.5, -3.4, 0, -4.8, -0.1);
   expect((await inside(page)).nearest).not.toBe("landing-window");
@@ -249,8 +250,8 @@ test("the stairs lead up to Goldfinch, Linnet and the bath, each behind its own 
   expect(state.floor).toBe(0);
 });
 
-test("the wireless plays and the guest book turns its pages", async ({ page }) => {
-  await enter(page);
+testOnEach("the wireless plays and the guest book turns its pages", async ({ page, address }) => {
+  await enter(page, address);
   await stand(page, 4.85, -1.05, 5.02, -1.76, -0.3);
   await expect(page.locator("#bakery-interact")).toContainText("Turn on the wireless");
   await page.keyboard.press("e");
@@ -264,8 +265,8 @@ test("the wireless plays and the guest book turns its pages", async ({ page }) =
   expect(await page.locator("#bakery-note p").textContent()).not.toBe(first);
 });
 
-test("Thistledown keeps its shadows cached and its draws within budget", async ({ page }) => {
-  await enter(page);
+testOnEach("Thistledown keeps its shadows cached and its draws within budget", async ({ page, address }) => {
+  await enter(page, address);
   const measure = (quality) =>
     page.evaluate(async (quality) => {
       const select = document.querySelector("#quality");
