@@ -64,6 +64,12 @@ configs.push(
   { name: "high, quarry, first person", quality: "high", tune: {}, view: "quarry-first-person" },
   { name: "high, school", quality: "high", tune: {}, view: "school" },
   { name: "high, school, first person", quality: "high", tune: {}, view: "school-first-person" },
+  // The lamps shine only at blue hour: all six stand on and about the green, and
+  // the market square has its own.
+  { name: "high, blue hour", quality: "high", tune: {}, view: "default", day: "dusk" },
+  { name: "high, blue hour, first person", quality: "high", tune: {}, view: "first-person", day: "dusk" },
+  { name: "high, market, blue hour", quality: "high", tune: {}, view: "market", day: "dusk" },
+  { name: "high, market, blue hour, first person", quality: "high", tune: {}, view: "market-first-person", day: "dusk" },
 );
 if (ablate) {
   for (const [name, tune] of Object.entries(ablations))
@@ -173,7 +179,17 @@ try {
     QUARRY = { x: -34, z: 34, heading: -2.3 },
     SCHOOL = { x: 36.6, z: 27, heading: 0.15 },
     SPAWN = { x: -2.8, z: 6.2 };
-  let at = SPAWN;
+  let at = SPAWN,
+    hour = "day";
+  const setHour = async (day) => {
+    if (day === hour) return;
+    await page.locator("#settings").click();
+    await page.locator("#day-select").selectOption(day);
+    await page.locator("#settings-dialog .close-modal").click();
+    hour = day;
+    // The light eases over; after six seconds a ten-thousandth of it is left.
+    await page.waitForTimeout(6000);
+  };
   const setView = async (view) => {
     const place = view.startsWith("millpond")
       ? MILLPOND
@@ -230,14 +246,14 @@ try {
   const raw = {};
   // Interleave rounds so drift from thermals spreads across configurations.
   for (let round = 0; round < rounds; round++)
-    for (const { name, quality, tune, view } of configs) {
+    for (const { name, quality, tune, view, day = "day" } of configs) {
       await page.locator("#settings").click();
       await page.locator("#quality").selectOption(quality);
       await page.locator("#settings-dialog .close-modal").click();
       // Revisions before the tuning hook can still run the presets.
-      const render = await page.evaluate((tune) => {
-        if (!window.__willowmere.tune) return null;
-        return window.__willowmere.tune({
+      const tuned = await page.evaluate((tune) => {
+        if (!window.__willowmere.tune) return false;
+        window.__willowmere.tune({
           shadowUpdate: null,
           water: null,
           bloom: null,
@@ -248,9 +264,11 @@ try {
           fields: null,
           ...tune,
         });
+        return true;
       }, tune);
-      if (ablate && !render)
+      if (ablate && !tuned)
         throw Error("This revision has no window.__willowmere.tune.");
+      await setHour(day);
       await setView(view);
       await page.waitForTimeout(1800);
       await page.evaluate(() => {
@@ -262,7 +280,7 @@ try {
         window.__benchmarkRecording = false;
         return window.__benchmarkSamples;
       });
-      raw[name] ??= { quality, view, tune, render, samples: [], frameMs: [] };
+      raw[name] ??= { quality, view, day, tune, samples: [], frameMs: [] };
       raw[name].samples.push(...samples);
       raw[name].frameMs.push(
         ...samples.slice(1).map((s, i) => s.now - samples[i].now),
@@ -281,8 +299,9 @@ try {
     results[name] = {
       quality: row.quality,
       view: row.view,
+      day: row.day,
       tune: row.tune,
-      render: row.render,
+      render: row.samples.at(-1).render,
       frames: row.samples.length,
       frameMs: summary(row.frameMs),
       cpuMs: summary(row.samples.map((s) => s.cpuMs)),

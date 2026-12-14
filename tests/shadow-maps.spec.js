@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 for (const light of ["directional", "spot"])
-  test(`a ${light} light's depth-only map still casts a soft-edged shadow`, async ({ page }) => {
+  test(`a ${light} light's map, drawn depth only in its own pass, casts a soft-edged shadow`, async ({ page }) => {
     // Any page on the dev server will do; the fixture brings its own renderer.
     await page.goto("/package.json");
     const result = await page.evaluate(async (light) => {
@@ -9,9 +9,8 @@ for (const light of ["directional", "spot"])
       return renderShadow(light);
     }, light);
     expect(result.error).toBe(0);
-    expect(result.complete).toBe(true);
-    expect(result.depthOnly).toBe(true);
-    expect(result.sampler).toBe(true);
+    // The casters left the map's colour as it was cleared: no fragment wrote any.
+    expect(result.mapColours).toBe(1);
     const { row } = result,
       shadowed = row[row.length >> 1],
       lit = row[4];
@@ -19,15 +18,79 @@ for (const light of ["directional", "spot"])
     expect(lit).toBeGreaterThan(shadowed + 30);
     // The edge steps through values between the two rather than jumping.
     expect(row.some((value) => value > shadowed + 3 && value < lit - 3)).toBe(true);
+    // A caster whose shadow misses the view sits the map out, for that map only.
+    expect(new Set(result.rowWithoutCasters)).toEqual(new Set([lit]));
+    expect(result.stillCasts).toBe(true);
     expect(result.resized).toBe(true);
     expect(result.errorAfterResize).toBe(0);
     // And it all comes back after a lost context, exactly as it was.
     expect(result.errorAfterRestore).toBe(0);
-    expect(result.sampledAfterRestore).toBe(true);
     expect(result.rowAfterRestore).toEqual(row);
   });
 
-test("the sun's map is depth only in the game, and first person draws only casters it can see", async ({
+for (const kind of ["tree", "reed"])
+  test(`a ${kind}'s leaves in the wind cast a shadow, and write no colour to its map either`, async ({ page }) => {
+    await page.goto("/package.json");
+    const { row, mapColours } = await page.evaluate(async (kind) => {
+      const { renderWindShadow } = await import("/tests/shadow-maps-fixture.js");
+      return renderWindShadow(kind);
+    }, kind);
+    expect(Math.max(...row)).toBeGreaterThan(Math.min(...row) + 30);
+    expect(mapColours).toBe(1);
+  });
+
+// Sent again in the middle of the view, they cost a whole frame's store and load (src/posed-skeleton.js).
+for (const [kind, figures] of [
+  ["deer", 2],
+  ["schoolchildren", 1],
+])
+  test(`the moving ${kind} send their bones to the GPU once a frame, for the map and the view alike`, async ({ page }) => {
+    await page.goto("/package.json");
+    const frames = await page.evaluate(async (kind) => {
+      const { countBoneUploads } = await import("/tests/shadow-maps-fixture.js");
+      return countBoneUploads(kind);
+    }, kind);
+    expect(frames).toEqual(Array(4).fill(Array(figures).fill(1)));
+  });
+
+// Both hold their maps from one frame to the next, so nothing else redraws them.
+for (const [name, url] of [
+  ["room", "/?interior=bakery&resolution=fixed"],
+  ["pub study", "/pub-study.html"],
+])
+  test(`a still ${name} draws its shadow maps again after a lost context`, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(url);
+    await page.waitForFunction(
+      () => window.__pubStudy || window.__willowmere?.getInterior().active,
+    );
+    await page.waitForTimeout(1000);
+    const { still, most } = await page.evaluate(async () => {
+      const drawCalls = () =>
+          (window.__pubStudy?.diagnostics() ?? window.__willowmere.getInterior()).drawCalls,
+        still = drawCalls(),
+        canvas = document.querySelector("canvas"),
+        context = canvas.getContext("webgl2").getExtension("WEBGL_lose_context"),
+        event = (name) =>
+          new Promise((resolve) => canvas.addEventListener(name, resolve, { once: true })),
+        lost = event("webglcontextlost");
+      context.loseContext();
+      await lost;
+      await new Promise((resolve) => setTimeout(resolve));
+      const restored = event("webglcontextrestored");
+      context.restoreContext();
+      await restored;
+      let most = 0;
+      for (let frame = 0; frame < 10; frame++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        most = Math.max(most, drawCalls());
+      }
+      return { still, most };
+    });
+    expect(most).toBeGreaterThan(still);
+  });
+
+test("first person draws only the casters it can see the shadows of", async ({
   page,
 }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -55,5 +118,4 @@ test("the sun's map is depth only in the game, and first person draws only caste
   await page.waitForTimeout(500);
   // From the green, drawing every caster in the sun's box took about 500.
   expect(await frames()).toBeLessThan(400);
-  expect((await page.evaluate(() => window.__willowmere.getDiagnostics().shadow)).depthOnly).toBe(true);
 });

@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { WORLD, terrainField, terrainHeight, terrainMaxIn } from "../world-layout.js";
 import { CAMERA_HEADING } from "./overview-camera.js";
 import { casterReachesView, viewWedge } from "./caster-reach.js";
+import { createShadowPass } from "./shadow-pass.js";
 
 // Eye-level views resolve finer shadow texels than the village overview.
 export const SHADOW_MAP_SIZES = {
@@ -14,7 +15,7 @@ export const SHADOW_MAP_SIZES = {
 // footprint lines up with the map, and its bounds follow the receivers in view in
 // fixed sizes and whole-texel steps, so shadow edges hold still while the view
 // follows or pans and change only in small steps while it zooms.
-export function createSunShadow({ sun, overviewCamera, firstPersonCamera }) {
+export function createSunShadow({ scene, sun, overviewCamera, firstPersonCamera }) {
   const shadowCamera = sun.shadow.camera;
   // The soil rim's base and the tallest canopy on the highest ground bound every
   // receiver vertically. A view's own ceiling counts only the ground under it,
@@ -55,16 +56,14 @@ export function createSunShadow({ sun, overviewCamera, firstPersonCamera }) {
     shadowStep = [10, 10];
   let shadowYaw = null;
   // The sun's map draws only what can cast into the view (src/game/caster-reach.js).
-  const viewFrustum = new THREE.Frustum(),
+  const pass = createShadowPass(sun, scene),
+    viewFrustum = new THREE.Frustum(),
     viewMatrix = new THREE.Matrix4(),
     casterPlanes = [],
-    casterFrustum = sun.shadow.getFrustum(),
-    inMap = casterFrustum.intersectsSphere.bind(casterFrustum),
     cornerRay = new THREE.Vector3(),
     forward = { x: 0, z: 0 },
     cornerRays = [0, 1, 2, 3].map(() => ({ x: 0, z: 0 }));
-  casterFrustum.intersectsSphere = (sphere) =>
-    inMap(sphere) &&
+  const reachesView = (sphere) =>
     casterReachesView(sphere.center, sphere.radius, shadowLight, SHADOW_FLOOR, casterPlanes);
   function setPlane(i, plane) {
     const to = (casterPlanes[i] ??= [0, 0, 0, 0]);
@@ -167,7 +166,7 @@ export function createSunShadow({ sun, overviewCamera, firstPersonCamera }) {
     sun.shadow.mapSize.setScalar(size);
     sun.shadow.map?.dispose();
     sun.shadow.map = null;
-    if (!sun.shadow.autoUpdate) sun.shadow.needsUpdate = true;
+    sun.shadow.needsUpdate = true;
   }
   function fit({ firstPerson, yaw, targetYaw }) {
     if (shadowYaw !== targetYaw) roll(targetYaw);
@@ -266,9 +265,21 @@ export function createSunShadow({ sun, overviewCamera, firstPersonCamera }) {
     fit,
     /** Picks the map size for a quality and view. */
     setMapSize,
+    /** Takes what joins the scene, whole, before its shadow first draws. */
+    prepare: pass.prepare,
+    /**
+     * Draws the map for the view last fitted; `shape` switches what casts
+     * around it ({ before, after }).
+     */
+    draw: (renderer, shape) => pass.draw(renderer, reachesView, shape),
+    /** Stops or resumes redrawing the map every frame (for measuring its cost). */
+    setLive(on) {
+      if (!on && pass.live) sun.shadow.needsUpdate = true;
+      pass.live = on;
+    },
     diagnostics: () => ({
       mapSize: sun.shadow.mapSize.x,
-      depthOnly: !!sun.shadow.map?.texture.isDepthTexture,
+      live: pass.live,
       // The village's light-space extent, which shadow sizes are fractions of.
       reference: villageShadow.getSize(new THREE.Vector2()).toArray(),
       bounds: [shadowCamera.left, shadowCamera.right, shadowCamera.bottom, shadowCamera.top],

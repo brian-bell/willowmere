@@ -7,6 +7,7 @@ import { HERON_KEEPER } from "../src/content/pub.js";
 import { WOOD_RESIDENTS } from "../src/content/wood.js";
 import { QUARRY_RESIDENTS } from "../src/content/quarry.js";
 import { createLife } from "../src/life.js";
+import { createShapes } from "../src/people/shapes.js";
 
 function everyone() {
   const scene = new T.Scene(),
@@ -53,6 +54,22 @@ test("a resident who streams in batches as tightly as one who lives in the villa
     // Its contact shadow, body, head, eyes and two arms.
     expect(meshes.length, npc.id).toBeLessThanOrEqual(6);
     expect(triangles(meshes), npc.id).toBeLessThan(10500);
+  }
+});
+
+// Three.js 0.187 took the angle away from a sphere's underside, which moved hair by up
+// to 0.65 mm and changed its shade there: people are to look as they did before it.
+test("the streaks in hair and beards run unbroken to the underside", { tag: "@logic" }, () => {
+  const shapes = createShapes(T);
+  for (const [name, columns] of [
+    ["hairCap", 16],
+    ["jaw", 14],
+  ]) {
+    const tone = [...shapes[name].attributes.tone.array],
+      underside = tone.slice(-columns - 1),
+      ringAbove = tone.slice(-2 * (columns + 1), -columns - 1);
+    for (const [i, shade] of underside.entries())
+      expect(Math.abs(shade - ringAbove[i]), `${name}, column ${i}`).toBeLessThan(0.02);
   }
 });
 

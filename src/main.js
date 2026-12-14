@@ -2,8 +2,6 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
-import "./shader-chunks.js";
-import { useDepthShadowMaps } from "./shadow-maps.js";
 import { sceneTargetOptions } from "./scene-target.js";
 import "./style.css";
 import { applyIcons } from "./icons.js";
@@ -90,8 +88,7 @@ const scaler = createResolutionScaler({
   resolution = scaler.state;
 renderer.setPixelRatio(resolution.ceiling);
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-const shadowMaps = useDepthShadowMaps(renderer);
+renderer.shadowMap.type = THREE.PCFShadowMap;
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
@@ -133,14 +130,14 @@ scene.add(sun.target);
 const sky = createSky(THREE, sun);
 scene.add(sky.mesh);
 const showSky = () => (sky.mesh.visible = firstPerson && (overrides.sky ?? true));
-const sunShadow = createSunShadow({ sun, overviewCamera, firstPersonCamera }),
-  shadowCamera = sunShadow.camera;
 const fill = new THREE.DirectionalLight("#dae9ec", 0.6);
 fill.position.set(15, 14, -20);
 scene.add(fill);
 const world = createWorld(THREE, scene),
   life = createLife(THREE, scene, world.terrainHeight, world.water),
   audio = createAudio();
+const sunShadow = createSunShadow({ scene, sun, overviewCamera, firstPersonCamera }),
+  shadowCamera = sunShadow.camera;
 // The doe and fawn roam beyond the village, so they stream in like it.
 const deer = createDeer(THREE, {
   groundHeight: world.terrainHeight,
@@ -148,8 +145,6 @@ const deer = createDeer(THREE, {
   avoid: () => life.npcs,
   water: world.water,
 });
-// Shrubs cast the sun's shadow with their coarse leaves.
-shadowMaps.around(scene, world.bushes.shadowLevel);
 const sceneTarget = new THREE.WebGLRenderTarget(innerWidth, innerHeight, {
   samples: 4,
   ...sceneTargetOptions(renderer, 4),
@@ -162,7 +157,10 @@ composer.addPass(bloom);
 composer.addPass(new BloomOutputPass(bloom));
 renderer.info.autoReset = false;
 // Everything beyond the village streams in after the first outdoor frames.
-const streamer = createStreamer(renderer, scene, { target: composer.readBuffer });
+const streamer = createStreamer(renderer, scene, {
+  target: composer.readBuffer,
+  prepare: world.lightByLamps,
+});
 let openCountryRequested = false;
 // Lit windows and lamp glass brighten at blue hour, streamed regions' too.
 const glowMaterials = world.glowMaterials;
@@ -817,6 +815,9 @@ function animate(now) {
   elapsed += dt;
   frame++;
   if (interior?.active) {
+    // The Drowsy Heron's planting shares its material with the village's, so the
+    // village's lamps would light the room wherever their coordinates meet.
+    world.lightLanterns(0);
     interior.update(dt, elapsed, motion);
     return;
   }
@@ -962,6 +963,8 @@ function animate(now) {
       sun,
       target: composer.readBuffer,
     });
+  // Shrubs cast with their coarse leaves.
+  sunShadow.draw(renderer, world.bushes.shadowLevel);
   composer.render();
   if (frame === 3) $("#loading").classList.add("loaded");
   // Every region's builder, the open country's included, loads once the
@@ -980,6 +983,14 @@ function animate(now) {
   }
 }
 updateUI();
+// What is here by now, and what joins later. The streamer compiles its pieces
+// before they join, so it gives them the lamps' light itself.
+function join(object) {
+  world.lightByLamps(object);
+  sunShadow.prepare(object);
+}
+join(scene);
+scene.addEventListener("childadded", ({ child }) => join(child));
 requestAnimationFrame(animate);
 window.__willowmere = createDebugApi({
   scene,

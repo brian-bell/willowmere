@@ -1,6 +1,4 @@
 import * as T from "three";
-import "./shader-chunks.js";
-import { useDepthShadowMaps } from "./shadow-maps.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
@@ -25,8 +23,7 @@ renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.02;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFSoftShadowMap;
-useDepthShadowMaps(renderer);
+renderer.shadowMap.type = T.PCFShadowMap;
 renderer.domElement.setAttribute(
   "aria-label",
   "Interactive 3D model of a Tudor pub. Drag to rotate and scroll to zoom.",
@@ -60,6 +57,8 @@ const trees = YARD.trees.map(({ x, z, placement }) => {
 });
 
 setting.refreshShadows();
+// A lost WebGL context takes both maps' contents with it.
+renderer.domElement.addEventListener("webglcontextrestored", setting.refreshShadows);
 
 const target = new T.WebGLRenderTarget(innerWidth, innerHeight, {
   samples: 4,

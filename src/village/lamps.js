@@ -1,6 +1,8 @@
 // The village's lamps, and the fixed pool of lights that moves to the lamps
 // nearest the view.
 
+import { createLampLight } from "./lamp-light.js";
+
 export function buildLamps(kit) {
   const { cyl, darkWood, stone, box, glass, mesh, T, colliders, scene } = kit;
   // Slim lanterns cast warm pools when the evening arrives.
@@ -27,9 +29,10 @@ export function buildLamps(kit) {
     [-10.5, 11.7],
   ])
     lamp(x, z);
-  // Every lit material is compiled for the scene's point-light count, so a
-  // fixed pool of lights moves to the lamps nearest the view; the glass glows
-  // on every lamp. Spare lights wait far below the ground, out of range.
+  // A fixed pool of lights moves to the lamps nearest the view; the glass glows
+  // on every lamp. Spare lights wait far below the ground, out of range. Three
+  // never counts them, at any hour, so blue hour compiles no program: they say
+  // where the light is, and src/village/lamp-light.js shades it.
   const LANTERN_LIGHTS = 6,
     LANTERN_REACH = 4,
     LIT_FROM = 0.002,
@@ -40,19 +43,16 @@ export function buildLamps(kit) {
     nearerFocus = (a, b) => focusDistance(a) - focusDistance(b);
   const lanterns = Array.from({ length: LANTERN_LIGHTS }, () => {
     const light = new T.PointLight("#ffcd82", 0.6, LANTERN_REACH, 2);
+    light.visible = false;
     scene.add(light);
     return light;
   });
-  // By day the lanterns are dark, but every lit fragment would still test
-  // each one's reach. A negative distance on the first point light skips the
-  // whole pool (src/shader-chunks.js), with no program to recompile.
+  const lampLight = createLampLight(T, lanterns);
   /** Lights the pool for how far into blue hour the day is (0 to 1). */
   function lightLanterns(dusk) {
     const lit = dusk > LIT_FROM;
-    for (const light of lanterns) {
-      light.intensity = lit ? T.MathUtils.lerp(0.1, 18.0, dusk) : 0;
-      light.distance = lit ? LANTERN_REACH : -LANTERN_REACH;
-    }
+    for (const light of lanterns) light.intensity = lit ? T.MathUtils.lerp(0.1, 18.0, dusk) : 0;
+    lampLight.update();
   }
   function placeLanterns(x, z) {
     focus.set(x, z);
@@ -62,5 +62,12 @@ export function buildLamps(kit) {
   }
   placeLanterns(0, 0);
   lightLanterns(0);
-  return { lamps, lampsByDistance, lanterns, placeLanterns, lightLanterns };
+  return {
+    lamps,
+    lampsByDistance,
+    lanterns,
+    placeLanterns,
+    lightLanterns,
+    lightByLamps: lampLight.light,
+  };
 }

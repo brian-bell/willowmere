@@ -10,12 +10,13 @@
 // A job is { x, z, step(deadline) }. `step` works until performance.now()
 // passes `deadline`, then returns nothing to be called again next slice, or
 // the finished objects (an object, an array, or an empty array) when done.
+// `prepare(object)` sees each of them before it compiles.
 //
 // A region's builder loads with import() and hands over its jobs later:
 // `load(label, promise)` counts the promise as pending until its jobs are
 // queued, so `pending` reaches 0 only once every builder has loaded and
 // every job has joined the scene.
-export function createStreamer(renderer, scene, { budget = 2.5, target = null } = {}) {
+export function createStreamer(renderer, scene, { budget = 2.5, target = null, prepare = null } = {}) {
   const queue = [],
     // Compiled pieces join the scene one per frame, so their first draws and
     // buffer uploads spread out even when their shaders finish together.
@@ -44,6 +45,7 @@ export function createStreamer(renderer, scene, { budget = 2.5, target = null } 
       job.added?.(objects);
       return;
     }
+    if (prepare) objects.forEach(prepare);
     compiling++;
     const join = () => {
       compiling--;

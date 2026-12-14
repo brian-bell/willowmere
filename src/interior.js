@@ -56,6 +56,9 @@ export function createInterior({
   camera.rotation.order = "YXZ";
   const pmrem = new T.PMREMGenerator(renderer);
   const environment = new RoomEnvironment();
+  // Three lowers this room by 3.5 m, which brings its ceiling lamps nearer and
+  // over-lights ours: their colours are tuned to the room standing at zero.
+  environment.position.y = 0;
   const environmentTarget = pmrem.fromScene(environment, 0.04);
   environment.dispose();
   pmrem.dispose();
@@ -71,6 +74,8 @@ export function createInterior({
     for (const light of shadowLights) light.shadow.needsUpdate = true;
     shadowClock = 0;
   }
+  // A lost WebGL context takes every map's contents with it.
+  canvas.addEventListener("webglcontextrestored", refreshShadows);
   function openRoom(id) {
     if (!rooms.has(id)) {
       const built = ROOMS[id]({ state, save });

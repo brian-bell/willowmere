@@ -1,6 +1,4 @@
 import * as T from "three";
-import "./shader-chunks.js";
-import { useDepthShadowMaps } from "./shadow-maps.js";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { createWorld } from "./world.js";
 
@@ -17,8 +15,7 @@ renderer.outputColorSpace = T.SRGBColorSpace;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFSoftShadowMap;
-useDepthShadowMaps(renderer);
+renderer.shadowMap.type = T.PCFShadowMap;
 document.body.prepend(renderer.domElement);
 const camera = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 150);
 const controls = new OrbitControls(camera, renderer.domElement);
@@ -45,6 +42,7 @@ const fill = new T.DirectionalLight("#dae9ec", 0.6);
 fill.position.set(15, 14, -20);
 scene.add(sun, sun.target, hemi, fill, new T.AmbientLight("#ccdabb", 0.22));
 const world = createWorld(T, scene);
+world.lightByLamps(scene);
 const views = {
   river: { position: [17.0, 6.5, 14.5], target: [12, 0, 8.4] },
   fountain: { position: [2.5, 3.7, 7.0], target: [-1, 0.65, 2.5] },

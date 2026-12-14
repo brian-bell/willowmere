@@ -120,6 +120,20 @@ export function createShapes(THREE) {
     }
     return geometry;
   };
+  // A sphere to cut and comb by the angle around it. Three puts a sphere's lowest
+  // ring exactly on the pole, where the angle is only the sign of a zero. A ring too
+  // small to see keeps each vertex's own, so a streak runs unbroken to the underside.
+  const combed = (columns, rows, ...arc) => {
+    const sphere = new THREE.SphereGeometry(1, columns, rows, ...arc),
+      position = sphere.attributes.position,
+      ring = position.count - columns - 1;
+    for (let i = 0; i <= columns; i++) {
+      const turn = (i / columns) * TAU;
+      position.setX(ring + i, -1e-9 * Math.cos(turn));
+      position.setZ(ring + i, 1e-9 * Math.sin(turn));
+    }
+    return sphere;
+  };
   const paint = (geometry, tone) => {
     const position = geometry.attributes.position,
       values = new Float32Array(position.count);
@@ -201,7 +215,7 @@ export function createShapes(THREE) {
     }),
     // A cap of hair with a little lump to it, its streaks combed from the crown.
     hairCap: paint(
-      sculpt(new THREE.SphereGeometry(1, 16, 9), (v) => {
+      sculpt(combed(16, 9), (v) => {
         const phi = Math.atan2(v.x, v.z),
           k = 1 + 0.028 * Math.sin(phi * 5 + 0.6) * Math.sin(v.y * 4 + 0.8);
         v.multiplyScalar(k);
@@ -215,7 +229,7 @@ export function createShapes(THREE) {
     // the mouth, so a beard follows the jawline instead of cutting across it.
     jaw: paint(
       sculpt(
-        new THREE.SphereGeometry(1, 14, 5, 0, TAU, Math.PI * 0.6, Math.PI * 0.4),
+        combed(14, 5, 0, TAU, Math.PI * 0.6, Math.PI * 0.4),
         (v) => {
           const low = smooth(-0.1, -0.95, v.y),
             front = smooth(0.1, 0.85, v.z),

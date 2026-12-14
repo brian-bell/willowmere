@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
-import { OutputPass } from "three/addons/postprocessing/OutputPass.js";
 
 // Bloom with the response of UnrealBloomPass (strength, radius, threshold), but
 // every pass runs at quarter resolution or below. The result is not blended
@@ -210,40 +209,53 @@ export class SoftBloomPass extends Pass {
   }
 }
 
-// OutputPass that adds a SoftBloomPass result before tone mapping.
-export class BloomOutputPass extends OutputPass {
+// Draws the scene and a SoftBloomPass result to the canvas. Three puts the
+// renderer's tone mapping and output colour space into the two includes, because
+// this material draws to the screen; into a render target it would do neither,
+// so this has to be the last pass.
+export class BloomOutputPass extends Pass {
   constructor(bloom) {
     super();
-    // The last pass; swapping would only make the scene draw into the
-    // composer's second multisampled target every other frame.
+    // Swapping would only make the scene draw into the composer's second
+    // multisampled target every other frame.
     this.needsSwap = false;
     this.bloom = bloom;
     this.none = new THREE.DataTexture(new Uint8Array(4), 1, 1);
     this.none.needsUpdate = true;
-    this.uniforms.tBloom = { value: this.none };
-    const sample = "gl_FragColor = texture2D( tDiffuse, vUv );";
-    if (!this.material.fragmentShader.includes(sample))
-      throw Error("OutputShader changed; update BloomOutputPass.");
-    this.material.fragmentShader = this.material.fragmentShader
-      .replace(
-        "uniform sampler2D tDiffuse;",
-        "uniform sampler2D tDiffuse;\nuniform sampler2D tBloom;",
-      )
-      .replace(
-        sample,
-        `${sample}\ngl_FragColor.rgb += texture2D( tBloom, vUv ).rgb;`,
-      );
+    this.material = new THREE.ShaderMaterial({
+      name: "BloomOutput",
+      uniforms: {
+        tDiffuse: { value: null },
+        tBloom: { value: this.none },
+      },
+      vertexShader,
+      fragmentShader: /* glsl */ `
+        uniform sampler2D tDiffuse;
+        uniform sampler2D tBloom;
+        varying vec2 vUv;
+        void main() {
+          gl_FragColor = texture2D(tDiffuse, vUv);
+          gl_FragColor.rgb += texture2D(tBloom, vUv).rgb;
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+      depthTest: false,
+      depthWrite: false,
+    });
+    this.quad = new FullScreenQuad(this.material);
   }
 
-  render(renderer, writeBuffer, readBuffer, deltaTime, maskActive) {
-    this.uniforms.tBloom.value = this.bloom.enabled
-      ? this.bloom.texture
-      : this.none;
-    super.render(renderer, writeBuffer, readBuffer, deltaTime, maskActive);
+  render(renderer, writeBuffer, readBuffer) {
+    const { uniforms } = this.material;
+    uniforms.tDiffuse.value = readBuffer.texture;
+    uniforms.tBloom.value = this.bloom.enabled ? this.bloom.texture : this.none;
+    renderer.setRenderTarget(null);
+    this.quad.render(renderer);
   }
 
   dispose() {
     this.none.dispose();
-    super.dispose();
+    this.material.dispose();
+    this.quad.dispose();
   }
 }

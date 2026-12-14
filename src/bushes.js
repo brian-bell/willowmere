@@ -305,7 +305,7 @@ export function createBushes(groundHeight = () => 0) {
       }
     },
     /**
-     * Around the sun's shadow update (src/shadow-maps.js): every shrub casts
+     * Around the sun's shadow update (src/game/shadow-pass.js): every shrub casts
      * with the two-triangle leaf, which keeps each leaf and its outline.
      */
     shadowLevel: {

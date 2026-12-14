@@ -173,10 +173,10 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
     figure.root.position.set(def.x, groundHeight(def.x, def.z), def.z);
     figure.root.rotation.y = def.facing ?? (def.id === "finn" ? 0.2 : -0.5);
     figure.root.name = def.name;
-    addFigure(figure.root);
     return { ...def, group: figure.root, figure };
   }
   const residents = npcDefinitions.map(resident);
+  for (const { group } of residents) addFigure(group);
   // Lily and Pip take a quiet lap of the open lane east of the fountain.
   const girl = person({
     coat: 0xc77b9a,
@@ -800,6 +800,8 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
     addResident(def) {
       const npc = resident(def);
       finishResident(npc);
+      // Whole, because the scene takes up its materials and casters as it joins.
+      addFigure(npc.group);
       showFarFigures(!castsShadows);
       residents.push(npc);
       const { figure, ...entry } = npc;

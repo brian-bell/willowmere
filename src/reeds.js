@@ -66,8 +66,9 @@ export function createReedBuilder(
     roughness: 1,
   });
   const depthMaterial = new T.MeshDepthMaterial({
-    depthPacking: T.RGBADepthPacking,
     side: T.DoubleSide,
+    // A shadow map keeps depth alone (src/game/shadow-pass.js).
+    colorWrite: false,
   });
   function windShader(shader) {
     shader.uniforms.uReedTime = time;
