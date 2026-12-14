@@ -72,13 +72,13 @@ export function createHeronRoom() {
     eyeAt(walker) {
       return floorHeight(state.level, walker.position.x, walker.position.z) + EYE_HEIGHT;
     },
-    update(time, motion = true, { dt = 0, walker } = {}) {
+    step(dt, walker) {
+      const next = levelAt(state.level, walker.position.x, walker.position.z);
+      if (next !== state.level) use(next);
+    },
+    update(time, motion, { dt, eye: seen }) {
       const t = motion ? time : 0;
-      if (walker) {
-        const next = levelAt(state.level, walker.position.x, walker.position.z);
-        if (next !== state.level) use(next);
-        eye.set(walker.position.x, room.eyeAt(walker), walker.position.z);
-      }
+      eye.copy(seen);
       state.dusk += (state.target - state.dusk) * (1 - Math.exp(-dt * 3.5));
       const under = insideTheHouse(eye.x, eye.y, eye.z) ? 1 : 0;
       state.indoors += (under - state.indoors) * (1 - Math.exp(-dt * 6));

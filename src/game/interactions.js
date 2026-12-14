@@ -12,11 +12,14 @@ import { regionAt } from "../world-layout.js";
 const $ = (s) => document.querySelector(s);
 const oneOf = (list) => list[Math.floor(Math.random() * list.length)];
 
+// Steps between looks at what is in reach.
+const SCAN_STEPS = 8;
+
 /**
- * `session` reads the live tool, view and progress flags; `clickPath` is the
- * player's current route; `isIndoors()` is true while a room (the bakery,
- * Rosewood, the inn, the windmill, the post office, the B&B, the tea room or the mill) is open or opening;
- * `enterInterior(id)` opens one; `begin()` dismisses the intro.
+ * `states` says where the visit stands; `visitor` is the player's character;
+ * `session` reads the tool in hand and whether it is blue hour; `clickPath` is
+ * the player's current route; `enterInterior(id)` opens a room; `begin()`
+ * dismisses the intro.
  */
 export function createInteractions({
   world,
@@ -24,15 +27,17 @@ export function createInteractions({
   hud,
   activities,
   fishing,
+  states,
+  visitor,
   session,
   clickPath,
   begin,
-  isIndoors,
   enterInterior,
 }) {
   let nearest = null,
     // A neighbor, flower or landmark the player tapped: walk over, then interact on arrival.
-    pending = null;
+    pending = null,
+    steps = 0;
 
   function talkTo(n) {
     const phrases = n.dialogue?.length ? n.dialogue : SMALL_TALK;
@@ -77,12 +82,10 @@ export function createInteractions({
   }
 
   function interact() {
-    if (isIndoors()) return;
-    if (hud.inDialogue) {
+    if (states.has("dialogue")) {
       hud.nextDialogue();
       return;
     }
-    if (hud.modalOpen()) return;
     begin();
     if (fishing.active) {
       activities.fishingResult(fishing.press());
@@ -90,7 +93,7 @@ export function createInteractions({
     }
     const { tool } = session;
     if (tool === "seeds") {
-      activities.plant(session.firstPerson ? session.yaw + Math.PI : life.player.rotation.y);
+      activities.plant(states.firstPerson ? visitor.yaw + Math.PI : visitor.heading);
       return;
     }
     if (tool === "water") {
@@ -160,16 +163,14 @@ export function createInteractions({
 
   /** Finds what is in reach, answers a tapped target on arrival, and updates the prompt. */
   function scan() {
-    if (hud.inDialogue || session.photo || hud.modalOpen()) {
+    if (!states.clear) {
       $("#interaction").hidden = true;
       return;
     }
-    const p = life.player.position;
+    const p = visitor.position;
     let candidates = [];
     for (const n of life.npcs) {
-      const x = n.group?.position.x ?? n.x,
-        z = n.group?.position.z ?? n.z,
-        d = Math.hypot(p.x - x, p.z - z);
+      const d = Math.hypot(p.x - n.x, p.z - n.z);
       if (d < 2.25)
         candidates.push({
           kind: "npc",
@@ -249,7 +250,7 @@ export function createInteractions({
             : nearest?.data?.id === "bird-hide"
               ? "Watch for birds"
               : nearest?.label;
-    $("#interaction").hidden = !label || !session.started;
+    $("#interaction").hidden = !label || !states.started;
     if (label) $("#interaction span").textContent = label;
     $("#location-name").textContent = regionAt(p.x, p.z).name;
   }
@@ -286,6 +287,10 @@ export function createInteractions({
   return {
     interact,
     scan,
+    /** One step: looks again every few of them. */
+    step() {
+      if (++steps % SCAN_STEPS === 0) scan();
+    },
     pick,
     /** The tapped target being walked to, if any. */
     get pending() {

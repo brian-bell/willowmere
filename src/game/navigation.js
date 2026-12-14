@@ -1,38 +1,11 @@
 // @ts-check
-// Walking rules: the player's collision test, and a route grid searched with
-// A* for point-and-click movement. No three.js, so tests run it in Node.
+import { createColliderGrid } from "../engine/colliders.js";
 
-/**
- * Whether a circle of radius `r` at (x, z) overlaps any collider: circles
- * ({ x, z, r }), boxes ({ x, z, w, d }), or shaped colliders that test
- * themselves within their bounds ({ minX, maxX, minZ, maxZ, blocks }), such
- * as the millpond.
- *
- * A collider marked `passable` (low shrubs and hedgerow clumps) still takes
- * up ground, so the deer go round it and seeds are not planted in it, but
- * the player walks through it: `walking` skips those.
- */
-export function collides(colliders, x, z, r = 0.27, walking = false) {
-  for (const c of colliders) {
-    if (walking && c.passable) continue;
-    if (c.r !== undefined) {
-      if (Math.hypot(x - c.x, z - c.z) < r + c.r) return true;
-    } else if (c.w !== undefined) {
-      const dx = Math.max(Math.abs(x - c.x) - c.w / 2, 0),
-        dz = Math.max(Math.abs(z - c.z) - c.d / 2, 0);
-      if (dx * dx + dz * dz < r * r) return true;
-    } else if (
-      c.blocks &&
-      x > c.minX - r &&
-      x < c.maxX + r &&
-      z > c.minZ - r &&
-      z < c.maxZ + r &&
-      c.blocks(x, z, r)
-    )
-      return true;
-  }
-  return false;
-}
+// Walking rules outdoors: where the map lets the player walk, and a route grid
+// searched with A* for point-and-click movement. No three.js, so tests run it
+// in Node.
+
+export { collides } from "../engine/colliders.js";
 
 const MOVES = [
   [1, 0],
@@ -54,13 +27,14 @@ const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
  * colliders; `occupied` counts them too, for what must keep clear of shrubs.
  */
 export function createNavigation({ walk, colliders, step = 0.65 }) {
-  const outside = (x, z, r) =>
-    x < walk.minX + r || x > walk.maxX - r || z < walk.minZ + r || z > walk.maxZ - r;
+  const near = createColliderGrid(colliders),
+    outside = (x, z, r) =>
+      x < walk.minX + r || x > walk.maxX - r || z < walk.minZ + r || z > walk.maxZ - r;
   function blocked(x, z, r = 0.27) {
-    return outside(x, z, r) || collides(colliders, x, z, r, true);
+    return outside(x, z, r) || near.collides(x, z, r, true);
   }
   function occupied(x, z, r = 0.27) {
-    return outside(x, z, r) || collides(colliders, x, z, r);
+    return outside(x, z, r) || near.collides(x, z, r);
   }
   const route = {
     step,

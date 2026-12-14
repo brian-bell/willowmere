@@ -63,7 +63,7 @@ export function createFishing(T, { water, body, surface, random = Math.random })
     phase = "idle";
     group.visible = false;
   }
-  return {
+  const fishing = {
     group,
     get active() {
       return phase !== "idle";
@@ -98,21 +98,25 @@ export function createFishing(T, { water, body, surface, random = Math.random })
     },
     cancel: stop,
     /**
-     * Advances the cast and moves the float and line. `rod` is the rod tip's
-     * position. Returns { kind: "miss" } once when a bite passes unanswered.
+     * Advances the cast by one step. Returns { kind: "miss" } once when a bite
+     * passes unanswered.
      */
-    update(dt, time, rod) {
+    step(dt) {
       if (phase === "idle") return null;
       elapsed += dt;
-      let result = null;
       if (phase === "waiting" && elapsed >= waitFor) {
         phase = "bite";
         elapsed = 0;
         ripple(0.025, 0.12);
       } else if (phase === "bite" && elapsed >= BITE) {
         stop();
-        result = { kind: "miss" };
+        return { kind: "miss" };
       }
+      return null;
+    },
+    /** Moves the float and line for a picture at `time` seconds. `rod` is the rod tip's position. */
+    draw(time, rod) {
+      if (phase === "idle") return;
       // The float rides the ripples, and ducks under during a bite.
       const dip = phase === "bite" ? 0.045 * Math.min(1, elapsed * 8) : 0;
       float.position.set(
@@ -125,7 +129,13 @@ export function createFishing(T, { water, body, surface, random = Math.random })
       p.setXYZ(0, from.x, from.y, from.z);
       p.setXYZ(1, float.position.x, float.position.y + 0.05, float.position.z);
       p.needsUpdate = true;
+    },
+    /** A step and its picture in one, for a caller that keeps no loop. */
+    update(dt, time, rod) {
+      const result = fishing.step(dt);
+      fishing.draw(time, rod);
       return result;
     },
   };
+  return fishing;
 }

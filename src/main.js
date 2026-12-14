@@ -8,6 +8,12 @@ import { applyIcons } from "./icons.js";
 applyIcons();
 // iPhones and iPads get touch-first controls; see src/game/touch-controls.js.
 applyTouchMode();
+import { createActions } from "./engine/actions.js";
+import { createCharacter } from "./engine/character.js";
+import { createEvents } from "./engine/events.js";
+import { createInput } from "./engine/input.js";
+import { createLoop } from "./engine/loop.js";
+import { createStates } from "./engine/states.js";
 import { createWorld } from "./world.js";
 import { createLife } from "./life.js";
 import { createDeer } from "./deer.js";
@@ -31,7 +37,7 @@ import {
   tipOnce,
 } from "./game/touch-controls.js";
 import { setupBrowser, viewportSize } from "./game/browser.js";
-import { stickSpeed } from "./game/touch.js";
+import { createWalk, isWalking } from "./game/walk.js";
 import { leafLevelAtDistance, overviewFineDetail, overviewLeafLevel } from "./game/detail.js";
 import { loadState, saveState } from "./game/save.js";
 import { SHADOW_MAP_SIZES, createSunShadow } from "./game/shadows.js";
@@ -42,6 +48,7 @@ import {
 import { QUALITY_PIXEL_RATIO, createResolutionScaler, startingQuality } from "./game/resolution.js";
 import { MILLPOND } from "./regions/millpond-layout.js";
 import { regions } from "./regions/index.js";
+import { ROOMS } from "./rooms.js";
 import { WORLD, regionAt } from "./world-layout.js";
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
@@ -100,19 +107,26 @@ const overviewCamera = new THREE.OrthographicCamera(-25, 25, 16, -16, 0.1, 160),
     FIRST_PERSON_FAR,
   );
 firstPersonCamera.rotation.order = "YXZ";
-let camera = overviewCamera,
-  firstPerson = false,
-  yaw = 0,
-  pitch = 0,
-  dragging = null;
+let camera = overviewCamera;
+// localStorage itself can throw where site data is blocked.
+const storage = () => localStorage;
+const { state, nextPlantId } = loadState(storage);
+// The visit: where it stands, what the player asks for, and what its parts
+// tell each other.
+const states = createStates({
+    started: state.started,
+    view: state.viewMode === "first-person" ? "firstPerson" : "overview",
+  }),
+  actions = createActions({ accepts: states.accepts }),
+  events = createEvents();
 const leafDetailFromEye = (center) =>
   leafLevelAtDistance(center.distanceTo(firstPersonCamera.position));
 const leafDetail = () =>
   overrides.leafDetail ??
-  (firstPerson ? leafDetailFromEye : overviewLeafLevel(overview.viewHeight));
+  (states.firstPerson ? leafDetailFromEye : overviewLeafLevel(overview.viewHeight));
 const overview = createOverviewCamera({
   camera: overviewCamera,
-  isFirstPerson: () => firstPerson,
+  isFirstPerson: () => states.firstPerson,
   onZoom: () => updateFrustum(),
 });
 const hemi = new THREE.HemisphereLight("#eaf2df", "#607b66", 1.5);
@@ -129,7 +143,7 @@ scene.add(sun.target);
 // Only first person sees the horizon; the overview looks down on the village.
 const sky = createSky(THREE, sun);
 scene.add(sky.mesh);
-const showSky = () => (sky.mesh.visible = firstPerson && (overrides.sky ?? true));
+const showSky = () => (sky.mesh.visible = states.firstPerson && (overrides.sky ?? true));
 const fill = new THREE.DirectionalLight("#dae9ec", 0.6);
 fill.position.set(15, 14, -20);
 scene.add(fill);
@@ -166,7 +180,23 @@ let openCountryRequested = false;
 const glowMaterials = world.glowMaterials;
 streamer.add(deer.job);
 const startPos = world.spawn || { x: -3, z: 5 };
-life.player.position.set(startPos.x, 0, startPos.z);
+const colliders = world.colliders || [];
+const { blocked, occupied, findPath, sampleRows: sampleRouteRows } = createNavigation({
+  walk: WORLD.walk,
+  colliders,
+});
+const visitor = createCharacter({
+  blocked,
+  ground: world.getGroundHeight,
+  spawn: startPos,
+  walk: 3,
+  run: 5.1,
+  ease: 14,
+  pitchLimit: 1.35,
+});
+// The route a click or a tap laid out, its next waypoint first.
+const clickPath = [];
+const walk = createWalk({ visitor, actions, states, overview, path: clickPath, events });
 const effects = createEffects(scene);
 // The float and line stream in with the millpond's jetty.
 const fishing = createFishing(THREE, {
@@ -185,122 +215,85 @@ const playerVisibility = createPlayerVisibility(
   world.colliders,
   world.treeCanopies,
 );
-// localStorage itself can throw where site data is blocked.
-const storage = () => localStorage;
-const { state, nextPlantId } = loadState(storage);
 function save() {
   if (!saveState(storage, state))
     $("#save-status").textContent = "This visit cannot be saved";
 }
-const hud = createHud({
-    canvas,
-    state,
-    onCapture() {
-      releaseLook();
-      keys.clear();
-      clickPath.length = 0;
-    },
-  }),
+events.on("save", save);
+events.on("sound", ({ cue }) => audio.cue(cue));
+const hud = createHud({ canvas, state, states, events }),
   { toast, updateUI } = hud;
+let motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 const activities = createActivities({
   scene,
   world,
-  player: life.player,
+  visitor,
   setPipHat: (on) => life.setPipHat(on),
   state,
   nextPlantId,
-  hud,
-  save,
-  audio,
+  toast,
+  events,
   effects,
   fishing,
-  blocked: (x, z, r) => occupied(x, z, r),
+  blocked: occupied,
   motion: () => motion,
 });
 let tool = "hand",
-  started = state.started,
-  photo = false,
-  motion = !matchMedia("(prefers-reduced-motion: reduce)").matches,
   day = "day";
-let interior = null,
-  interiorLoading = false;
-// The bakery, Rosewood, the inn, the windmill, the post office, the B&B, the
-// Copper Kettle and Willow Mill open as walkable rooms (src/interior.js).
-const INTERIOR_NAMES = {
-  bakery: "The bakery",
-  rosewood: "Rosewood",
-  heron: "The Drowsy Heron",
-  windmill: "The old windmill",
-  "post-office": "The post office",
-  thistledown: "Thistledown",
-  "copper-kettle": "The Copper Kettle",
-  mill: "Willow Mill",
-};
-async function enterInterior(room = "bakery") {
-  if (interiorLoading || interior?.active || !INTERIOR_NAMES[room]) return;
-  interiorLoading = true;
-  releaseLook();
-  begin();
-  if (photo) setPhoto(false);
-  keys.clear();
-  velocity.set(0, 0);
-  clickPath.length = 0;
+// The rooms and the engine that draws them (src/interior.js) load when the
+// first door opens.
+let interior = null;
+async function enterInterior(id = "bakery") {
+  const room = ROOMS[id];
+  if (!room || states.indoors) return;
   hud.dismissDialogue();
+  hud.closeModal();
+  setPhoto(false);
+  begin();
+  if (!states.knock(id)) return;
   try {
-    if (!interior) {
-      const { createInterior } = await import("./interior.js");
-      interior = createInterior({
-        renderer,
-        onExit: leaveInterior,
-        onStep: () => audio.step(),
-        onInteract: (sound) => audio.cue(sound),
-        state,
-        save,
-      });
-    }
+    const [{ createInterior }, create] = await Promise.all([import("./interior.js"), room.load()]);
+    interior ??= createInterior({ renderer, states, actions, input, events, state, onExit: leaveInterior });
     // The scaler only measures the village, so the bakery uses the quality's
     // full ratio; the village resumes at its own ratio on the way out.
     resolution.outdoor = resolution.pixelRatio;
     scaler.apply(resolution.ceiling);
-    interior.enter(room);
+    interior.enter(id, create);
+    states.enter();
     const url = new URL(location.href);
-    url.searchParams.set("interior", room);
+    url.searchParams.set("interior", id);
     history.replaceState(null, "", url);
     $("#loading").classList.add("loaded");
   } catch (error) {
-    console.error(`Could not open ${room}`, error);
-    toast(`${INTERIOR_NAMES[room]} couldn’t open. Please try again.`);
-  } finally {
-    interiorLoading = false;
+    console.error(`Could not open ${id}`, error);
+    states.turnAway();
+    toast(`${room.name} couldn’t open. Please try again.`);
   }
 }
 function leaveInterior() {
-  interior?.exit();
+  states.leave();
+  interior.exit();
   audio.cue("music:off");
   scaler.apply(Math.min(resolution.outdoor, resolution.ceiling));
-  keys.clear();
-  velocity.set(0, 0);
   const url = new URL(location.href);
   url.searchParams.delete("interior");
   history.replaceState(null, "", url);
   updateViewUI();
   resize();
 }
-$("#visit-bakery").onclick = () => {
-  $("#settings-dialog").close();
-  enterInterior("bakery");
-};
+$("#visit-bakery").onclick = () => enterInterior("bakery");
 $("#motion").checked = motion;
 function begin() {
-  if (!started) overview.setZoom(DEFAULT_VIEW_HEIGHT);
-  started = true;
-  $("#game").classList.add("playing");
-  state.started = true;
-  $("#intro").classList.add("dismissed");
-  save();
-  canvas.focus();
+  if (states.begin()) {
+    overview.setZoom(DEFAULT_VIEW_HEIGHT);
+    $("#game").classList.add("playing");
+    state.started = true;
+    $("#intro").classList.add("dismissed");
+    save();
+  }
+  canvas.focus({ preventScroll: true });
 }
-if (started) {
+if (states.started) {
   $("#intro").classList.add("dismissed");
   $("#game").classList.add("playing");
   overview.zoomAt(DEFAULT_VIEW_HEIGHT);
@@ -330,70 +323,75 @@ $$(".tool").forEach(
       if (tool === "water") toast("Stand beside a planted flower and press E.");
     }),
 );
-const keys = new Set(),
-  velocity = new THREE.Vector2(),
-  clickPath = [];
-// What the HUD and interactions read of the visit's live settings.
-const session = {
-  get tool() {
-    return tool;
-  },
-  get started() {
-    return started;
-  },
-  get photo() {
-    return photo;
-  },
-  get firstPerson() {
-    return firstPerson;
-  },
-  get yaw() {
-    return yaw;
-  },
-  get dusk() {
-    return day === "dusk";
-  },
-};
 const interactions = createInteractions({
   world,
   life,
   hud,
   activities,
   fishing,
-  session,
+  states,
+  visitor,
+  session: {
+    get tool() {
+      return tool;
+    },
+    get dusk() {
+      return day === "dusk";
+    },
+  },
   clickPath,
   begin,
-  isIndoors: () => !!interior?.active || interiorLoading,
   enterInterior,
+});
+const input = createInput({
+  canvas,
+  actions,
+  states,
+  touchMode: isTouchMode,
+  // A room's walls are near, so a locked pointer turns more slowly there.
+  lockedLook: () => (states.inRoom ? 0.0025 : 0.0035),
+  onPress: begin,
+  onTap: tapWorld,
+  onZoom: (pixels) => overview.setZoom(overview.targetViewHeight + pixels * 0.012),
+  onLetGo: letGo,
 });
 const touch = createTouchControls({
   canvas,
   host: $("#game"),
   overview,
   enabled: isTouchMode,
-  blocked: () =>
-    !!interior?.active || interiorLoading || hud.inDialogue || hud.modalOpen(),
-  firstPerson: () => firstPerson,
-  canWalk: () => !photo,
+  states,
+  actions,
   onPress: begin,
   onTap(e) {
-    // Touch screens have no P or Escape key, so a tap ends photo mode.
-    if (photo) setPhoto(false);
-    else if (!firstPerson) tapWorld(e);
-  },
-  onLook(turn, tilt) {
-    if (!canLook()) return;
-    yaw += turn;
-    pitch = THREE.MathUtils.clamp(pitch + tilt, -1.35, 1.35);
+    // Touch screens have no P or Escape key, so a tap ends the village's photo mode.
+    if (states.has("photo") && !states.inRoom) actions.press("photo");
+    else if (states.accepts("point")) tapWorld(e);
   },
 });
-function releaseLook() {
-  if (dragging && canvas.hasPointerCapture(dragging.id))
-    canvas.releasePointerCapture(dragging.id);
-  dragging = null;
-  if (document.pointerLockElement === canvas) document.exitPointerLock();
+// Nothing stays held, and nobody keeps walking on it.
+function letGo() {
+  input.release();
+  touch.reset();
+  actions.release();
+  visitor.stop();
+  interior?.stop();
 }
+states.on((change, what) => {
+  // The visit begins with the key that begins it, and a photo is framed on the move.
+  if (change === "begin" || what === "photo") return;
+  letGo();
+  clickPath.length = 0;
+  interactions.pending = null;
+  if (change === "view") showView();
+});
+actions.whenWalking(() => {
+  if (!states.inRoom) begin();
+  clickPath.length = 0;
+  interactions.pending = null;
+});
 function updateViewUI() {
+  const { firstPerson } = states;
   $("#game").classList.toggle("first-person", firstPerson);
   $("#view-toggle").setAttribute("aria-pressed", String(firstPerson));
   $("#view-toggle").innerHTML = firstPerson
@@ -413,18 +411,10 @@ function updateViewUI() {
   );
   overview.updateZoomControls();
 }
-function setFirstPerson(value) {
-  releaseLook();
-  keys.clear();
-  velocity.set(0, 0);
-  clickPath.length = 0;
-  if (value && !firstPerson) {
-    yaw = life.player.rotation.y + Math.PI;
-    pitch = -0.08;
-  }
-  interactions.pending = null;
-  touch.reset();
-  firstPerson = value;
+// Puts the picture, the figure and the page in the view the visit is in.
+function showView() {
+  const { firstPerson } = states;
+  if (firstPerson) visitor.place({ yaw: visitor.heading + Math.PI, pitch: -0.08 });
   Object.assign(scene.fog, firstPerson ? FOG.firstPerson : FOG.overview);
   sunShadow.setMapSize($("#quality").value, firstPerson);
   camera = firstPerson ? firstPersonCamera : overviewCamera;
@@ -435,88 +425,66 @@ function setFirstPerson(value) {
   updateViewUI();
   save();
   canvas.focus({ preventScroll: true });
-  if (firstPerson && started && isTouchMode())
+  if (firstPerson && states.started && isTouchMode())
     tipOnce("first-person", () =>
       toast("Your left thumb walks; drag anywhere else to look around."),
     );
 }
-setFirstPerson(state.viewMode === "first-person");
-$("#view-toggle").onclick = () => {
+showView();
+function switchView() {
   begin();
-  setFirstPerson(!firstPerson);
-};
+  states.setView(states.firstPerson ? "overview" : "firstPerson");
+}
+$("#view-toggle").onclick = switchView;
 $("#free-look").onclick = async () => {
-  if (!canLook()) return;
-  if (document.pointerLockElement === canvas) return releaseLook();
+  if (!states.accepts("look")) return;
   try {
-    if (!canvas.requestPointerLock) throw new Error("Pointer lock unavailable");
-    await canvas.requestPointerLock();
+    await input.toggleLock();
   } catch {
     toast(
       "Drag the scene to look around. You can also turn with the arrow keys.",
     );
   }
 };
-function canLook() {
-  return (
-    firstPerson &&
-    !interior?.active &&
-    !interiorLoading &&
-    !hud.inDialogue &&
-    !hud.modalOpen()
-  );
-}
-function look(dx, dy) {
-  yaw -= dx * 0.0035;
-  pitch = THREE.MathUtils.clamp(pitch - dy * 0.0035, -1.35, 1.35);
-}
-document.addEventListener("pointerlockchange", () => {
-  if (interior?.active) return;
-  const locked = document.pointerLockElement === canvas;
-  $("#free-look").setAttribute("aria-pressed", String(locked));
-  if (!locked) {
-    keys.clear();
-    velocity.set(0, 0);
-  }
-});
-document.addEventListener("pointermove", (e) => {
-  if (!canLook()) return;
-  if (document.pointerLockElement === canvas) look(e.movementX, e.movementY);
-  else if (dragging?.id === e.pointerId) {
-    look(e.clientX - dragging.x, e.clientY - dragging.y);
-    dragging.x = e.clientX;
-    dragging.y = e.clientY;
-  }
-});
-const stopLook = (e) => {
-  if (dragging?.id === e.pointerId) dragging = null;
-};
-canvas.addEventListener("pointerup", stopLook);
-canvas.addEventListener("pointercancel", stopLook);
-canvas.addEventListener("lostpointercapture", stopLook);
-let lastStep = 0;
+input.onLock((locked) => $("#free-look").setAttribute("aria-pressed", String(locked)));
 hud.bindControls();
-$("#journal-button").onclick = () => {
-  hud.refreshJournal(regionAt(life.player.position.x, life.player.position.z).id);
-  hud.openModal("#journal");
-};
-$("#settings").onclick = () => hud.openModal("#settings-dialog");
+function openJournal() {
+  hud.refreshJournal(regionAt(visitor.position.x, visitor.position.z).id);
+  hud.openModal("journal");
+}
+$("#journal-button").onclick = openJournal;
+$("#settings").onclick = () => hud.openModal("settings-dialog");
 function setPhoto(value) {
-  photo = value;
-  $("#game").classList.toggle("photo-mode", photo);
-  $("#photo-hint").hidden = !photo;
+  if (value) {
+    begin();
+    if (!states.open("photo")) return;
+  } else if (!states.close("photo")) return;
+  $("#game").classList.toggle("photo-mode", value);
+  $("#photo-hint").hidden = !value;
   $("#photo-hint span").textContent = isTouchMode()
     ? "Tap anywhere to return"
-    : firstPerson
+    : states.firstPerson
       ? "Drag to look · V to switch views · Press P or Esc to return"
       : "Scroll to frame · Press P or Esc to return";
-  if (photo) {
-    begin();
-    $("#photo-hint").hidden = false;
-  }
-  canvas.focus();
+  canvas.focus({ preventScroll: true });
 }
-$("#photo-button").onclick = () => setPhoto(!photo);
+const togglePhoto = () => setPhoto(!states.has("photo"));
+$("#photo-button").onclick = togglePhoto;
+// What each press asks for. What walks, turns or looks is read by the steps.
+for (const tool of ["hand", "flowers", "seeds", "water"]) actions.on(tool, () => selectTool(tool));
+actions.on("view", switchView);
+actions.on("journal", openJournal);
+actions.on("photo", () => (states.inRoom ? interior.togglePhoto() : togglePhoto()));
+actions.on("interact", () => (states.inRoom ? interior : interactions).interact());
+actions.on("cancel", () => {
+  if (states.inRoom) {
+    interior.cancel();
+    return;
+  }
+  hud.closeModal();
+  setPhoto(false);
+  if (states.has("dialogue")) hud.dismissDialogue();
+});
 $("#sound").onclick = async () => {
   try {
     const on = await audio.toggle();
@@ -533,9 +501,7 @@ $("#controls-mode").value = controlMode();
 $("#controls-mode").onchange = (e) => {
   saveControlMode(e.target.value);
   applyTouchMode(e.target.value);
-  releaseLook();
-  touch.reset();
-  keys.clear();
+  letGo();
   updateViewUI();
 };
 $("#volume").oninput = (e) => audio.setVolume(Number(e.target.value) / 100);
@@ -545,7 +511,7 @@ $("#quality").onchange = (e) => {
   world.water.setQuality(q);
   // The chosen quality is the scaler's ceiling.
   scaler.reset(q);
-  sunShadow.setMapSize($("#quality").value, firstPerson);
+  sunShadow.setMapSize(q, states.firstPerson);
   bloom.enabled = overrides.bloom ?? q !== "performance";
   resize();
 };
@@ -558,94 +524,11 @@ $("#day-select").onchange = (e) => {
   $("#weather-icon").textContent = day === "day" ? "☼" : "☾";
 };
 $("#reset-position").onclick = () => {
-  life.player.position.set(startPos.x, 0, startPos.z);
-  velocity.set(0, 0);
-  clickPath.length = 0;
-  $("#settings-dialog").close();
+  visitor.place(startPos);
+  hud.closeModal();
   toast("Back home, on the village green.");
 };
-const colliders = world.colliders || [];
-const { blocked, occupied, findPath, sampleRows: sampleRouteRows } = createNavigation({
-  walk: WORLD.walk,
-  colliders,
-});
-window.addEventListener("keydown", (e) => {
-  if (interior?.active) {
-    interior.key(e);
-    return;
-  }
-  if (interiorLoading) return;
-  if (e.target.matches("input,select,textarea")) return;
-  if (e.target.closest(".view-controls") && [" ", "Enter"].includes(e.key)) return;
-  const k = e.key.toLowerCase();
-  if (["arrowup", "arrowdown", "arrowleft", "arrowright", " "].includes(k))
-    e.preventDefault();
-  if (e.repeat && ["e", "j", "p", "v", "escape"].includes(k)) return;
-  if (k === "escape") {
-    releaseLook();
-    if (photo) setPhoto(false);
-    if (hud.inDialogue) hud.dismissDialogue();
-    return;
-  }
-  if (hud.modalOpen()) return;
-  if (k === "e" || k === " ") {
-    interactions.interact();
-    return;
-  }
-  if (hud.inDialogue) return;
-  if (k === "v") {
-    begin();
-    setFirstPerson(!firstPerson);
-    return;
-  }
-  if (firstPerson && ["pageup", "pagedown"].includes(k)) e.preventDefault();
-  if (k === "j") {
-    $("#journal-button").click();
-    return;
-  }
-  if (k === "p") {
-    setPhoto(!photo);
-    return;
-  }
-  if (["1", "2", "3", "4"].includes(k))
-    selectTool(["hand", "flowers", "seeds", "water"][+k - 1]);
-  keys.add(k);
-  if (
-    [
-      "w",
-      "a",
-      "s",
-      "d",
-      "arrowup",
-      "arrowdown",
-      "arrowleft",
-      "arrowright",
-    ].includes(k)
-  ) {
-    begin();
-    clickPath.length = 0;
-    interactions.pending = null;
-  }
-});
-window.addEventListener("keyup", (e) => {
-  keys.delete(e.key.toLowerCase());
-  interior?.keyUp(e);
-});
-window.addEventListener("blur", () => {
-  releaseLook();
-  keys.clear();
-  velocity.set(0, 0);
-  interior?.blur();
-});
-document.addEventListener("visibilitychange", () => {
-  if (document.hidden) {
-    releaseLook();
-    keys.clear();
-    velocity.set(0, 0);
-    interior?.blur();
-  }
-});
-$("#interaction").onclick = interactions.interact;
+$("#interaction").onclick = () => actions.press("interact");
 // On phones the quest card folds down to its title row; a tap opens the list.
 const phoneLayout = matchMedia("(max-width: 760px), (max-height: 500px)");
 function updateQuestToggle() {
@@ -698,27 +581,6 @@ const destination = new THREE.Mesh(
 destination.rotation.x = -Math.PI / 2;
 destination.visible = false;
 scene.add(destination);
-canvas.addEventListener("pointerdown", (e) => {
-  // Touch mode reads the canvas itself (src/game/touch-controls.js).
-  if (isTouchMode()) return;
-  if (interior?.active || interiorLoading) return;
-  if (e.button !== 0 || hud.inDialogue || hud.modalOpen()) return;
-  // Touch screens have no P or Escape key, so a tap ends photo mode.
-  if (photo && e.pointerType !== "mouse") {
-    setPhoto(false);
-    return;
-  }
-  begin();
-  if (firstPerson) {
-    if (document.pointerLockElement === canvas) interactions.interact();
-    else if (!dragging) {
-      dragging = { id: e.pointerId, x: e.clientX, y: e.clientY };
-      canvas.setPointerCapture(e.pointerId);
-    }
-    return;
-  }
-  tapWorld(e);
-});
 // A click or tap on the village view: walk to whoever or whatever is there,
 // or to the spot on the ground.
 function tapWorld(e) {
@@ -735,7 +597,7 @@ function tapWorld(e) {
   interactions.pending = target;
   if (target) {
     const { x, z } = target,
-      p = life.player.position;
+      p = visitor.position;
     // Someone standing behind a counter is reached from the nearest open side.
     const sides = Array.from({ length: 8 }, (_, i) => ({
       x: x + Math.cos((i * Math.PI) / 4) * 1.2,
@@ -751,7 +613,7 @@ function tapWorld(e) {
     return;
   }
   if (pickGround(raycaster.ray, hit)) {
-    const route = findPath(life.player.position, { x: hit.x, z: hit.z });
+    const route = findPath(visitor.position, { x: hit.x, z: hit.z });
     clickPath.splice(0, clickPath.length, ...route);
     if (route.length) {
       destination.position.set(hit.x, world.terrainHeight(hit.x, hit.z) + 0.03, hit.z);
@@ -759,15 +621,6 @@ function tapWorld(e) {
     }
   }
 }
-canvas.addEventListener(
-  "wheel",
-  (e) => {
-    if (interior?.active || interiorLoading || firstPerson) return;
-    e.preventDefault();
-    overview.setZoom(overview.targetViewHeight + e.deltaY * 0.012);
-  },
-  { passive: false },
-);
 function updateFrustum() {
   const { width: w, height: h } = viewportSize();
   const aspect = w / h;
@@ -793,110 +646,55 @@ window.addEventListener("resize", () => {
 setupBrowser({ canvas, onResize: resize, toast });
 $("#quality").value = startQuality;
 $("#quality").dispatchEvent(new Event("change"));
-let elapsed = 0,
-  last = performance.now(),
-  frame = 0,
+let frames = 0,
+  // How far the picture being drawn stands between the last two steps.
+  between = 1,
   duskMix = 0,
   skyTime = 0;
-const input = new THREE.Vector2(),
-  duskHemi = new THREE.Color("#8dacef"),
+const duskHemi = new THREE.Color("#8dacef"),
   duskSun = new THREE.Color("#ffa572"),
   duskSky = new THREE.Color("#566782"),
   viewFrustum = new THREE.Frustum(),
   shadowFrustum = new THREE.Frustum(),
   animationFrustums = [viewFrustum, shadowFrustum],
   frustumMatrix = new THREE.Matrix4();
-function animate(now) {
-  requestAnimationFrame(animate);
-  const interval = now - last;
-  const dt = Math.min(interval / 1000, 0.045);
-  last = now;
-  if (document.hidden) return;
-  elapsed += dt;
-  frame++;
-  if (interior?.active) {
+// One step of the rules, ending at the clock time `until`.
+function step(dt, until) {
+  actions.advance(until);
+  if (states.inRoom) {
+    interior.step(dt);
+    return;
+  }
+  overview.step(dt, motion);
+  walk.step(dt);
+  if (motion) {
+    life.step(dt);
+    deer.step(dt, visitor.position);
+  }
+  activities.step(dt);
+  interactions.step();
+}
+function draw(frame) {
+  const { dt, time, alpha } = frame,
+    { firstPerson } = states;
+  frames++;
+  between = alpha;
+  if (states.inRoom) {
     // The Drowsy Heron's planting shares its material with the village's, so the
     // village's lamps would light the room wherever their coordinates meet.
     world.lightLanterns(0);
-    interior.update(dt, elapsed, motion);
+    interior.draw(frame, motion);
     return;
   }
-  scaler.update(now, interval);
-  overview.turn(dt, motion);
-  const p = life.player.position,
-    stick = touch.stick.value;
-  let stickPace = 0;
-  input.set(0, 0);
-  if (!hud.inDialogue && !hud.modalOpen()) {
-    if (firstPerson) {
-      yaw +=
-        ((keys.has("arrowleft") ? 1 : 0) - (keys.has("arrowright") ? 1 : 0)) *
-        dt *
-        1.65;
-      pitch = THREE.MathUtils.clamp(
-        pitch +
-          ((keys.has("pageup") ? 1 : 0) - (keys.has("pagedown") ? 1 : 0)) * dt,
-        -1.35,
-        1.35,
-      );
-    }
-    let horiz =
-        (keys.has("d") || (!firstPerson && keys.has("arrowright")) ? 1 : 0) -
-        (keys.has("a") || (!firstPerson && keys.has("arrowleft")) ? 1 : 0),
-      vert =
-        (keys.has("s") || keys.has("arrowdown") ? 1 : 0) -
-        (keys.has("w") || keys.has("arrowup") ? 1 : 0);
-    // The thumbstick walks as far as it leans, and runs at its rim.
-    if (firstPerson && stick.magnitude > 0) {
-      horiz = stick.x;
-      vert = stick.y;
-      stickPace = stickSpeed(stick.magnitude, 3.0, 5.1);
-    }
-    if (firstPerson)
-      input.set(
-        Math.cos(yaw) * horiz + Math.sin(yaw) * vert,
-        -Math.sin(yaw) * horiz + Math.cos(yaw) * vert,
-      );
-    else
-      input
-        .copy(overview.screenRight)
-        .multiplyScalar(horiz)
-        .addScaledVector(overview.screenDown, vert);
-    if (input.lengthSq() > 0) input.normalize();
-    else if (clickPath.length) {
-      let dest = clickPath[0];
-      input.set(dest.x - p.x, dest.z - p.z);
-      if (input.length() < 0.16) {
-        clickPath.shift();
-        input.set(0, 0);
-      } else input.normalize();
-    }
-  }
-  const speed = stickPace || (keys.has("shift") ? 5.1 : 3.0);
-  velocity.lerp(input.multiplyScalar(speed), 1 - Math.exp(-dt * 14));
-  if (input.lengthSq() < 0.001 && velocity.length() < 0.06) velocity.set(0, 0);
-  const subdivisions = Math.max(1, Math.ceil((velocity.length() * dt) / 0.12));
-  for (let i = 0; i < subdivisions; i++) {
-    const nx = p.x + (velocity.x * dt) / subdivisions,
-      nz = p.z + (velocity.y * dt) / subdivisions;
-    if (!blocked(nx, p.z)) p.x = nx;
-    else velocity.x = 0;
-    if (!blocked(p.x, nz)) p.z = nz;
-    else velocity.y = 0;
-  }
-  p.y = world.getGroundHeight?.(p.x, p.z) ?? 0.05;
-  const moving = velocity.length() > 0.08;
-  life.setPlayerMotion(velocity.x, velocity.y);
-  life.update(dt, elapsed, moving, motion);
-  deer.update(dt, p, motion);
-  activities.updateFishing(dt, elapsed);
-  if (moving && elapsed - lastStep > 0.33) {
-    audio.step();
-    lastStep = elapsed;
-  }
-  overview.follow(dt, motion, p, started);
+  const p = visitor.pose(alpha, actions.ahead());
+  life.player.position.copy(p);
+  life.player.rotation.y = p.heading;
+  life.setPlayerMotion(visitor.velocity.x, visitor.velocity.z);
+  life.update(dt, time, isWalking(visitor), motion);
+  if (motion) deer.draw(dt, alpha);
+  overview.follow(dt, motion, p, states.started, alpha);
   firstPersonCamera.position.copy(p).y += 1.65;
-  firstPersonCamera.rotation.set(pitch, yaw, 0, "YXZ");
+  firstPersonCamera.rotation.set(p.pitch, p.yaw, 0, "YXZ");
   // Chunks animate while the view or the sun's shadow can see them.
   camera.updateMatrixWorld();
   viewFrustum.setFromProjectionMatrix(
@@ -911,13 +709,13 @@ function animate(now) {
       shadowCamera.matrixWorldInverse,
     ),
   );
-  world.update(motion ? dt : 0, motion ? elapsed : 0, animationFrustums);
+  world.update(motion ? dt : 0, motion ? time : 0, animationFrustums);
   destination.visible = clickPath.length > 0;
   if (destination.visible) {
-    destination.scale.setScalar(1 + Math.sin(elapsed * 4) * 0.12);
-    destination.material.opacity = 0.5 + Math.sin(elapsed * 3) * 0.2;
+    destination.scale.setScalar(1 + Math.sin(time * 4) * 0.12);
+    destination.material.opacity = 0.5 + Math.sin(time * 3) * 0.2;
   }
-  activities.grow(dt);
+  activities.draw(dt, time, p);
   duskMix = THREE.MathUtils.lerp(
     duskMix,
     day === "dusk" ? 1 : 0,
@@ -938,11 +736,9 @@ function animate(now) {
   world.lightLanterns(duskMix);
   renderer.toneMappingExposure = THREE.MathUtils.lerp(1.05, 0.95, duskMix);
   effects.update(dt, motion);
-  if (frame % 8 === 0) interactions.scan();
-  if (frame % 120 === 0) activities.updateHarvests();
   for (const material of glowMaterials)
     material.emissiveIntensity = THREE.MathUtils.lerp(0.25, 2.0, duskMix);
-  playerVisibility.update(camera, !photo && !firstPerson);
+  playerVisibility.update(camera, !states.has("photo") && !firstPerson);
   world.trees.setDetail(leafDetail());
   world.bushes.setDetail(leafDetail());
   const fineDetail = firstPerson || overviewFineDetail(overview.viewHeight);
@@ -952,7 +748,7 @@ function animate(now) {
   life.setCastShadows(fineDetail);
   deer.setCastShadows(fineDetail);
   streamer.update(p.x, p.z, camera);
-  sunShadow.fit({ firstPerson, yaw, targetYaw: overview.targetYaw });
+  sunShadow.fit({ firstPerson, yaw: p.yaw, targetYaw: overview.targetYaw });
   scene.updateMatrixWorld();
   renderer.info.reset();
   // RenderPass draws into readBuffer; water resolves refraction from that pass.
@@ -966,19 +762,21 @@ function animate(now) {
   // Shrubs cast with their coarse leaves.
   sunShadow.draw(renderer, world.bushes.shadowLevel);
   composer.render();
-  if (frame === 3) $("#loading").classList.add("loaded");
+  if (frames === 3) $("#loading").classList.add("loaded");
   // Every region's builder, the open country's included, loads once the
   // village is on screen.
-  if (frame >= 3 && !openCountryRequested) {
+  if (frames >= 3 && !openCountryRequested) {
     openCountryRequested = true;
     for (const region of regions)
       if (region.stream)
         streamer.load(
           region.id,
-          region.stream(THREE, world, { life, dusk: () => duskMix }).then(({ jobs, ...loaded }) => {
-            activities.regionLoaded[region.id]?.(loaded);
-            return jobs;
-          }),
+          region
+            .stream(THREE, world, { life, visitor, dusk: () => duskMix, between: () => between })
+            .then(({ jobs, ...loaded }) => {
+              activities.regionLoaded[region.id]?.(loaded);
+              return jobs;
+            }),
         );
   }
 }
@@ -991,7 +789,17 @@ function join(object) {
 }
 join(scene);
 scene.addEventListener("childadded", ({ child }) => join(child));
-requestAnimationFrame(animate);
+const loop = createLoop({ step, draw }),
+  timer = new THREE.Timer();
+// Time away from the page is not played.
+timer.connect(document);
+renderer.setAnimationLoop((now) => {
+  timer.update(now);
+  if (document.hidden) return;
+  const seconds = timer.getDelta();
+  if (!states.inRoom) scaler.update(now, seconds * 1000);
+  loop.advance(seconds, now);
+});
 window.__willowmere = createDebugApi({
   scene,
   renderer,
@@ -1020,26 +828,16 @@ window.__willowmere = createDebugApi({
   showSky,
   resize,
   quality: () => $("#quality").value,
+  visitor,
+  clickPath,
+  states,
+  actions,
+  input,
   get camera() {
     return camera;
   },
-  get firstPerson() {
-    return firstPerson;
-  },
-  get yaw() {
-    return yaw;
-  },
-  get pitch() {
-    return pitch;
-  },
   get interior() {
     return interior;
-  },
-  stopAfterJump(heading) {
-    if (heading !== undefined) yaw = heading + Math.PI;
-    velocity.set(0, 0);
-    clickPath.length = 0;
-    overview.snap();
   },
 });
 const startRoom = new URLSearchParams(location.search).get("interior");

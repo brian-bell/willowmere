@@ -6,12 +6,15 @@ import { QUESTS, journalEntries } from "../content/journal.js";
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
 
+// The overlay each dialog is (src/engine/states.js).
+const MODALS = { journal: "journal", "settings-dialog": "pause" };
+
 /**
- * `state` is the save the counters show. `onCapture()` runs when a
- * conversation or a dialog takes over input: it releases the look and stops
- * walking. Focus returns to `canvas` when they close.
+ * `state` is the save the counters show, counted again at every `quest`
+ * event. `states` hears when a conversation or a dialog opens and closes.
+ * Focus returns to `canvas` when they close.
  */
-export function createHud({ canvas, state, onCapture }) {
+export function createHud({ canvas, state, states, events }) {
   let toastTimeout,
     dialogue = null,
     welcomeDone,
@@ -44,9 +47,9 @@ export function createHud({ canvas, state, onCapture }) {
     $("#inventory-seed").textContent = state.seeds;
     $("#coin-count").textContent = state.coins;
   }
-  const modalOpen = () => !!document.querySelector("dialog[open]");
+  events.on("quest", updateUI);
   function openDialogue(name, lines, onFinish) {
-    onCapture();
+    states.open("dialogue");
     dialogue = { name, lines, index: 0, onFinish };
     $("#speaker").textContent = name;
     $("#dialogue-text").textContent = lines[0];
@@ -66,8 +69,7 @@ export function createHud({ canvas, state, onCapture }) {
           : "Continue <span>→</span>";
     } else {
       const finish = dialogue.onFinish;
-      dialogue = null;
-      $("#dialogue").hidden = true;
+      dismissDialogue();
       finish?.();
       canvas.focus();
     }
@@ -76,6 +78,7 @@ export function createHud({ canvas, state, onCapture }) {
   function dismissDialogue() {
     dialogue = null;
     $("#dialogue").hidden = true;
+    states.close("dialogue");
   }
   function refreshJournal(here) {
     $("#journal-content").replaceChildren(
@@ -91,37 +94,48 @@ export function createHud({ canvas, state, onCapture }) {
       }),
     );
   }
+  /** Opens the dialog with this id, or closes it when it is open. */
   function openModal(id) {
-    onCapture();
-    const d = $(id);
-    if (d.open) d.close();
-    else d.showModal();
+    const d = document.getElementById(id);
+    if (d.open) closeModal();
+    else if (states.open(MODALS[id])) d.showModal();
+  }
+  /** Closes the open dialog, if there is one. */
+  function closeModal() {
+    for (const [id, overlay] of Object.entries(MODALS)) {
+      document.getElementById(id).close();
+      states.close(overlay);
+    }
   }
   /** Wires the conversation button and the dialogs' close and backdrop clicks. */
   function bindControls() {
     $("#dialogue-next").onclick = nextDialogue;
-    $$(".close-modal").forEach((b) => (b.onclick = () => b.closest("dialog").close()));
-    $$("dialog").forEach((d) => {
+    $$(".close-modal").forEach((b) => (b.onclick = closeModal));
+    for (const [id, overlay] of Object.entries(MODALS)) {
+      const d = document.getElementById(id);
       d.addEventListener("click", (e) => {
         if (e.target === d) {
           const r = d.getBoundingClientRect();
           if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)
-            d.close();
+            closeModal();
         }
       });
-      d.addEventListener("close", () => canvas.focus());
-    });
+      // The browser closes a dialog itself when Escape is pressed in one of
+      // its fields. The event comes late, when the dialog may be open again.
+      d.addEventListener("close", () => {
+        if (d.open) return;
+        states.close(overlay);
+        canvas.focus();
+      });
+    }
   }
   return {
     toast,
     updateUI,
-    modalOpen,
     openModal,
+    closeModal,
     refreshJournal,
     bindControls,
-    get inDialogue() {
-      return !!dialogue;
-    },
     openDialogue,
     nextDialogue,
     dismissDialogue,

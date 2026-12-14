@@ -4,9 +4,9 @@ Willowmere is GPU bound. JavaScript, including movement, collision, route findin
 
 ## Frame anatomy
 
-The outdoor view, in the order `animate()` in `src/main.js` runs it each frame:
+The outdoor view, in the order `src/main.js` runs it each frame: the steps the frame's time covers (`step()`), then one picture (`draw()`), as [the engine](architecture.md#the-engine) describes.
 
-1. **Simulation and bookkeeping (JavaScript, about 4 ms).** Input, player collision against `colliders`, `life.update` for residents, cats, puppy, birds and butterflies, `world.update` for the mill, reeds and water bookkeeping, planting growth, dusk blending, `playerVisibility`, `fitShadow`, the levels of detail by zoom or distance (`src/game/detail.js`: `trees.setDetail`, `bushes.setDetail`, first person's detail range through `world.setDetailFocus`, the overview's far-zoom detail through `world.setOverviewDetail` and `trees.setGroundDetail`), a 2.5 ms slice of streaming (`streamer.update`, until the open country is built), and `updateResolution`. The scene has `matrixWorldAutoUpdate` off, so `scene.updateMatrixWorld()` runs once here and every pass reuses the transforms. Nearby-interactable scanning runs every eighth frame.
+1. **Simulation and bookkeeping (JavaScript, about 4 ms).** The steps: input, player collision against `colliders`, the residents', deer's and football match's rules, and a scan for something to interact with every eighth step. Then the picture: `life.update` for residents, cats, puppy, birds and butterflies, `world.update` for the mill, reeds and water bookkeeping, planting growth, dusk blending, `playerVisibility`, `fitShadow`, the levels of detail by zoom or distance (`src/game/detail.js`: `trees.setDetail`, `bushes.setDetail`, first person's detail range through `world.setDetailFocus`, the overview's far-zoom detail through `world.setOverviewDetail` and `trees.setGroundDetail`), a 2.5 ms slice of streaming (`streamer.update`, until the open country is built), and `updateResolution`. The scene has `matrixWorldAutoUpdate` off, so `scene.updateMatrixWorld()` runs once here and every pass reuses the transforms.
 2. **Water (`world.water.render`).** The GPU shallow-water simulation steps each visible pool in small ping-pong targets (a few draws). At most one pool whose reflection is overdue re-renders the mirrored scene, cropped to the pool's bounds on screen; tree leaves, shrubs and the ground's contact shadows are hidden for that capture, and zoomed far out the people, animals, grass, blossoms and fountain jets too. Refraction is not rendered here: the call arms a one-shot resolve for the main pass.
 3. **Shadow pass.** The sun's shadow map (2048 on high in the overview, 4096 in first person) is rendered every frame over a frustum fitted to the receivers in view, writing depth only, drawing only the casters whose shadow can reach the view. It is a render of its own (`src/game/shadow-pass.js`), so what casts can differ from what the main pass draws. Ground slabs, roads and the riverbed receive only.
 4. **Main pass (`RenderPass`).** The opaque scene draws into a 4x multisampled 11-11-10 float target (`src/scene-target.js`). Water surfaces have the highest `renderOrder`; the first one blits the parts of the target's color and depth those surfaces can refract from into the refraction texture, then the surfaces and transparent objects draw on top. In first person the sky (`src/sky.js`) draws after the opaque scene and before the water, pinned to the far plane, so it shades only pixels nothing else covered. The overview never sees the horizon and skips it.
@@ -77,7 +77,7 @@ Each item names the mechanism in the code that a new change has to work with.
 - **Post-processing.** Do not add a full-resolution pass that reads or writes the multisampled scene target. Follow `src/bloom.js`: work at quarter resolution and composite in the output pass. A new composer's scene target takes `sceneTargetOptions` from `src/scene-target.js`; its depth does not survive the pass, and its colour has no alpha.
 - **Water.** Read [docs/water.md](water.md) first. Each pool adds simulation targets and a reflection capture at the quality's interval; refraction comes from the main pass and costs a blit, not a render.
 - **Resolution.** Never call `renderer.setPixelRatio` directly outdoors. Go through `QUALITY_PIXEL_RATIO`, `resetResolution` and the scaler, and keep `?resolution=fixed` working for the benchmark and tests. The bakery applies its quality's cap on entry and restores the scaler's ratio on exit.
-- **Per-frame JavaScript.** No allocations, `scene.traverse`, or material changes inside `animate()`. Precompute at build time; throttle scans the way `scanNearby` runs every eighth frame.
+- **Per-frame JavaScript.** No allocations, `scene.traverse`, or material changes inside `step()` or `draw()`. Precompute at build time; throttle scans the way `scanNearby` runs every eighth step.
 - **Verify and record.** Run the standard benchmark and a retina run before and after, quote draw calls and triangles, update the budgets in `tests/performance.spec.js`, `tests/trees.spec.js`, `tests/shadows.spec.js` and `tests/interior.spec.js` only when the new work is intended, and add the result to [Change history](#change-history).
 
 ## Work reduction in the current build
@@ -300,6 +300,58 @@ These tests assert rendering work and behaviour instead of a machine-dependent F
 
 Measurements recorded as each change landed, newest first, each against the `main` it was merged into. Several were taken while other benchmarks shared the GPU and say so; use them for the shape of each change and for its draw and triangle deltas, and use [Where the time goes](#where-the-time-goes-2026-10-30) for the combined baseline. Entries counted in the cloud container ran on SwiftShader, so they give draw calls and triangles but no timings.
 
+### One loop, state machine and input map (2026-12-14)
+
+`src/engine/` runs the village and its rooms: rules in fixed steps of 1/60 s, and one picture a frame, drawn between the last two. What was in `src/main.js` and `src/interior.js` twice, such as the frame loop, the walking and the keys, is there once. `docs/architecture.md` describes it.
+
+- **The frame rate decides nothing.** The old loops moved everything by each frame's own length and cut a long frame to 45 ms, so the same keys led elsewhere at another frame rate, and below 22 FPS the whole game ran slow. Both builds were given a virtual clock, seeded random numbers and the same keys for 24 s in the village: walking, sidling, running and turning. Then 33 numbers were compared with the same build's at 60 FPS: where the visitor stands and looks, the deer, the children and their football.
+
+| Frame rate | Visitor's distance from the 60 FPS run, before | Numbers that differ, before | Distance, now | Numbers that differ, now |
+| --- | --- | --- | --- | --- |
+| 20 FPS | 2.57 m | 22 of 33 | 0 | 0 |
+| 30 FPS | 0.17 m | 22 of 33 | 0 | 0 |
+| 144 FPS | 6.76 m | 23 of 33 | 0 | 0 |
+
+- **Rooms.** Each room is a chunk of its own (`src/rooms.js`), fetched with what it shares as its door first opens. All eight came together before, whichever door was first: 660 kB of JavaScript, 256 kB gzipped. The page itself fetches 10 kB more (4 kB gzipped) than it did.
+
+| First door opened | Fetched now, kB | Gzipped, kB |
+| --- | --- | --- |
+| The bakery | 63 | 25 |
+| Willow Mill | 84 | 33 |
+| The Drowsy Heron | 92 | 37 |
+| Rosewood | 101 | 39 |
+| The windmill | 108 | 43 |
+| The Copper Kettle | 114 | 45 |
+| The post office | 150 | 58 |
+| Thistledown | 175 | 66 |
+
+- **Colliders.** A step asks the colliders filed under the map chunks the visitor's circle touches (`src/engine/colliders.js`), where every frame used to go through the whole list.
+
+Frame times on an Apple M5, Chrome 159, 1600 × 1000 CSS pixels at device scale 2, high, `?resolution=fixed`, uncapped, on production builds. Both builds were open at once and took turns for seven rounds a view, with 1.5 s of rest before each sample of 60 frames, on the virtual clock at one step a frame. The change is the median of the rounds' own, beside the lowest and highest.
+
+| View | Before, ms | Now, ms | Change, ms | Rounds |
+| --- | --- | --- | --- | --- |
+| Village spawn | 5.08 | 5.05 | −0.02 | −0.12 to +0.07 |
+| Market square | 2.99 | 3.01 | +0.03 | −0.05 to +0.20 |
+| Marsh boardwalk | 4.71 | 4.68 | −0.03 | −0.10 to +0.15 |
+| Old wood | 4.19 | 4.18 | −0.04 | −0.17 to +0.14 |
+| The school | 2.89 | 2.92 | +0.04 | −0.17 to +0.09 |
+| The school, first person | 1.59 | 1.63 | +0.02 | −0.09 to +0.08 |
+| Village spawn, first person | 3.09 | 3.08 | 0.00 | −0.12 to +0.06 |
+| Market square, first person | 4.53 | 4.51 | −0.03 | −0.20 to +0.24 |
+| Village spawn at blue hour | 5.48 | 5.49 | +0.01 | −0.09 to +0.17 |
+| Market square at blue hour, first person | 4.83 | 4.89 | +0.06 | −0.15 to +0.23 |
+| The bakery | 5.65 | 5.66 | +0.01 | −0.07 to +0.12 |
+| Rosewood | 3.12 | 3.13 | 0.00 | −0.09 to +0.08 |
+| The Drowsy Heron | 5.26 | 5.18 | −0.02 | −0.13 to +0.01 |
+| The windmill | 3.61 | 3.62 | +0.01 | −0.03 to +0.07 |
+| The post office | 4.26 | 4.22 | −0.02 | −0.11 to +0.02 |
+| Thistledown | 3.46 | 3.44 | −0.03 | −0.12 to +0.08 |
+| The Copper Kettle | 3.82 | 3.84 | +0.03 | −0.07 to +0.05 |
+| Willow Mill | 3.78 | 3.77 | +0.01 | −0.06 to +0.07 |
+
+A picture costs what it did. Draws and triangles are the same too: 16 of the 18 views end on the same counts, and the two in the market in first person, where shadow and water passes take turns over eight frames, average within 0.05% over 240. Frame-locked at 1600 × 1000, with the same random numbers for the ambient occlusion's noise, the rooms match the old build's pictures but for a few pixels, once the two mills' wheels are brought to the same frame. Outdoors, people, animals, leaves and water are caught up to a step apart, and nothing that stands still differs.
+
 ### Three.js 0.187 without patches (2026-12-13)
 
 Three.js 0.180 to 0.187, and the end of `src/shader-chunks.js` and `src/shadow-maps.js`, which rewrote Three's own shader text for every material and swapped its shadow targets. What they did now enters through Three's public API. One tie to its shader text is left: the lamps' loop joins through `Material.onBeforeCompile`, which is public, but shades by the names Three's `lights_fragment_begin` chunk declares (`RE_Direct`, `directLight`, `geometryPosition` and the like), which are not. If an upgrade renames one, the outdoor programs fail to compile and the console names it. (The water's refraction copy still reads the renderer's framebuffers, as before.)
@@ -352,7 +404,7 @@ Tried and dropped: Three's lights switched on only while the view can show them 
 The map's south-east corner, south of the market lane and east of the marsh: a stone schoolroom with a bellcote and porch, the schoolhouse beside it, a tarmac playground with swings and chalked hopscotch, a football pitch with two goals, railings round the lot, Miss Juniper and eleven children: eight playing a match the player can join by walking into the ball, one on a swing, one skipping and one at hopscotch. The layout, colliders and grass mask load with the village from `src/regions/school-layout.js`; four jobs stream in from `src/regions/school.js`. Nothing there goes into the water's captures.
 
 - **Draws.** The buildings, fences and playthings are vertex-coloured kit meshes, each with a detail layer (`far`, `fineShadow`) and glass; the grounds cast no shadow. The children cost three draws together: every child's people-kit parts are bound rigidly to bones of one shared skeleton (174 bones, the ball and the swing seats among them), so the eleven draw as one skinned mesh of about 68,000 triangles up close, with the contact shadows in one instanced mesh. Far out (`world.farDetail()`, the overview past height 27) a second skinned mesh of about 15,000 triangles on the same skeleton draws instead, with no shadow. Each child is built in its own streamer slice, then the merge in one more. It adds no texture and no new shader program; the gate's lamp joins the lamps' light pool through `world.addLamps`.
-- **Motion.** The match and the children's poses update in one `world.animate` callback registered on the pitch's chunks, so they cost nothing when the school is out of view, and the bone matrices are the only per-frame upload. The culling sphere is set from the children's positions each frame instead of computed from the skinned vertices.
+- **Motion.** The children's poses update in one `world.animate` callback registered on the pitch's chunks, so they cost nothing when the school is out of view (the match's rules step on out of sight), and the bone matrices are the only per-frame upload. The culling sphere is set from the children's positions each frame instead of computed from the skinned vertices.
 - **The fields.** The school's planting mask keeps the open fields' flowers outside its railings, and the open country's grass gains its cut-out.
 
 Counted in the cloud container with headless Chromium (SwiftShader) at 1200 × 750, `?resolution=fixed`, frame-locked, with the whole map streamed in, against `main` (`1377131`). Draws and triangles do not depend on the GPU, but the smaller viewport sees less than the Mac's 1600 × 1000.

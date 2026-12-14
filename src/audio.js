@@ -125,6 +125,10 @@ export function createAudio() {
         tone(n, context.currentTime + i * 0.08, 0.65, 0.09),
       );
     },
+    // A footfall.
+    step() {
+      tone(105 + Math.random() * 20, context.currentTime, 0.07, 0.025, "triangle");
+    },
     woof() {
       const now = context.currentTime;
       for (const at of [0, 0.22]) {
@@ -320,19 +324,6 @@ export function createAudio() {
       volume = v;
       if (master)
         master.gain.setTargetAtTime(enabled ? v : 0, context.currentTime, 0.15);
-    },
-    chime() {
-      if (enabled) cues.chime();
-    },
-    step() {
-      if (enabled)
-        tone(
-          105 + Math.random() * 20,
-          context.currentTime,
-          0.07,
-          0.025,
-          "triangle",
-        );
     },
     dispose() {
       clearTimeout(timer);

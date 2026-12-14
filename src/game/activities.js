@@ -35,7 +35,8 @@ import { agnesTopic, fossilById, lendHammer as lendInSave, splitStone as splitIn
 // birdwatching from the marsh's hide, pressing the old wood's flowers, the
 // allotment beds, whose vegetables Finn buys too, the stone quarry's
 // fossils, and a goal kicked in at the school.
-// Each changes the save, then updates the HUD, saves and chimes.
+// Each changes the save, then says so (src/engine/events.js): the HUD counts
+// again, the visit is saved, and something chimes.
 
 // Wildflower bouquets to gather, by index into the save's `gathered` list.
 const GATHERING_SPOTS = [
@@ -67,32 +68,39 @@ const GOODS = {
   ...Object.fromEntries(Object.entries(CROPS).map(([id, crop]) => [id, [crop.one, crop.many]])),
 };
 
+// Steps between looks at which trees have ripened and beds have grown.
+const HARVEST_STEPS = 120;
+
 /**
- * `blocked(x, z, r)` is the walking test planting keeps clear of;
- * `nextPlantId` comes with the loaded save; `motion()` says whether
- * decorative motion (bursts, shaking) plays; `setPipHat(on)` dresses Pip.
+ * `visitor` is the player's character (src/engine/character.js); `blocked(x,
+ * z, r)` is the walking test planting keeps clear of; `nextPlantId` comes with
+ * the loaded save; `motion()` says whether decorative motion (bursts, shaking,
+ * the school's match) plays; `setPipHat(on)` dresses Pip.
  */
 export function createActivities({
   scene,
   world,
-  player,
+  visitor,
   setPipHat,
   state,
   nextPlantId,
-  hud,
-  save,
-  audio,
+  toast,
+  events,
   effects,
   fishing,
   blocked,
   motion,
 }) {
-  const { toast, updateUI } = hud;
+  // Progress was made: the counters and the save follow.
+  function progressed() {
+    events.emit("quest");
+    events.emit("save");
+  }
+  const chime = () => events.emit("sound", { cue: "chime" });
   // Saves progress and lets the player know.
   function reward(message) {
-    updateUI();
-    save();
-    audio.chime();
+    progressed();
+    chime();
     toast(message);
   }
 
@@ -100,9 +108,9 @@ export function createActivities({
     if (state.quests[quest]) return;
     state.quests[quest] = true;
     state.coins += 25;
-    audio.chime();
-    updateUI();
-    save();
+    chime();
+    events.emit("quest", { done: quest });
+    events.emit("save");
     if (Object.values(state.quests).every(Boolean))
       setTimeout(() => toast("A warm welcome, complete. +25 petals. It’s kept in your journal now."), 500);
   }
@@ -134,7 +142,7 @@ export function createActivities({
   /** Plants a seed a step ahead of the player, who faces `facing` (radians). */
   function plant(facing) {
     // Beside an empty allotment bed, the seed goes in there.
-    const p0 = player.position,
+    const p0 = visitor.position,
       bed = PLOTS.find((plot) => {
         const front = plotFront(plotById(plot.id));
         return (
@@ -150,7 +158,7 @@ export function createActivities({
       toast("Your seed pouch is empty. Finn has a few to spare.");
       return;
     }
-    const p = player.position;
+    const p = visitor.position;
     let fx = p.x + Math.sin(facing) * 0.8,
       fz = p.z + Math.cos(facing) * 0.8;
     if (!openGrass(fx, fz)) {
@@ -169,7 +177,7 @@ export function createActivities({
   }
   /** Waters a dry allotment bed in reach, else the nearest thirsty planted flower. */
   function water() {
-    const p = player.position,
+    const p = visitor.position,
       bed = PLOTS.find((plot) => {
         const front = plotFront(plotById(plot.id));
         return Math.hypot(front.x - p.x, front.z - p.z) < 1.6 && waterPlot(state, plot.id, Date.now());
@@ -187,10 +195,7 @@ export function createActivities({
     if (motion())
       effects.burst(thirsty.x, world.terrainHeight(thirsty.x, thirsty.z) + 0.4, thirsty.z);
     state.coins += 5;
-    save();
-    updateUI();
-    audio.chime();
-    toast("A little water, a little sunshine. +5 petals");
+    reward("A little water, a little sunshine. +5 petals");
   }
   /** Picks the bouquet at gathering spot `id`. */
   function gather(id) {
@@ -201,10 +206,7 @@ export function createActivities({
     state.gathered.push(id);
     state.flowers++;
     if (state.flowers >= 3) complete("flower");
-    save();
-    updateUI();
-    audio.chime();
-    toast(`A wildflower for your pocket. ${state.flowers} gathered.`);
+    reward(`A wildflower for your pocket. ${state.flowers} gathered.`);
   }
   /** Planted flowers grow toward their size, larger once watered. */
   function grow(dt) {
@@ -219,8 +221,7 @@ export function createActivities({
   function restockSeeds(who = "Finn") {
     if (state.seeds >= 3) return;
     state.seeds += 3;
-    updateUI();
-    save();
+    progressed();
     toast(`${who} tucked three seeds into your pouch.`);
   }
 
@@ -228,12 +229,12 @@ export function createActivities({
   const fishingFrom = new THREE.Vector2(),
     rodTip = new THREE.Vector3();
   function castLine() {
-    const p = player.position,
+    const p = visitor.position,
       { jetty } = MILLPOND;
     // Out over open water beyond the jetty's end.
     const x = jetty.x + (Math.random() - 0.5) * 1.4,
       z = jetty.minZ - 2.2 - Math.random() * 0.9;
-    player.rotation.y = Math.atan2(x - p.x, z - p.z);
+    visitor.face(Math.atan2(x - p.x, z - p.z));
     fishing.cast(x, z);
     fishingFrom.set(p.x, p.z);
     toast("You cast a line. Watch the float, and press E when it dips.");
@@ -258,15 +259,11 @@ export function createActivities({
     );
   }
   /** Runs a cast: walking away reels the line in. */
-  function updateFishing(dt, elapsed) {
+  function stepFishing(dt) {
     if (!fishing.active) return;
-    const p = player.position;
+    const p = visitor.position;
     if (Math.hypot(p.x - fishingFrom.x, p.z - fishingFrom.y) > 0.8) fishing.cancel();
-    rodTip
-      .set(Math.sin(player.rotation.y) * 0.45, 1.25, Math.cos(player.rotation.y) * 0.45)
-      .add(p);
-    const result = fishing.update(dt, elapsed, rodTip);
-    if (result) fishingResult(result);
+    fishingResult(fishing.step(dt));
   }
 
   // The orchard hill streams in later; its harvest controller arrives with it.
@@ -333,7 +330,7 @@ export function createActivities({
   /** Finn's part in a delivery round: "give", "carrying" or "resting" (see market.js). */
   const finnDeliveries = () => finnDelivery(state, Date.now());
   function deliveryGiven() {
-    save();
+    events.emit("save");
     toast("Two warm loaves, wrapped in a cloth, go into your bag. One for Hazel, one for Bram.");
   }
   /** Whether `resident` has a loaf coming. */
@@ -378,7 +375,7 @@ export function createActivities({
     if (result === "owned") return STALL_LINES.owned[id];
     if (result === "short") return STALL_LINES.short(price);
     showKeepsakes();
-    if (motion()) effects.burst(player.position.x, player.position.y + 1, player.position.z);
+    if (motion()) effects.burst(visitor.position.x, visitor.position.y + 1, visitor.position.z);
     reward(`−${price} petals`);
     return STALL_LINES.bought[id];
   }
@@ -393,9 +390,8 @@ export function createActivities({
     const result = watchFromHide(state, { dusk, now: Date.now(), roll: Math.random });
     if (result.kind === "quiet") return [oneOf(HIDE_QUIET)];
     const line = `${BIRD_LINES[result.bird.id]}${result.first ? ` A new one for the journal. +${result.petals} petals` : ""}`;
-    updateUI();
-    save();
-    if (result.first) audio.chime();
+    progressed();
+    if (result.first) chime();
     return [oneOf(HIDE_SETTLE), line];
   }
   /** What Wren says: a tip for a bird still to see, at this time of day if she can. */
@@ -418,7 +414,7 @@ export function createActivities({
     if (result.kind === "closed") return FLOWER_CLOSED[id];
     if (result.kind === "again") return oneOf(FLOWER_AGAIN);
     if (result.kind !== "pressed") return "";
-    if (motion()) effects.burst(player.position.x, player.position.y + 1, player.position.z);
+    if (motion()) effects.burst(visitor.position.x, visitor.position.y + 1, visitor.position.z);
     reward(`${result.flower.name} pressed · +${result.petals} petals`);
     return `${FLOWER_LINES[id]} A new page for the journal.`;
   }
@@ -506,7 +502,7 @@ export function createActivities({
     if (result.kind === "no-hammer") return NO_HAMMER;
     if (result.kind === "again") return oneOf(FOSSIL_AGAIN);
     if (result.kind !== "found") return "";
-    if (motion()) effects.burst(player.position.x, player.position.y + 0.6, player.position.z);
+    if (motion()) effects.burst(visitor.position.x, visitor.position.y + 0.6, visitor.position.z);
     reward(`${result.fossil.name} found · +${result.petals} petals`);
     return `${FOSSIL_LINES[id]} A new page for the journal.`;
   }
@@ -520,19 +516,30 @@ export function createActivities({
     if (lendInSave(state)) reward("Agnes lent you her hammer. Look for fossils about the quarry.");
   }
 
+  let steps = 0;
   return {
+    /** One step of what goes on by itself: the line in the water, the match, what is growing. */
+    step(dt) {
+      stepFishing(dt);
+      if (motion()) school?.kids?.step(dt);
+      if (++steps % HARVEST_STEPS === 0) updateHarvests();
+    },
+    /** Draws a picture `dt` seconds after the last, at `time`, with the visitor drawn at `pose`. */
+    draw(dt, time, pose) {
+      grow(dt);
+      rodTip
+        .set(Math.sin(pose.heading) * 0.45, 1.25, Math.cos(pose.heading) * 0.45)
+        .add(pose);
+      fishing.draw(time, rodTip);
+    },
     complete,
     flowerGroups,
     plant,
     water,
     gather,
-    grow,
     restockSeeds,
     castLine,
     fishingResult,
-    updateFishing,
-    updateOrchard,
-    updateHarvests,
     shakeTree,
     collectHoney,
     basketCount,

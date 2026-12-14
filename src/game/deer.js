@@ -13,7 +13,7 @@
 //
 // Every step either takes is along a straight segment checked clear of the
 // world's colliders, so neither ever walks into a tree, a hive or a wall.
-import { collides } from "./navigation.js";
+import { collides } from "../engine/colliders.js";
 
 /** @typedef {{ minX: number, maxX: number, minZ: number, maxZ: number }} Box */
 /** @typedef {{ x: number, z: number }} Point */

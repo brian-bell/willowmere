@@ -4,7 +4,7 @@ import { WORLD, terrainHeight } from "../world-layout.js";
 // The village overview: an orthographic camera that follows the player, with
 // yaw, tilt, pan and zoom controls. Each control eases toward its target
 // unless motion is reduced; the view's heading also sets which way the
-// movement keys walk.
+// movement keys walk, so it turns in the game's fixed steps.
 
 const $ = (s) => document.querySelector(s);
 // The resting offset from the view's target; yaw turns it around the target
@@ -41,17 +41,29 @@ export function createOverviewCamera({ camera, isFirstPerson, onZoom }) {
     target = new THREE.Vector3(0, 0, 1.5),
     eased = target.clone(),
     viewTarget = new THREE.Vector3(),
-    // Unit vectors on the ground plane along the screen's right and down.
-    screenRight = new THREE.Vector2(offset.z, -offset.x).normalize(),
-    screenDown = new THREE.Vector2(offset.x, offset.z).normalize();
+    // Unit vectors on the ground plane along the screen's right and down, as
+    // of the last step: the movement keys walk along them.
+    screenRight = new THREE.Vector2(),
+    screenDown = new THREE.Vector2();
   let tilt = DEFAULT_TILT,
     targetTilt = DEFAULT_TILT,
     yaw = 0,
+    // The yaw of the step before, which the picture blends from.
+    yawBefore = 0,
     targetYaw = 0,
-    heading = CAMERA_HEADING,
     viewHeight = 29,
     targetViewHeight = 29,
     snap = false;
+
+  /** The turn from one yaw to another by the shortest arc, across the 0°/360° seam too. */
+  const arc = (from, to) => THREE.MathUtils.euclideanModulo(to - from + 180, 360) - 180;
+  const headingOf = (angle) => CAMERA_HEADING + THREE.MathUtils.degToRad(angle);
+  function pointAxes() {
+    const heading = headingOf(yaw);
+    screenRight.set(Math.cos(heading), -Math.sin(heading));
+    screenDown.set(Math.sin(heading), Math.cos(heading));
+  }
+  pointAxes();
 
   // Touch mode offers one button that undoes every change to the view.
   function updateViewReset() {
@@ -136,7 +148,8 @@ export function createOverviewCamera({ camera, isFirstPerson, onZoom }) {
         onZoom();
       }
       setYaw(nextYaw);
-      yaw = targetYaw;
+      yaw = yawBefore = targetYaw;
+      pointAxes();
       setTilt(nextTilt);
       tilt = targetTilt;
     },
@@ -209,19 +222,24 @@ export function createOverviewCamera({ camera, isFirstPerson, onZoom }) {
       camera.bottom = -height / 2;
       camera.updateProjectionMatrix();
     },
-    /** Eases the yaw and points the screen's axes; runs before movement. */
-    turn(dt, motion) {
-      // Take the shortest arc, including when rotation crosses the 0°/360° seam.
-      const yawDelta = THREE.MathUtils.euclideanModulo(targetYaw - yaw + 180, 360) - 180;
+    /** Eases the yaw and points the screen's axes for a step; runs before movement. */
+    step(dt, motion) {
+      yawBefore = yaw;
       yaw = motion
-        ? THREE.MathUtils.euclideanModulo(yaw + yawDelta * (1 - Math.exp(-dt * 8)), 360)
+        ? THREE.MathUtils.euclideanModulo(yaw + arc(yaw, targetYaw) * (1 - Math.exp(-dt * 8)), 360)
         : targetYaw;
-      heading = CAMERA_HEADING + THREE.MathUtils.degToRad(yaw);
-      screenRight.set(Math.cos(heading), -Math.sin(heading));
-      screenDown.set(Math.sin(heading), Math.cos(heading));
+      // Without motion the turn shows whole, not blended between two steps.
+      if (!motion) yawBefore = yaw;
+      pointAxes();
     },
-    /** Follows the player at `p` and places the camera; runs after movement. */
-    follow(dt, motion, p, started) {
+    /**
+     * Places the camera for a picture `dt` seconds after the last, following
+     * the player drawn at `p`, `alpha` of the way between the last two steps.
+     */
+    follow(dt, motion, p, started, alpha) {
+      const heading = headingOf(yawBefore + arc(yawBefore, yaw) * alpha),
+        sin = Math.sin(heading),
+        cos = Math.cos(heading);
       // The view stays composed around the village, then gently accompanies longer
       // walks, up to the map's edge.
       const follow = started ? 0.85 : 0.48,
@@ -246,19 +264,11 @@ export function createOverviewCamera({ camera, isFirstPerson, onZoom }) {
       // Pitch around the view's horizontal axis, preserving heading and distance.
       const pitch = THREE.MathUtils.degToRad(tilt),
         groundDistance = CAMERA_DISTANCE * Math.cos(pitch);
-      offset.set(
-        groundDistance * Math.sin(heading),
-        CAMERA_DISTANCE * Math.sin(pitch),
-        groundDistance * Math.cos(heading),
-      );
+      offset.set(groundDistance * sin, CAMERA_DISTANCE * Math.sin(pitch), groundDistance * cos);
       if (motion) pan.lerp(targetPan, 1 - Math.exp(-dt * 8));
       else pan.copy(targetPan);
       // Keep pan directions aligned with the screen on the village's ground plane.
-      panOffset.set(
-        screenRight.x * pan.x + screenDown.x * pan.y,
-        0,
-        screenRight.y * pan.x + screenDown.y * pan.y,
-      );
+      panOffset.set(cos * pan.x + sin * pan.y, 0, -sin * pan.x + cos * pan.y);
       viewTarget.copy(eased).add(panOffset);
       camera.position.copy(viewTarget).add(offset);
       camera.lookAt(viewTarget);

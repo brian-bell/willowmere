@@ -341,7 +341,9 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
       "We’re taking the long way home. There are still so many things to sniff!",
     ],
   };
-  function updatePuppyWalk(time) {
+  // How far round the lane the walk is, how far it has gone, and whether the
+  // pair are walking (1) or stopped to sniff (0).
+  function walkAt(time) {
     const duration = 20,
       ramp = 1,
       t = time % 25;
@@ -357,14 +359,27 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
       t < duration
         ? Math.min(walkingTime / ramp, (duration - walkingTime) / ramp, 1)
         : 0;
+    return { u, blend, gone: distance / (duration - ramp) };
+  }
+  // Where Lily stands by the rules, which the interactions measure from.
+  let walkTime = 0;
+  const standing = new THREE.Vector3();
+  function stepPuppyWalk(dt) {
+    walkTime += dt;
+    route.getPointAt(walkAt(walkTime).u, standing);
+    lily.x = standing.x;
+    lily.z = standing.z;
+  }
+  stepPuppyWalk(0);
+  function updatePuppyWalk(time) {
+    const { u, blend, gone } = walkAt(time);
     route.getPointAt(u, position);
     route.getTangentAt(u, tangent).normalize();
     right.set(tangent.z, 0, -tangent.x);
     girl.root.position.copy(position);
     girl.root.position.y += groundHeight(position.x, position.z);
     girl.root.rotation.y = Math.atan2(tangent.x, tangent.z);
-    const phase =
-      (((distance / (duration - ramp)) * routeLength) / 0.38) * Math.PI * 2;
+    const phase = ((gone * routeLength) / 0.38) * Math.PI * 2;
     animatePerson(girl, phase, blend, time);
     girl.arms[1].rotation.x = -0.45;
     pigtails.forEach(
@@ -590,14 +605,6 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
       target = animateWorld && moving && speed > 0.001 ? 1 : 0;
     walkBlend = THREE.MathUtils.lerp(walkBlend, target, 1 - Math.exp(-dt * 12));
     walkPhase += dt * Math.min(13, 7 + speed * 1.7) * walkBlend;
-    if (speed > 0.001) {
-      const desired = Math.atan2(velocityX, velocityZ);
-      const angle = Math.atan2(
-        Math.sin(desired - player.rotation.y),
-        Math.cos(desired - player.rotation.y),
-      );
-      player.rotation.y += angle * (1 - Math.exp(-dt * 12));
-    }
     animatePerson(traveler, walkPhase, walkBlend, time);
     updatePuppyWalk(time);
     for (const npc of residents) {
@@ -794,6 +801,12 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
   return {
     player,
     npcs,
+    /** Moves Lily and Pip's walk on by one step. */
+    step: stepPuppyWalk,
+    /**
+     * Poses everyone for a picture `dt` seconds after the last. The caller
+     * places and turns the player's figure; `setPlayerMotion` says how it walks.
+     */
     update,
     setPlayerMotion,
     /** Adds a resident who streamed in with their region (the market lane's). */

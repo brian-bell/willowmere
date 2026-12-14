@@ -24,7 +24,7 @@
 //                 the soil's deepest layer runs under it.
 //   deck(x, z)    walking height on its bridges and jetties, else null.
 //   water(x, z)   its water's surface, where clicks land, else null.
-//   colliders()   colliders in the shapes collides() (src/game/navigation.js) understands.
+//   colliders()   colliders in the shapes collides() (src/engine/colliders.js) understands.
 //   grass(x, z)   false where meadow grass may not grow (water, paths,
 //                 footings). Called anywhere: true outside the region.
 //   planting(x, z) where flowers may be planted; `grass` when missing.
@@ -32,8 +32,11 @@
 //                 is on screen and resolves to { jobs, ...api } for the
 //                 streamer; main.js hands the rest to the region's game logic
 //                 (activities.regionLoaded). `game` carries what a builder may
-//                 add to beyond the world: `life`, for its residents, and
-//                 `dusk()`, how far into blue hour the day is (0 to 1).
+//                 add to beyond the world: `life`, for its residents;
+//                 `dusk()`, how far into blue hour the day is (0 to 1);
+//                 `visitor`, whose `position` is where they stand; and
+//                 `between()`, how far the picture stands from the step before
+//                 last (0) to the last one (1).
 import { millpondRegion } from "./millpond-layout.js";
 import { orchardRegion } from "./orchard-layout.js";
 import { marketRegion } from "./market-layout.js";

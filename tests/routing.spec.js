@@ -149,7 +149,9 @@ test("blue hour, begun while the map streams in, compiles no lit shader the day 
     const { shaderSource } = WebGL2RenderingContext.prototype;
     window.__litShaders = new Set();
     WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
-      if (source.includes("RE_Direct")) window.__litShaders.add(source);
+      // Three.js labels a program with the name of the first material to need it, and
+      // materials that share one stream in in any order.
+      if (source.includes("RE_Direct")) window.__litShaders.add(source.replace(/^#define SHADER_NAME .*$/m, ""));
       return shaderSource.call(this, shader, source);
     };
   });

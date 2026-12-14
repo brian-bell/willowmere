@@ -62,6 +62,7 @@ export function createWindmillRoom() {
 
   const state = {
     level: "meal",
+    floor: 0,
     dusk: 0,
     target: 0,
     climbed: false,
@@ -132,20 +133,21 @@ export function createWindmillRoom() {
       note = null;
       return said;
     },
-    update(time, motion = true, { dt = 0, walker } = {}) {
-      const t = motion ? time : 0;
-      if (walker) {
-        const { x, z } = walker.position,
-          next = levelAt(state.level, x, z);
-        if (next !== state.level) {
-          use(next);
-          if (onLadder(next) && !state.climbed) {
-            state.climbed = true;
-            note = LADDER_NOTE;
-          }
+    step(dt, walker) {
+      const { x, z } = walker.position,
+        next = levelAt(state.level, x, z);
+      if (next !== state.level) {
+        use(next);
+        if (onLadder(next) && !state.climbed) {
+          state.climbed = true;
+          note = LADDER_NOTE;
         }
-        eye.set(x, room.eyeAt(walker), z);
       }
+      state.floor = floorHeight(state.level, x, z);
+    },
+    update(time, motion, { dt, eye: seen }) {
+      const t = motion ? time : 0;
+      eye.copy(seen);
       state.dusk += (state.target - state.dusk) * (1 - Math.exp(-dt * 2.4));
       millSails.step(dt, motion);
       machinery.update(-millSails.turn);
@@ -168,7 +170,7 @@ export function createWindmillRoom() {
     },
     diagnostics: () => ({
       level: state.level,
-      floor: eye.y - TOWER.eye,
+      floor: state.floor,
       turning: millSails.turning,
       braked: millSails.braked,
     }),
