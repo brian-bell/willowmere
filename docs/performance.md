@@ -300,6 +300,33 @@ These tests assert rendering work and behaviour instead of a machine-dependent F
 
 Measurements recorded as each change landed, newest first, each against the `main` it was merged into. Several were taken while other benchmarks shared the GPU and say so; use them for the shape of each change and for its draw and triangle deltas, and use [Where the time goes](#where-the-time-goes-2026-10-30) for the combined baseline. Entries counted in the cloud container ran on SwiftShader, so they give draw calls and triangles but no timings.
 
+### One loop, state machine and input map (2026-12-14)
+
+`src/engine/` runs the village and its rooms: rules in fixed steps of 1/60 s, and one picture a frame, drawn between the last two. What was in `src/main.js` and `src/interior.js` twice, such as the frame loop, the walking and the keys, is there once. `docs/architecture.md` describes it.
+
+- **The frame rate decides nothing.** The old loops moved everything by each frame's own length and cut a long frame to 45 ms, so the same keys led elsewhere at another frame rate, and below 22 FPS the whole game ran slow. Both builds were given a virtual clock, seeded random numbers and the same keys for 24 s in the village: walking, sidling, running and turning. Then 33 numbers were compared with the same build's at 60 FPS: where the visitor stands and looks, the deer, the children and their football.
+
+| Frame rate | Visitor's distance from the 60 FPS run, before | Numbers that differ, before | Distance, now | Numbers that differ, now |
+| --- | --- | --- | --- | --- |
+| 20 FPS | 2.57 m | 22 of 33 | 0 | 0 |
+| 30 FPS | 0.17 m | 22 of 33 | 0 | 0 |
+| 144 FPS | 6.76 m | 23 of 33 | 0 | 0 |
+
+- **Rooms.** Each room is a chunk of its own (`src/rooms.js`), fetched with what it shares as its door first opens. All eight came together before, whichever door was first: 660 kB of JavaScript, 256 kB gzipped. The page itself fetches 10 kB more (4 kB gzipped) than it did.
+
+| First door opened | Fetched now, kB | Gzipped, kB |
+| --- | --- | --- |
+| The bakery | 63 | 25 |
+| Willow Mill | 84 | 33 |
+| The Drowsy Heron | 92 | 37 |
+| Rosewood | 101 | 39 |
+| The windmill | 108 | 43 |
+| The Copper Kettle | 114 | 45 |
+| The post office | 150 | 58 |
+| Thistledown | 175 | 66 |
+
+- **Colliders.** A step asks the colliders filed under the map chunks the visitor's circle touches (`src/engine/colliders.js`), where every frame used to go through the whole list.
+
 ### Three.js 0.187 without patches (2026-12-13)
 
 Three.js 0.180 to 0.187, and the end of `src/shader-chunks.js` and `src/shadow-maps.js`, which rewrote Three's own shader text for every material and swapped its shadow targets. What they did now enters through Three's public API. One tie to its shader text is left: the lamps' loop joins through `Material.onBeforeCompile`, which is public, but shades by the names Three's `lights_fragment_begin` chunk declares (`RE_Direct`, `directLight`, `geometryPosition` and the like), which are not. If an upgrade renames one, the outdoor programs fail to compile and the console names it. (The water's refraction copy still reads the renderer's framebuffers, as before.)
