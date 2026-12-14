@@ -94,14 +94,13 @@ try {
           tune.pixelRatio >= deviceScaleFactor
         )
           continue;
-        const render = await page.evaluate(
+        await page.evaluate(
           ({ quality, tune }) => {
             const select = document.querySelector("#quality");
             select.value = quality;
             select.dispatchEvent(new Event("change"));
             // Revisions before the tuning hook can still run the presets.
-            if (!window.__willowmere.tuneInterior) return {};
-            return window.__willowmere.tuneInterior({
+            window.__willowmere.tuneInterior?.({
               ao: null,
               bloom: null,
               samples: null,
@@ -124,9 +123,11 @@ try {
           { quality, tune },
         );
         await page.waitForTimeout(800);
-        await page.evaluate(() => {
+        // The new renderer sizes its targets in the next frame it draws.
+        const render = await page.evaluate(() => {
           window.__benchmarkSamples = [];
           window.__benchmarkRecording = true;
+          return window.__willowmere.getInterior().render ?? {};
         });
         await page.waitForTimeout(2000);
         const samples = await page.evaluate(() => {
