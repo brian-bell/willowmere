@@ -52,7 +52,7 @@ Game text lives in `src/content/` (journal, landmarks, neighbours, and one file 
 | `colliders.js` | the collision test for every shape, and the grid that files the outdoor colliders by map chunk |
 | `events.js` | the three events modules tell each other: `quest`, `save` and `sound` |
 
-`renderer.setAnimationLoop` calls the loop with the time since the last frame. It runs the steps that time covers, then draws once, `alpha` of the way between the last two steps. **Rules go in a step** (`step(dt)`, always 1/60 s): walking, residents who turn or stroll, the deer, the football match, fishing, growing, notes that time out. **Looks go in the picture** (`draw` or `update`): a pose, a swaying branch, a colour easing toward dusk. A step never asks how long the frame was, so a slow computer sees fewer pictures of the same events. A frame counts for at most 0.25 s, and time with the page hidden is not played.
+`renderer.setAnimationLoop` calls the loop with the time since the last frame. It runs the steps that time covers, then draws once, `alpha` of the way between the last two steps. **Rules go in a step** (`step(dt)`, always 1/60 s): walking, residents who turn or stroll, the deer, the football match, fishing, what ripens, notes that time out. **Looks go in the picture** (`draw` or `update`): a pose, a swaying branch, a colour easing toward dusk. A step never asks how long the frame was, so a slow computer sees fewer pictures of the same events. A frame counts for at most 0.25 s, and time with the page hidden is not played.
 
 Something that moves in steps keeps its last two: call `mark()` at the start of the step and draw `at(alpha)`, from `createTrack`. After a move that must not show as a slide, such as entering a room, call `jump()`.
 
