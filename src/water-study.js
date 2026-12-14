@@ -1,7 +1,7 @@
 import * as T from "three/webgpu";
 import { shadow } from "three/tsl";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { createLampPool } from "./render/lamps.js";
+import { createLampLight } from "./render/lamps.js";
 import { createPipeline } from "./render/pipeline.js";
 import { createRenderer } from "./render/renderer.js";
 import { tslShading } from "./render/shading.js";
@@ -56,11 +56,11 @@ const fill = new T.DirectionalLight("#dae9ec", 0.6);
 fill.position.set(15, 14, -20);
 scene.add(sun, sun.target, hemi, fill, new T.AmbientLight("#ccdabb", 0.22));
 const world = createWorld(T, scene, {
-    createWater: (scene) => createWaterSystem(scene, { sun }),
-    shading: tslShading,
-  }),
-  lampPool = createLampPool(world.lanterns);
-scene.add(lampPool.light);
+  createWater: (scene) => createWaterSystem(scene, { sun }),
+  createLampLight,
+  shading: tslShading,
+});
+world.lightByLamps(scene);
 const views = {
   river: { position: [17.0, 6.5, 14.5], target: [12, 0, 8.4] },
   fountain: { position: [2.5, 3.7, 7.0], target: [-1, 0.65, 2.5] },
@@ -91,7 +91,6 @@ $("#light").onchange = (e) => {
   scene.background.set(dusk ? "#566782" : "#abc2a1");
   scene.fog.color.copy(scene.background);
   world.lightLanterns(dusk ? 1 : 0);
-  lampPool.update();
 };
 $("#quality").onchange = (e) => {
   world.water.setQuality(e.target.value);

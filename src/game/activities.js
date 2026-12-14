@@ -350,7 +350,7 @@ export function createActivities({
   function showKeepsakes() {
     setPipHat(state.bought.pipHat);
     if (state.bought.lantern && !cottageLantern) {
-      cottageLantern = lanternPost(THREE, world.materials.glass);
+      cottageLantern = lanternPost(world.materials.glass);
       const { x, z } = COTTAGE_LANTERN;
       cottageLantern.position.set(x, world.terrainHeight(x, z), z);
       scene.add(cottageLantern);
@@ -596,22 +596,22 @@ export function createActivities({
 
 // A shepherd's-crook post with a paper lantern hung from it, its glass the
 // village lamps' (which glows at blue hour).
-function lanternPost(T, glass) {
-  const group = new T.Group(),
-    wood = new T.MeshStandardMaterial({ color: "#65513e", roughness: 0.9 });
+function lanternPost(glass) {
+  const group = new THREE.Group(),
+    wood = new THREE.MeshStandardMaterial({ color: "#65513e", roughness: 0.9 });
   group.name = "Cottage lantern";
   const part = (geometry, material, x, y, z, rz = 0) => {
-    const mesh = new T.Mesh(geometry, material);
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
     mesh.rotation.z = rz;
     mesh.castShadow = true;
     group.add(mesh);
     return mesh;
   };
-  part(new T.CylinderGeometry(0.035, 0.045, 1.7, 8), wood, 0, 0.85, 0);
-  part(new T.TorusGeometry(0.16, 0.025, 6, 12, Math.PI), wood, -0.16, 1.7, 0);
-  part(new T.CylinderGeometry(0.006, 0.006, 0.22, 4), wood, -0.32, 1.59, 0);
-  part(new T.SphereGeometry(0.12, 12, 9), glass, -0.32, 1.38, 0).scale.y = 1.2;
-  part(new T.CylinderGeometry(0.06, 0.06, 0.04, 8), wood, -0.32, 1.53, 0);
+  part(new THREE.CylinderGeometry(0.035, 0.045, 1.7, 8), wood, 0, 0.85, 0);
+  part(new THREE.TorusGeometry(0.16, 0.025, 6, 12, Math.PI), wood, -0.16, 1.7, 0);
+  part(new THREE.CylinderGeometry(0.006, 0.006, 0.22, 4), wood, -0.32, 1.59, 0);
+  part(new THREE.SphereGeometry(0.12, 12, 9), glass, -0.32, 1.38, 0).scale.y = 1.2;
+  part(new THREE.CylinderGeometry(0.06, 0.06, 0.04, 8), wood, -0.32, 1.53, 0);
   return group;
 }

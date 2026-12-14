@@ -44,7 +44,7 @@ export function millpondJobs(T, world) {
         // Its foam lies on the pool that would mirror its fall, and covers it.
         // Left in, the first capture to see it compiles a lit shader mid-frame.
         world.water.excludeFromCaptures(sheet);
-        const time = sheet.material.userData.time;
+        const time = sheet.userData.time;
         world.animate(M.brookX, M.weir.crest, (dt, t, clock) => {
           time.value = clock;
         });
@@ -237,7 +237,7 @@ function water(T, world) {
       interval: 0.19 + (i % 3) * 0.03,
       phase: i * 0.07,
     });
-  return weirCascade(T);
+  return weirCascade(T, world.shading);
 }
 
 // --- Structures -----------------------------------------------------------

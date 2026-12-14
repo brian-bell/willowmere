@@ -1,13 +1,19 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createCat } from "./cats.js";
+import { glslShading } from "./scenery-shading.js";
 import { animatePerson, coarseShape, createPeople } from "./people/index.js";
 
 /**
  * Hand-built inhabitants and wildlife. Coordinates are in the village's X/Z
  * plane; groundHeight(x, z) lifts everyone onto the terrain under them.
- * `water`, if given, leaves them out of its reflections zoomed far out.
+ * `water`, if given, leaves them out of its reflections zoomed far out, and
+ * `shading` draws the motes over the flowers (src/scenery-shading.js).
  */
-export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
+export function createLife(
+  THREE,
+  scene,
+  { groundHeight = () => 0, water = null, shading = glslShading } = {},
+) {
   // Everything that walks, flies or wags, whose cast shadows the overview
   // drops when zoomed far out (each keeps its soft contact shadow), as the
   // water's reflections drop the figures themselves.
@@ -533,7 +539,7 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
     opacity: 0.66,
     depthWrite: false,
   });
-  const motes = new THREE.Points(moteGeometry, moteMaterial);
+  const motes = shading.points(moteGeometry, moteMaterial);
   scene.add(motes);
 
   // Bake only rigid siblings from our plain-color palette. The groups remain

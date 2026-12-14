@@ -13,7 +13,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createPaper } from "../paper.js";
 import { chunkRandom } from "../world-layout.js";
 import { sliced } from "./sliced.js";
-import { createKit } from "./kit.js";
+import { createKit, pavedMesh } from "./kit.js";
 import {
   LANE,
   MARKET as M,
@@ -290,29 +290,7 @@ function gravel(T, material) {
       };
     push([cx, 0.107, cz], at(a1), at(a0));
   }
-  // Every triangle faces up, whichever way it was wound.
-  for (let i = 0; i < positions.length; i += 9) {
-    const ax = positions[i + 3] - positions[i],
-      az = positions[i + 5] - positions[i + 2],
-      bx = positions[i + 6] - positions[i],
-      bz = positions[i + 8] - positions[i + 2];
-    if (az * bx - ax * bz < 0)
-      for (let k = 0; k < 3; k++) {
-        const t = positions[i + 3 + k];
-        positions[i + 3 + k] = positions[i + 6 + k];
-        positions[i + 6 + k] = t;
-      }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  const mesh = new T.Mesh(geometry, material);
-  mesh.name = "Market lane gravel";
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  return mesh;
+  return pavedMesh(T, "Market lane gravel", positions, material);
 }
 
 // --- Footbridge -----------------------------------------------------------------

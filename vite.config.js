@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { defineConfig } from "vite";
 
 // Three's two renderers apart from what they share, so that a page downloads
@@ -27,8 +28,33 @@ const exportCoreDirectly = {
   },
 };
 
+// next.html is index.html with the new renderer's script, so that what the game
+// puts on the page is written once. While both are on the site, the settings say
+// what this page draws with and lead back to the game's.
+const nextFromIndex = {
+  name: "next-from-index",
+  transformIndexHtml: {
+    order: "pre",
+    handler(html, { filename }) {
+      if (!filename.endsWith("/next.html")) return html;
+      const swaps = {
+        "/src/main.js": "/src/next.js",
+        "A little place to slow down</title>": "The new renderer</title>",
+        "<title>": '<meta name="robots" content="noindex" />\n    <title>',
+        '<span class="eyebrow">SETTLE IN</span>': `<span class="eyebrow">THE NEW RENDERER · <span id="backend"></span></span>`,
+        '<div class="settings-actions">':
+          '<div class="settings-actions">\n          <a class="soft-button" href="/">Back to the game</a>',
+      };
+      return Object.entries(swaps).reduce((page, [from, to]) => {
+        if (page.split(from).length !== 2) throw Error(`index.html has no single ${from} for next.html`);
+        return page.replace(from, () => to);
+      }, readFileSync(new URL("index.html", import.meta.url), "utf8"));
+    },
+  },
+};
+
 export default defineConfig({
-  plugins: [exportCoreDirectly],
+  plugins: [exportCoreDirectly, nextFromIndex],
   build: {
     rollupOptions: {
       input: { village: "index.html", next: "next.html", waterStudy: "water-study.html", treeStudy: "tree-study.html", pubStudy: "pub-study.html" },

@@ -1,9 +1,7 @@
 // The village's lamps, and the fixed pool of lights that moves to the lamps
 // nearest the view.
 
-import { createLampLight } from "./lamp-light.js";
-
-export function buildLamps(kit) {
+export function buildLamps(kit, createLampLight) {
   const { cyl, darkWood, stone, box, glass, mesh, T, colliders, scene } = kit;
   // Slim lanterns cast warm pools when the evening arrives.
   const lamps = [];
@@ -32,7 +30,7 @@ export function buildLamps(kit) {
   // A fixed pool of lights moves to the lamps nearest the view; the glass glows
   // on every lamp. Spare lights wait far below the ground, out of range. Three
   // never counts them, at any hour, so blue hour compiles no program: they say
-  // where the light is, and src/village/lamp-light.js shades it.
+  // where the light is, and `createLampLight` shades by them.
   const LANTERN_LIGHTS = 6,
     LANTERN_REACH = 4,
     LIT_FROM = 0.002,

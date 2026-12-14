@@ -14,7 +14,7 @@
 // textures and no new shader programs.
 import { chunkRandom, terrainHeight } from "../world-layout.js";
 import { sliced } from "./sliced.js";
-import { createKit, splitByChunk } from "./kit.js";
+import { createKit, pavedMesh, splitByChunk } from "./kit.js";
 import {
   BENCH,
   FACES,
@@ -469,28 +469,7 @@ function paths(T, material) {
   }
   strip(TRACK, Q.trackHalfWidth);
   strip(FOOTPATH, Q.footpathHalfWidth);
-  // Every triangle faces up, whichever way it was wound.
-  for (let i = 0; i < positions.length; i += 9) {
-    const ax = positions[i + 3] - positions[i],
-      az = positions[i + 5] - positions[i + 2],
-      bx = positions[i + 6] - positions[i],
-      bz = positions[i + 8] - positions[i + 2];
-    if (az * bx - ax * bz < 0)
-      for (let k = 0; k < 3; k++) {
-        const t = positions[i + 3 + k];
-        positions[i + 3 + k] = positions[i + 6 + k];
-        positions[i + 6 + k] = t;
-      }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  const mesh = new T.Mesh(geometry, material);
-  mesh.name = "Quarry track";
-  mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  return mesh;
+  return pavedMesh(T, "Quarry track", positions, material);
 }
 
 // --- The works ------------------------------------------------------------

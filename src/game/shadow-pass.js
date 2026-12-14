@@ -55,7 +55,7 @@ export function createShadowPass(sun, scene) {
      * Draws the map with the casters whose world bounding sphere `reaches`
      * accepts, between `shape.before()` and `shape.after()`.
      */
-    draw(renderer, reaches, shape) {
+    draw(renderer, reaches, { shape }) {
       if (this.live) shadow.needsUpdate = true;
       if (!shadow.needsUpdate) return;
       const previous = renderer.getRenderTarget();

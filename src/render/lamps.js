@@ -72,13 +72,17 @@ class LampPool extends Light {
 LampPool.registerNode(LampPoolNode);
 
 /**
- * Lights the scene it joins with `lamps`, equal PointLights that fall off with
- * the square of the distance and that the renderer itself must not see.
+ * Lights the scene with `lamps`, equal PointLights that fall off with the
+ * square of the distance and that the renderer itself must not see. Like
+ * createLampLight in src/village/lamp-light.js, with one light for all.
  */
-export function createLampPool(lamps) {
+export function createLampLight(T, lamps) {
   const pool = new LampPool(lamps);
   return {
-    light: pool,
+    /** Lights `root` if it is the scene, and so whatever joins that later. */
+    light(root) {
+      if (root.isScene) root.add(pool);
+    },
     /** Takes up the lamps' strength. Their places are read as they are drawn. */
     update() {
       pool.intensity = lamps[0].intensity;

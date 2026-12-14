@@ -2,6 +2,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { weldInSlices } from "../geometry-weld.js";
 import { sliced } from "./sliced.js";
 import { createPlanters } from "../planters.js";
+import { pavedMesh } from "./kit.js";
 import { HERON_KEEPER } from "../content/pub.js";
 import { PUB } from "../pub/layout.js";
 import { exteriorSections, tiles } from "../pub/exterior.js";
@@ -158,15 +159,7 @@ export function heronJobs(T, world, { life } = {}) {
           [bx, bz] = path[i + 1];
         quad([ax - half, y, az], [bx - half, y, bz], [bx + half, y, bz], [ax + half, y, az]);
       }
-      const geometry = new T.BufferGeometry();
-      geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-      geometry.computeVertexNormals();
-      geometry.computeBoundingSphere();
-      court = new T.Mesh(geometry, world.materials.path);
-      court.name = "Drowsy Heron forecourt";
-      court.castShadow = false;
-      court.receiveShadow = true;
-      court.matrixAutoUpdate = false;
+      court = pavedMesh(T, "Drowsy Heron forecourt", positions, world.materials.path);
     },
   ];
   const job = {

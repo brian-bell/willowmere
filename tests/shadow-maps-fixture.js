@@ -44,7 +44,7 @@ function stage(lightKind) {
     light,
     draw(reaches = () => true) {
       pass.prepare(scene);
-      pass.draw(renderer, reaches, shape);
+      pass.draw(renderer, reaches, { shape });
       renderer.render(scene, camera);
     },
     /** A row across the middle of the picture, from left to right. */
