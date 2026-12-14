@@ -19,10 +19,12 @@ import { tslRoomShading } from "./room-shading.js";
 import { rebindShadows } from "./shadows.js";
 
 // The live game's bloom (src/bloom.js) scales its levels by their own sum as
-// well as by its strength; this one does not, so its strength takes both in.
-const BLOOM = { strength: 0.13 * 0.39, radius: 0.4, threshold: 1.3 },
-  // How far a thing shades what it meets, in metres.
-  REACH = 0.35;
+// well as by its strength, and its blurs are narrower: this strength lights a
+// room as much as its 0.13 does.
+const BLOOM = { strength: 0.04, radius: 0.4, threshold: 1.3 },
+  // How far a thing shades what it meets, in metres: the reach that darkens the
+  // rooms as much, on the whole, as the live game's shade does.
+  REACH = 0.6;
 
 /** GTAO drawn at `size` of the picture's size, the size of the shapes it reads. */
 class ContactShadeNode extends GTAONode {

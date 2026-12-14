@@ -279,7 +279,7 @@ export function buildSorting(parts, surfaces, keep) {
     rb(M.pewter, x, y + 0.27, shelfZ, 0.43, 0.022, 0.25, 0.005);
   });
   // Eighty years of ledgers on top; the pencil jar at the end.
-  decal(A.ledgerSpines, dx - 0.2, shelfYs[2] + 0.2, shelfZ + 0.1, dw - 0.68, 0.38);
+  decal(A.ledgerSpines, dx - 0.2, shelfYs[2] + 0.2, shelfZ + 0.102, dw - 0.68, 0.38);
   b(M.beam, dx - 0.2, shelfYs[2] + 0.2, shelfZ - 0.02, dw - 0.68, 0.38, 0.24);
   cyl(M.terracotta, dr.maxX - 0.22, shelfYs[2] + 0.1, shelfZ, 0.08, 0.18, 0.09, root, 10);
   for (let i = 0; i < 5; i++) rod(i % 2 ? M.oxblood : M.doorGreen, [dr.maxX - 0.22, shelfYs[2] + 0.1, shelfZ], [dr.maxX - 0.22 + range(-0.05, 0.05), shelfYs[2] + 0.34, shelfZ + range(-0.05, 0.05)], 0.006, 5);
