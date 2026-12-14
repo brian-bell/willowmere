@@ -3,6 +3,7 @@ import { LANDMARK_LINES, QUIET_PLACE_LINES } from "../content/landmarks.js";
 import { FINN_BUYS, LILY_HAT, NEIGHBOR_TITLES, SMALL_TALK } from "../content/neighbors.js";
 import { FINN_DELIVERY_GIVE, FINN_DELIVERY_WAITING } from "../content/market.js";
 import { STALLS } from "./market.js";
+import { toast } from "./toast.js";
 import { ROOMS, roomBehind } from "../rooms.js";
 import { regionAt } from "../world-layout.js";
 
@@ -102,7 +103,7 @@ export function createInteractions({
       return;
     }
     if (!nearest) {
-      hud.toast("Wander closer to a neighbor, a flower, or a village landmark.");
+      toast("Wander closer to a neighbor, a flower, or a village landmark.");
       return;
     }
     if (nearest.kind === "flower") {

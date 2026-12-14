@@ -20,11 +20,26 @@ class FrameShadowNode extends ShadowNode {
   }
 }
 
+let rebinds = 0;
+/**
+ * Has everything lit in `scene` take up a shadow map of a new size, which its
+ * light's node makes by itself. Three 0.187 binds it again only for what it last
+ * drew with a map of another size, so what saw one size, sat out a second and
+ * comes back to the first would draw with a map that is gone. A changed material
+ * binds again whenever it next draws; nothing here has an environment map of its
+ * own, which is all that reads this property.
+ */
+export function rebindShadows(scene) {
+  rebinds++;
+  scene.traverse(({ material }) => {
+    if (material) for (const each of [].concat(material)) each.envMapIntensity = 1 + rebinds;
+  });
+}
+
 export function createFrameShadow(sun, scene) {
   const { shadow } = sun,
     casters = createCasters(scene);
   let shown = "",
-    resizes = 0,
     reachesView,
     shaping,
     // The first map takes in every caster, so that no later one stops a frame
@@ -59,20 +74,7 @@ export function createFrameShadow(sun, scene) {
     prepare(root) {
       root.traverse((object) => object.geometry && casters.add(object));
     },
-    /**
-     * Has everything lit take up the map of a new size, which the node makes by
-     * itself. Three 0.187 binds it again only for what it last drew with a map
-     * of another size, so what saw one size, sat out a second and comes back to
-     * the first would draw with a map that is gone. A changed material binds
-     * again whenever it next draws; nothing here has an environment map, so
-     * nothing reads this property.
-     */
-    resize() {
-      resizes++;
-      scene.traverse(({ material }) => {
-        if (material) for (const each of [].concat(material)) each.envMapIntensity = 1 + resizes;
-      });
-    },
+    resize: () => rebindShadows(scene),
     /**
      * Has the map drawn with the next frame if something in it may have changed:
      * `moving` says whether anything moves by itself, and otherwise only a view

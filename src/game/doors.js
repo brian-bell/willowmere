@@ -3,6 +3,7 @@
 // when the first door opens. The page's address names the room that is open.
 
 import { ROOMS } from "../rooms.js";
+import { toast } from "./toast.js";
 
 function nameInAddress(id) {
   const url = new URL(location.href);
@@ -16,9 +17,9 @@ function nameInAddress(id) {
  * and `state`. `loadPicture()` fetches what draws the rooms here, the
  * `createPicture` of src/interior.js. `onKnock()` clears the village away
  * before a door opens, and `onEnter()` and `onLeave()` run once the visitor is
- * through it; `toast(text)` says when it will not open.
+ * through it.
  */
-export function createDoors({ game, loadPicture, scaler, onKnock, onEnter, onLeave, toast }) {
+export function createDoors({ game, loadPicture, scaler, onKnock, onEnter, onLeave }) {
   const { states } = game,
     resolution = scaler.state;
   let interior = null;

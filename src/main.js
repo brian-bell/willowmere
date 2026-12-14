@@ -30,6 +30,7 @@ import { FIRST_PERSON_FAR, createDaylight, glowAt } from "./game/daylight.js";
 import { createDebugApi } from "./game/debug-api.js";
 import { createDoors } from "./game/doors.js";
 import { createHud } from "./game/hud.js";
+import { toast } from "./game/toast.js";
 import { createInteractions } from "./game/interactions.js";
 import {
   applyTouchMode,
@@ -201,7 +202,7 @@ function save() {
 events.on("save", save);
 events.on("sound", ({ cue }) => audio.cue(cue));
 const hud = createHud({ canvas, state, states, events }),
-  { toast, updateUI } = hud;
+  { updateUI } = hud;
 let motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 const activities = createActivities({
   scene,
@@ -325,7 +326,6 @@ const doors = createDoors({
     updateViewUI();
     resize();
   },
-  toast,
 });
 // The renderer starts over by itself when a lost WebGL context comes back; the
 // rooms' light and shadows were drawn once and have to be drawn again.
