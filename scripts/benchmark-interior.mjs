@@ -3,7 +3,9 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 
 // Measures a walkable room, the bakery unless BENCHMARK_ROOM names another,
 // against a running dev or preview server. BENCHMARK_POSE stands the visitor
-// somewhere other than the door, as JSON for placeInterior.
+// somewhere other than the door, as JSON for placeInterior. BENCHMARK_PAGE is
+// the page, / unless it says otherwise: /next.html draws the rooms with the new
+// renderer, and /next.html?backend=webgl with its WebGL 2 backend.
 // Usage: node scripts/benchmark-interior.mjs <label> [--ablate]
 const url = process.env.BENCHMARK_URL || "http://127.0.0.1:5173";
 const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -12,6 +14,9 @@ const ablate = process.argv.includes("--ablate");
 if (!/^[a-zA-Z0-9_-]+$/.test(label))
   throw Error("Use a simple filename for the report label.");
 const room = process.env.BENCHMARK_ROOM || "bakery";
+const address = new URL(process.env.BENCHMARK_PAGE || "/", url);
+address.searchParams.set("interior", room);
+address.searchParams.set("resolution", "fixed");
 const pose = process.env.BENCHMARK_POSE && JSON.parse(process.env.BENCHMARK_POSE);
 const scales = (process.env.BENCHMARK_SCALES || "1,2").split(",").map(Number);
 const rounds = Number(process.env.BENCHMARK_ROUNDS || 4);
@@ -39,7 +44,7 @@ const browser = await chromium.launch({
     process.env.CHROME_PATH || (existsSync(chrome) ? chrome : undefined),
   args: ["--disable-frame-rate-limit", "--disable-gpu-vsync"],
 });
-const report = { url, browser: browser.version(), label, scales: {} };
+const report = { url: address.href, browser: browser.version(), label, scales: {} };
 try {
   for (const deviceScaleFactor of scales) {
     const page = await browser.newPage({
@@ -65,7 +70,7 @@ try {
             });
         });
     });
-    await page.goto(`${url}/?interior=${room}&resolution=fixed`);
+    await page.goto(address.href);
     await page.waitForFunction(
       () => window.__willowmere?.getInterior().active,
       null,
@@ -75,8 +80,9 @@ try {
       await page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
     await page.waitForTimeout(2500);
     const gpuName = await page.evaluate(() => {
-      const gl = document.querySelector("canvas").getContext("webgl2");
-      const info = gl.getExtension("WEBGL_debug_renderer_info");
+      // Not the page's own canvas, which may be drawn with WebGPU.
+      const gl = document.createElement("canvas").getContext("webgl2");
+      const info = gl?.getExtension("WEBGL_debug_renderer_info");
       return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
     });
     const raw = {};
