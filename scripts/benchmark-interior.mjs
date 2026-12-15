@@ -89,6 +89,9 @@ try {
       const info = gl?.getExtension("WEBGL_debug_renderer_info");
       return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
     });
+    // Which of the renderer's backends drew: "webgpu", or "webgl" where WebGPU
+    // was asked for and is missing.
+    const backend = await page.evaluate(() => window.__willowmere.getDiagnostics().backend);
     const raw = {};
     // Interleave rounds so drift from thermals or other GPU work spreads across configs.
     for (let round = 0; round < rounds; round++)
@@ -162,9 +165,9 @@ try {
         drawCalls: Math.round(summary(samples.map((s) => s.drawCalls)).mean),
         triangles: Math.round(summary(samples.map((s) => s.triangles)).mean),
       };
-    report.scales[deviceScaleFactor] = { gpu: gpuName, results, errors };
+    report.scales[deviceScaleFactor] = { gpu: gpuName, backend, results, errors };
     await page.close();
-    console.log(`\nDevice scale ${deviceScaleFactor} (${gpuName})`);
+    console.log(`\nDevice scale ${deviceScaleFactor} (${gpuName}, ${backend})`);
     console.table(
       Object.entries(results).map(([name, r]) => ({
         config: name,

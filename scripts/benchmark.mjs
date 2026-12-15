@@ -168,6 +168,9 @@ try {
     const info = gl?.getExtension("WEBGL_debug_renderer_info");
     return info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "unknown";
   });
+  // Which of the renderer's backends drew: "webgpu", or "webgl" where WebGPU
+  // was asked for and is missing.
+  const backend = await page.evaluate(() => window.__willowmere.getDiagnostics().backend);
   // Where each view stands: the millpond views on its south bank, by the
   // jetty, the orchard views on the hill's path by the bench, facing the
   // village, the market views in the square, facing west along the lane past
@@ -328,6 +331,7 @@ try {
         url: address.href,
         browser: browser.version(),
         gpu,
+        backend,
         deviceScaleFactor,
         uncapped,
         rounds,
@@ -339,7 +343,7 @@ try {
     ),
   );
   const pacing = uncapped ? "uncapped" : "vsync";
-  console.log(`Device scale ${deviceScaleFactor}, ${pacing} (${gpu})`);
+  console.log(`Device scale ${deviceScaleFactor}, ${pacing} (${gpu}, ${backend})`);
   console.table(
     Object.entries(results).map(([config, sample]) => ({
       config,
