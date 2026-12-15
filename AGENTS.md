@@ -20,11 +20,11 @@ Willowmere is a browser game built with Three.js and Vite. The main page is `ind
 
 `docs/architecture.md` maps the code. The rules that matter most:
 
-- `src/game.js` only wires the outdoor game together, for the page that draws it (`src/main.js`, and `src/next.js` on the new renderer); its subsystems are factories in `src/game/`, and game text lives in `src/content/`. Keep new logic out of `game.js`: add it to the module it belongs to, or a new one, and keep pure decisions free of three.js and the DOM so `@logic` tests can run them.
+- `src/game.js` only wires the outdoor game together, for the page that draws it (`src/main.js`); its subsystems are factories in `src/game/`, and game text lives in `src/content/`. Keep new logic out of `game.js`: add it to the module it belongs to, or a new one, and keep pure decisions free of three.js and the DOM so `@logic` tests can run them.
 - Read the map's bounds, chunk grid, regions and terrain height from `src/world-layout.js` instead of hard-coding them.
 - A region beyond the village is a `*-layout.js` module, a builder that streams in, and one line in the registry `src/regions/index.js`. Builders make structures with the shared parts kit in `src/regions/kit.js` rather than their own helpers.
 - Read `docs/water.md` before changing the water: `src/water*.js` or `src/render/water*.js`.
-- Art and audio are generated in code. Keep changes compatible with the existing WebGL and browser-based test setup.
+- Art and audio are generated in code. Every page draws with three's `WebGPURenderer` (`three/webgpu`), on WebGPU or on its WebGL 2 backend: write shaders as TSL node materials, never GLSL or `onBeforeCompile` hooks, and check a rendering change on both backends (`?backend=webgl` forces WebGL 2, and `testOnEach` in `tests/pages.js` runs a browser test on both). `docs/architecture.md`, "The renderer", says what keeps `WebGLRenderer` out of the build and how a page compiles ahead.
 
 ## Ship
 

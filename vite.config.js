@@ -30,9 +30,9 @@ const PAGES = { village: "index.html", waterStudy: "water-study.html", treeStudy
 export default defineConfig({
   plugins: [exportCoreDirectly],
   // The dev server bundles what its entries import from node_modules when it
-  // starts. A package it meets only later, such as three's OutputPass, which
-  // only tests/water-probe.js imports, makes it bundle again and reload, and the
-  // page that asked for it gets a second copy of three. So the modules tests
+  // starts. A package it meets only later, such as one that only a test's
+  // module imports, makes it bundle again and reload, and the page that asked
+  // for it gets a second copy of three. So the modules tests
   // import into a page are entries too, named *-fixture.js or *-probe.js. The
   // tests' other files import @playwright/test, which a page cannot load.
   optimizeDeps: {

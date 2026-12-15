@@ -3,7 +3,7 @@
 // builder places parts with. The random stream is shared and drawn in build
 // order, so the builders run in the order world.js calls them; `seed` reads
 // and resets it (the brook does). `shading` draws what moves in the wind and
-// what the water wets (src/scenery-shading.js).
+// what the water wets (src/render/shading.js).
 
 import { createPaper } from "../paper.js";
 
