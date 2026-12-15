@@ -48,7 +48,9 @@ export function buildFittings(parts, surfaces, keep) {
   for (let i = 0; i < 3; i++) {
     const x = -W + (i + 0.5) * binW;
     b(M.oak, x, bins.height / 2, binFront - 0.03, binW - 0.04, bins.height, 0.06);
-    for (const sx of [-1, 1]) b(M.oak, x + sx * (binW / 2 - 0.03), bins.height / 2, K.back + bins.depth / 2, 0.06, bins.height, bins.depth);
+    // The sides stop 3 mm short of the front board's face and top, so the two
+    // oak grains never tie for depth there.
+    for (const sx of [-1, 1]) b(M.oak, x + sx * (binW / 2 - 0.03), bins.height / 2 - 0.0015, K.back + bins.depth / 2 - 0.0015, 0.06, bins.height - 0.003, bins.depth - 0.003);
     b(M.timberDark, x, bins.height - 0.06, binFront, binW + 0.02, 0.08, 0.08);
     const label = parts.mesh(new T.PlaneGeometry(binW * 0.7, binW * 0.22), M.binLabels[i], x, bins.height * 0.6, binFront + 0.002);
     label.castShadow = false;
@@ -161,7 +163,8 @@ export function buildFittings(parts, surfaces, keep) {
     b(M.oak, sx, 0.32, -0.22, 0.05, 0.6, 0.05, rocking);
     const back = b(M.oak, sx, 1.1, -0.28, 0.05, 1.0, 0.05, rocking);
     back.rotation.x = -0.15;
-    b(M.oak, sx, 0.78, 0.0, 0.05, 0.04, 0.5, rocking);
+    // The arm is 3 mm wider each side than the legs it caps.
+    b(M.oak, sx, 0.78, 0.0, 0.056, 0.04, 0.5, rocking);
   }
   rb(M.oak, 0, 0.62, 0, 0.6, 0.05, 0.5, 0.01, rocking);
   rb(M.cushion, 0, 0.67, 0.02, 0.52, 0.06, 0.44, 0.025, rocking);
@@ -169,7 +172,8 @@ export function buildFittings(parts, surfaces, keep) {
     const spindle = b(M.oak, -0.2 + i * 0.1, 1.1, -0.29, 0.03, 0.9, 0.03, rocking);
     spindle.rotation.x = -0.15;
   }
-  const crest = rb(M.oak, 0, 1.6, -0.36, 0.62, 0.12, 0.06, 0.015, rocking);
+  // The crest rail's front stands 3.6 mm proud of the back posts' tops.
+  const crest = rb(M.oak, 0, 1.6, -0.357, 0.62, 0.12, 0.06, 0.015, rocking);
   crest.rotation.x = -0.15;
   // A knitted blanket over the back.
   const blanket = rb(M.rugBand, 0, 1.25, -0.25, 0.56, 0.6, 0.04, 0.02, rocking);
@@ -185,7 +189,8 @@ export function buildFittings(parts, surfaces, keep) {
   for (const dz of [-1, 1]) for (const dx of [-1, 1]) b(M.oak, deskX + dx * (dk.depth / 2 - 0.06), (dk.height - 0.1) / 2, deskZ + dz * (deskL / 2 - 0.06), 0.07, dk.height - 0.1, 0.07);
   const top = rb(M.oak, deskX, dk.height, deskZ, dk.depth, 0.06, deskL, 0.012);
   top.rotation.z = 0.08;
-  b(M.oak, deskX + 0.2, dk.height + 0.22, deskZ, 0.3, 0.4, deskL);
+  // The pigeonhole case stops 3 mm inside each end of the top below it.
+  b(M.oak, deskX + 0.2, dk.height + 0.22, deskZ, 0.3, 0.4, deskL - 0.006);
   b(M.oak, deskX + 0.25, dk.height + 0.43, deskZ, 0.35, 0.04, deskL + 0.06);
   // Pigeonholes full of papers.
   for (let i = 0; i < 5; i++) b(M.timberDark, deskX + 0.04, dk.height + 0.22, dk.minZ + 0.1 + (i * (deskL - 0.2)) / 4, 0.02, 0.36, 0.02);

@@ -29,10 +29,15 @@ const BRAKE = { r: 1.25, offset: 0.7 }, // On the windshaft, this far along from
 function wheel(b, { y = 0, r, width = 0.16, rim = 0.11, arms = 2, cogs, cogLength = 0.07, cogWay = "out", hub = 0.2 }) {
   const segments = Math.max(14, Math.round(r * 15)),
     step = TAU / segments;
+  // The rim's segments overlap a little at each joint, and the arms cross
+  // each other, so neighbours differ in width by 3 mm a side and never share
+  // a face. Round an odd rim, the last segment differs from both of its
+  // neighbours.
+  const proud = (i, count) => (i % 2 ? 0.006 : count % 2 && i === count - 1 ? 0.012 : 0);
   for (let i = 0; i < segments; i++) {
     const a = i * step,
       p = polar(r, a + step / 2);
-    b.box(WOOD, p.x, y, p.z, 2 * r * Math.sin(step / 2) + 0.012, width, rim, { ry: a + step / 2, r: 0.01 });
+    b.box(WOOD, p.x, y, p.z, 2 * r * Math.sin(step / 2) + 0.012, width + proud(i, segments), rim, { ry: a + step / 2, r: 0.01 });
   }
   // Clasp arms, in crossing pairs around the shaft: the old way, with no mortice
   // to weaken the axle.
@@ -45,7 +50,7 @@ function wheel(b, { y = 0, r, width = 0.16, rim = 0.11, arms = 2, cogs, cogLengt
         reach = Math.sqrt(Math.max(0.01, r * r - off * off)) - rim * 0.3,
         ax = Math.sin(a) * reach,
         az = Math.cos(a) * reach;
-      b.beam(DARK, [ox - ax, y, oz - az], [ox + ax, y, oz + az], 0.09, 0.09, { roll: -a });
+      b.beam(DARK, [ox - ax, y, oz - az], [ox + ax, y, oz + az], 0.09 + proud(n, arms), 0.09 + proud(n, arms), { roll: -a });
     }
   }
   if (cogs) {

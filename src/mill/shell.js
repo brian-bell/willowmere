@@ -97,11 +97,13 @@ export function buildShell(parts, surfaces, keep) {
     if (axis === "x") b(M.timberDark, mid, 0.12, at + dir * 0.012, to - from, 0.24, 0.024);
     else b(M.timberDark, at + dir * 0.012, 0.12, mid, 0.024, 0.24, to - from);
   }
-  // Oak lintels over every opening, deep as the wall.
+  // Oak lintels over every opening, deep as the wall. Each hangs 3 mm below
+  // the head of its opening: level with the limewash there, the depth test
+  // would show one or the other from frame to frame.
   const lintel = (axis, at, span, top) => {
     const w = span[1] - span[0] + 0.5;
-    if (axis === "x") rb(M.beam, middle(span), top + 0.12, at, w, 0.24, t + 0.02, 0.02);
-    else rb(M.beam, at, top + 0.12, middle(span), t + 0.02, 0.24, w, 0.02);
+    if (axis === "x") rb(M.beam, middle(span), top + 0.117, at, w, 0.24, t + 0.02, 0.02);
+    else rb(M.beam, at, top + 0.117, middle(span), t + 0.02, 0.24, w, 0.02);
   };
   for (const o of [fw, fe, K.door]) lintel("x", front, o.x, o.y[1]);
   for (const o of [K.backWindow, K.backDoor]) lintel("x", back, o.x, o.y[1]);
@@ -144,8 +146,8 @@ export function buildShell(parts, surfaces, keep) {
     return hinge;
   });
   for (const f of flaps) mergeGroup(f);
-  // The trap's frame.
-  for (const z of [tr.minZ, tr.maxZ]) b(M.oak, (tr.minX + tr.maxX) / 2, H - 0.05, z, tr.maxX - tr.minX + 0.1, 0.1, 0.1);
+  // The trap's frame, its faces 3 mm clear of a joist's that may run beside it.
+  for (const z of [tr.minZ, tr.maxZ]) b(M.oak, (tr.minX + tr.maxX) / 2, H - 0.05, z, tr.maxX - tr.minX + 0.1, 0.1, 0.106);
 
   // ----------------------------------------------------------------- windows
   /** Frame and glazing bars for an opening at the wall's outer face: `turn` looks its local +z into the room. */
@@ -156,8 +158,9 @@ export function buildShell(parts, surfaces, keep) {
     for (const sy of [-1, 1]) b(M.timber, 0, (sy * (h - frameW)) / 2, 0, w, frameW, 0.1, g);
     for (const x of bars.x ?? []) b(M.timber, x, 0, 0.02, 0.04, h, 0.05, g);
     for (const y of bars.y ?? []) b(M.timber, 0, y, 0.02, w, 0.04, 0.05, g);
-    // A deep sill across the reveal, dusted with flour.
-    rb(M.oak, 0, -h / 2 - 0.03, t / 2 + 0.02, w + 0.1, 0.06, t + 0.08, 0.012, g);
+    // A deep sill across the reveal, dusted with flour, 3 mm above the
+    // limewash it lies on so that the two never tie for depth.
+    rb(M.oak, 0, -h / 2 - 0.027, t / 2 + 0.02, w + 0.1, 0.06, t + 0.08, 0.012, g);
     const pane = new T.PlaneGeometry(w, h);
     pane.applyMatrix4(new T.Matrix4().compose(new T.Vector3(cx, cy, cz), new T.Quaternion().setFromAxisAngle(new T.Vector3(0, 1, 0), turn), new T.Vector3(1, 1, 1)));
     panes.push(pane);

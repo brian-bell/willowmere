@@ -43,11 +43,12 @@ function stoneWindow(s, m, wall, o, outer, sign) {
     };
   const inner = face - sign * 0.11,
     proud = outer + sign * 0.035;
-  // Jambs, sill and lintel, reveals included.
-  box(at - w / 2 - frame, y0 - 0.12, at - w / 2, y0 + h + 0.1, inner, proud);
-  box(at + w / 2, y0 - 0.12, at + w / 2 + frame, y0 + h + 0.1, inner, proud);
-  box(at - w / 2 - frame - 0.08, y0 - 0.17, at + w / 2 + frame + 0.08, y0, inner, outer + sign * 0.1);
-  box(at - w / 2 - frame, y0 + h, at + w / 2 + frame, y0 + h + 0.14, inner, proud);
+  // Jambs, sill and lintel, reveals included. Their faces stand 3 mm into the
+  // opening, proud of the brick's own reveals there.
+  box(at - w / 2 - frame, y0 - 0.12, at - w / 2 + 0.003, y0 + h + 0.1, inner, proud);
+  box(at + w / 2 - 0.003, y0 - 0.12, at + w / 2 + frame, y0 + h + 0.1, inner, proud);
+  box(at - w / 2 - frame - 0.08, y0 - 0.17, at + w / 2 + frame + 0.08, y0 + 0.003, inner, outer + sign * 0.1);
+  box(at - w / 2 - frame, y0 + h - 0.003, at + w / 2 + frame, y0 + h + 0.14, inner, proud);
   // The hood-mould that throws the rain clear, with its returned ends.
   box(at - w / 2 - frame - 0.14, y0 + h + 0.14, at + w / 2 + frame + 0.14, y0 + h + 0.22, outer, outer + sign * 0.11);
   for (const side of [-1, 1]) {
@@ -64,7 +65,8 @@ function stoneWindow(s, m, wall, o, outer, sign) {
       leaded(wall.axis, face - sign * 0.04, c, transom + 0.04, lightW, y0 + h - transom - 0.04);
     } else leaded(wall.axis, face - sign * 0.04, c, y0, lightW, h);
   }
-  if (transom) box(at - w / 2, transom - 0.04, at + w / 2, transom + 0.04, inner, face + sign * 0.03);
+  // 3 mm shallower each side than the mullions it crosses.
+  if (transom) box(at - w / 2, transom - 0.04, at + w / 2, transom + 0.04, inner + sign * 0.003, face + sign * 0.027);
 }
 
 /** An arched stone door case and a plank door standing open. */
@@ -121,14 +123,18 @@ function archedDoor(s, m, wall, o, outer, sign, swing = 1.65) {
 /** One wall of the ground storey: brick, stone dressings and doors, inside plaster. */
 function brickWall(s, m, wall) {
   const { skin, block } = s;
-  const y1 = U;
+  // 3 mm under the loft's floorboards, which run over the inner part of it.
+  const y1 = U - 0.003;
   {
     const outer = outerOf(wall),
       inner = outer === wall.a ? wall.b : wall.a,
       sign = Math.sign(outer - inner),
       middle = outer - sign * 0.22;
     skin(m.brick, wall.axis, wall.from, wall.to, outer, middle, 0, y1, wall.openings);
-    if (m.plaster) skin(m.plaster, wall.axis, wall.from, wall.to, middle, inner, 0, PUB.ceiling, wall.openings);
+    // The plaster stops 3 mm inside the walls its ends run into, short of
+    // their faces; only a return's end at the great room stands free.
+    const free = wall.id.endsWith("-return") ? 0 : 0.003;
+    if (m.plaster) skin(m.plaster, wall.axis, wall.from + free, wall.to - 0.003, middle, inner, 0, PUB.ceiling, wall.openings);
     // The stone plinth, stopping at the doors.
     const doors = (wall.openings || []).filter((o) => o.door || o.flue).sort((a, b) => a.at - b.at);
     let start = wall.from;
@@ -218,6 +224,19 @@ function studs(s, m, wall, outer, sign, y0, top, spacing, skipEnds = 0.25) {
   }
 }
 
+// The foot of each corner post of a frame wall.
+function cornerPosts(wall) {
+  const outer = outerOf(wall),
+    inner = outer === wall.a ? wall.b : wall.a,
+    plane = outer - Math.sign(outer - inner) * 0.1;
+  return [wall.from + 0.09, wall.to - 0.09].map((u) => along(wall, u, 0, plane));
+}
+
+// Where a wall along z meets one along x, each would stand its corner post a
+// centimetre off the other's, their chamfers in one plane: the post of the
+// wall along x stands for both.
+const postsAlongX = UPPER_WALLS.filter((w) => w.axis === "x").flatMap(cornerPosts);
+
 /** One wall of the upper storey's jettied frame: herringbone out, plaster in. */
 function frameWall(s, m, wall) {
   const { skin, timber } = s;
@@ -232,11 +251,19 @@ function frameWall(s, m, wall) {
     if (m.plaster) skin(m.plaster, wall.axis, wall.from, wall.to, middle, inner + sign * 0.02, y0, y1, wall.openings);
     const plane = outer - sign * 0.1,
       at = (u, v) => along(wall, u, v, plane);
-    // Sole plate, mid rail and wall plate; corner posts stand proud.
-    timber(m.oak, at(wall.from, y0 + 0.08), at(wall.to, y0 + 0.08), 0.17, 0.24);
-    timber(m.oak, at(wall.from, y1 - 0.08), at(wall.to, y1 - 0.08), 0.17, 0.26);
-    for (const u of [wall.from + 0.09, wall.to - 0.09])
-      timber(m.oak, at(u, y0), at(u, y1), 0.2, 0.26);
+    // Sole plate, mid rail and wall plate; corner posts stand proud. Inside,
+    // the plates' faces stand clear of the plaster and of the posts, studs and
+    // gable timbers they cross by more than two hewn timbers' wander: upright
+    // timbers run deeper than the plates in a wall along x, shallower in one
+    // along z. Outside, the plates stay 1.5 cm in from the wall's face.
+    const inside = wall.axis === "x" ? 0.197 : 0.215,
+      plate = (u, v) => along(wall, u, v, outer - (sign * (0.015 + inside)) / 2);
+    timber(m.oak, plate(wall.from, y0 + 0.08), plate(wall.to, y0 + 0.08), inside - 0.015, 0.24);
+    timber(m.oak, plate(wall.from, y1 - 0.08), plate(wall.to, y1 - 0.08), inside - 0.015, 0.26);
+    for (const [x, , z] of cornerPosts(wall)) {
+      if (wall.axis === "z" && postsAlongX.some(([px, , pz]) => Math.hypot(px - x, pz - z) < 0.05)) continue;
+      timber(m.oak, [x, y0, z], [x, y1, z], 0.2, 0.26);
+    }
     studs(s, m, wall, outer, sign, y0 + 0.14, () => y1 - 0.14, 0.46);
     for (const o of wall.openings || []) {
       if (!o.door) timberWindow(s, m, wall, o, outer, sign);
@@ -809,7 +836,8 @@ function* galleryFront(ground, upper, m, planters) {
   // The quilt aired over the rail in the centre bay.
   const quilt = ub(m.quilts[1], -0.5, rail - 0.62, f + 0.07, 0.5, rail + 0.05, f + 0.09);
   quilt.castShadow = true;
-  ub(m.quilts[1], -0.5, rail + 0.04, f - 0.09, 0.5, rail + 0.07, f + 0.09);
+  // The fold over the rail stands 3 mm proud of the two sides hanging from it.
+  ub(m.quilts[1], -0.503, rail + 0.04, f - 0.093, 0.503, rail + 0.07, f + 0.093);
   ub(m.quilts[1], -0.5, rail - 0.34, f - 0.09, 0.5, rail + 0.05, f - 0.07);
   // A fascia board carries the house's name along the gallery's eave.
   const sign = paintedMaterial(1536, 150, (c, w, h) => {

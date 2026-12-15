@@ -19,7 +19,8 @@ export function buildCounter(parts, surfaces, keep) {
   function panelledFront(x0, x1) {
     const w = x1 - x0,
       mid = (x0 + x1) / 2;
-    b(M.mahogany, mid, H / 2, (C.minZ + 0.42 + faceZ) / 2, w, H, faceZ - C.minZ - 0.42);
+    // 3 mm under the top that covers it.
+    b(M.mahogany, mid, (H - 0.003) / 2, (C.minZ + 0.42 + faceZ) / 2, w, H - 0.003, faceZ - C.minZ - 0.42);
     // Plinth, mid rail and frieze rail.
     rb(M.mahoganyDark, mid, 0.13, faceZ + 0.015, w, 0.26, 0.05, 0.012);
     rb(M.mahogany, mid, 1.3, faceZ + 0.018, w, 0.13, 0.05, 0.012);
@@ -44,7 +45,8 @@ export function buildCounter(parts, surfaces, keep) {
       z = C.minZ + 0.21;
     b(M.pine, mid, 0.06, z, w, 0.12, 0.42);
     for (const y of [0.56, 1.0]) b(M.pine, mid, y, z, w, 0.035, 0.42);
-    for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.round((x1 - x0) / 1.3)) b(M.pine, x, H / 2, z, 0.04, H - 0.1, 0.42);
+    // The uprights stand 3 mm back from the shelves' edges, front and back.
+    for (let x = x0; x <= x1 + 0.01; x += (x1 - x0) / Math.round((x1 - x0) / 1.3)) b(M.pine, x, H / 2, z, 0.04, H - 0.1, 0.414);
     // What collects down there: forms, ledgers, tins and spare string.
     for (const y of [0.1, 0.58, 1.02]) {
       let x = x0 + 0.08;
@@ -68,9 +70,9 @@ export function buildCounter(parts, surfaces, keep) {
   panelledFront(C.eastStart, P.halfW);
   backShelves(-P.halfW, C.westEnd);
   backShelves(C.eastStart, P.halfW);
-  // The ends where the flap's gap opens.
+  // The ends where the flap's gap opens, 3 mm proud of the shelves behind.
   for (const [x, dir] of [[C.westEnd, 1], [C.eastStart, -1]]) {
-    b(M.mahogany, x + dir * 0.012, H / 2, (C.minZ + faceZ) / 2, 0.03, H, faceZ - C.minZ);
+    b(M.mahogany, x + dir * 0.012, H / 2, (C.minZ - 0.003 + faceZ) / 2, 0.03, H, faceZ - C.minZ + 0.003);
     rb(M.mahoganyDark, x + dir * 0.02, 0.13, (C.minZ + faceZ) / 2, 0.03, 0.26, faceZ - C.minZ, 0.008);
   }
   // A brass foot rail on brackets along the public side.
@@ -304,7 +306,8 @@ export function buildCounter(parts, surfaces, keep) {
       s.castShadow = false;
     }
     glass.push(new T.CylinderGeometry(r, r, h, 18, 1, true).applyMatrix4(new T.Matrix4().makeTranslation(x, y + h / 2, shopZ)));
-    cyl(M.china, x, y + 0.004, shopZ, r, 0.012, r, root, 18).castShadow = false;
+    // The base stands 3 mm proud of the glass on it.
+    cyl(M.china, x, y + 0.004, shopZ, r + 0.003, 0.012, r + 0.003, root, 18).castShadow = false;
     cyl(M.brass, x, y + h + 0.03, shopZ, r + 0.012, 0.06, r + 0.012, root, 18);
     orb(M.brass, x, y + h + 0.075, shopZ, 0.03, 0.022, 0.03);
     decal(A.jarLabels[label], x, y + 0.2, shopZ + r + 0.004, 0.22, 0.095);

@@ -38,7 +38,8 @@ function floorAndFrame(s, m) {
   // Great posts under the well's corners, each with four arch braces.
   for (const [x, z] of GREAT_ROOM.posts) {
     timber(m.oakDark, [x, 0, z], [x, ceil + 0.02, z], 0.3, 0.3);
-    block(m.stone, x - 0.22, 0, z - 0.22, x + 0.22, 0.09, z + 0.22);
+    // 3 mm taller than the bar's skirting, which runs into one of them.
+    block(m.stone, x - 0.22, 0, z - 0.22, x + 0.22, 0.093, z + 0.22);
     for (const dx of [-1, 1]) {
       if (x + dx * 0.9 < well.minX - 0.2 || x + dx * 0.9 > well.maxX + 0.2) continue;
       timber(m.oakDark, [x + dx * 0.1, ceil - 0.92, z], [x + dx * 0.88, ceil - 0.1, z], 0.13, 0.14);
@@ -121,13 +122,16 @@ function inglenook(s, m, { time, shading }, props) {
     openH = h.openH,
     front = h.breastX;
   // The breast's brick either side of the opening and above the bressummer.
-  block(m.brick, front, 0, -h.halfZ, -inX, ceil, -open);
-  block(m.brick, front, 0, open, -inX, ceil, h.halfZ);
+  // The sides and the cheeks stand 3 mm into the opening, proud of the reveals
+  // the wall and the stack outside leave at its edges.
+  const side = open - 0.003;
+  block(m.brick, front, 0, -h.halfZ, -inX, ceil, -side);
+  block(m.brick, front, 0, side, -inX, ceil, h.halfZ);
   block(m.brick, front, openH + 0.3, -open, -inX, ceil, open);
   // Inside the fireplace: fireback in herringbone, cheeks and floor of soot.
   block(m.fireback, h.backX, 0, -open, h.backX + 0.04, openH + 0.5, open);
-  block(m.brick, h.backX, 0, -open - 0.3, -inX, openH + 0.7, -open);
-  block(m.brick, h.backX, 0, open, -inX, openH + 0.7, open + 0.3);
+  block(m.brick, h.backX, 0, -open - 0.3, -inX, openH + 0.7, -side);
+  block(m.brick, h.backX, 0, side, -inX, openH + 0.7, open + 0.3);
   block(m.soot, h.backX, openH + 0.28, -open, -inX, openH + 0.7, open);
   const floor = block(m.soot, h.backX, 0, -open, front, 0.02, open);
   floor.castShadow = false;
@@ -265,7 +269,8 @@ function theBar(s, m, props) {
   // The carcase and top.
   block(m.oakDark, b.minX, 0, b.minZ + 0.1, b.maxX, counterTop - 0.05, b.maxZ - 0.03);
   block(m.oakDark, b.returnMinX, 0, b.returnMinZ, b.minX, counterTop - 0.05, b.maxZ - 0.03);
-  block(m.tabletop, b.minX - 0.04, counterTop - 0.05, b.minZ, b.maxX, counterTop, b.maxZ + 0.04);
+  // The front's top starts where the return's ends, so the two never overlap.
+  block(m.tabletop, b.minX, counterTop - 0.05, b.minZ, b.maxX, counterTop, b.maxZ + 0.04);
   block(m.tabletop, b.returnMinX - 0.04, counterTop - 0.05, b.returnMinZ - 0.04, b.minX, counterTop, b.maxZ + 0.04);
   // Linenfold panels across the front.
   const front = b.maxZ - 0.01,
@@ -424,7 +429,10 @@ function staircase(s, m) {
   for (let i = 0; i < b.risers; i++) {
     const z = b.bottomZ - i * run;
     const treadTop = rise * (i + 1);
-    block(m.oakWarm, b.minX, treadTop - 0.04, z - run - 0.015, b.maxX, treadTop, z);
+    // Each tread runs 1.5 cm under the next riser; the top one stops at the
+    // well's edge, where the loft's boards carry on at the same height.
+    const under = i === b.risers - 1 ? 0 : 0.015;
+    block(m.oakWarm, b.minX, treadTop - 0.04, z - run - under, b.maxX, treadTop, z);
     block(m.oakDark, b.minX + 0.02, treadTop - rise, z - 0.02, b.maxX - 0.02, treadTop - 0.04, z);
   }
   // Closed string on the wall and an open, moulded one to the room.
@@ -526,7 +534,8 @@ function furnishing(s, m, props) {
     props.chair(q.x + dx, q.z + dz, turn);
   props.candlestick(q.x, 0.78, q.z);
   for (const [i, [dx, dz]] of [[-0.22, 0.2], [-0.16, 0.24], [-0.1, 0.2], [0.2, -0.22], [0.26, -0.18]].entries()) {
-    const card = box(s.mat(i % 3 ? "#e9dfc6" : "#b6523a", 0.8), q.x + dx, 0.785, q.z + dz, 0.06, 0.003, 0.09, 0);
+    // Each card lies 2 mm above the last, where they overlap.
+    const card = box(s.mat(i % 3 ? "#e9dfc6" : "#b6523a", 0.8), q.x + dx, 0.785 + i * 0.002, q.z + dz, 0.06, 0.003, 0.09, 0);
     card.rotation.y = i * 0.6;
   }
   props.tankard(q.x - 0.26, 0.78, q.z - 0.2, 1);

@@ -37,8 +37,9 @@ export function buildSorting(parts, surfaces, keep) {
   b(M.holeBack, midX, (f.bottom + top) / 2, wallFace + 0.02, width, top - f.bottom, 0.04);
   for (let col = 0; col <= f.cols; col++)
     b(M.pine, f.minX + col * f.cell, (f.bottom + top) / 2, midZ + 0.01, 0.024, top - f.bottom, depth - 0.02);
+  // The shelves' edges sit 3 mm back from the divisions'.
   for (let row = 0; row <= f.rows; row++)
-    b(M.pine, midX, f.bottom + row * f.rowH, midZ + 0.01, width, 0.024, depth - 0.02);
+    b(M.pine, midX, f.bottom + row * f.rowH, midZ + 0.01, width, 0.024, depth - 0.026);
   // Each row's label strip along its shelf's edge.
   for (let row = 0; row < f.rows; row++) {
     const y = top - (row + 1) * f.rowH + 0.02;
@@ -139,9 +140,11 @@ export function buildSorting(parts, surfaces, keep) {
   const tray = group(-2.0, deck, -1.62, -0.04);
   b(M.wicker, 0, 0.05, -0.17, 0.62, 0.1, 0.02, tray);
   b(M.wicker, 0, 0.05, 0.17, 0.62, 0.1, 0.02, tray);
-  b(M.wicker, -0.31, 0.05, 0, 0.02, 0.1, 0.36, tray);
-  b(M.wicker, 0.31, 0.05, 0, 0.02, 0.1, 0.36, tray);
-  b(M.wicker, 0, 0.008, 0, 0.62, 0.012, 0.36, tray);
+  // The ends stand 3 mm proud of the sides' faces and tops; the bottom stops
+  // 3 mm inside the sides' faces.
+  b(M.wicker, -0.31, 0.05, 0, 0.02, 0.106, 0.366, tray);
+  b(M.wicker, 0.31, 0.05, 0, 0.02, 0.106, 0.366, tray);
+  b(M.wicker, 0, 0.008, 0, 0.62, 0.012, 0.354, tray);
   for (let i = 0; i < 16; i++) {
     const letter = b(tones[Math.floor(random() * 4)], -0.26 + i * 0.034, 0.095, range(-0.012, 0.012), 0.022, 0.15, 0.28, tray);
     letter.rotation.z = range(-0.14, 0.14);
@@ -170,7 +173,8 @@ export function buildSorting(parts, surfaces, keep) {
   // The banker's lamp, its green shade over the ledger.
   const lampX = -3.1,
     lampZ = -1.72;
-  cyl(M.brass, lampX, deck + 0.02, lampZ, 0.1, 0.04, 0.08, root, 14);
+  // Its foot stands on the ledger's edge, 3 mm over the page.
+  cyl(M.brass, lampX, deck + 0.023, lampZ, 0.1, 0.046, 0.08, root, 14);
   rod(M.brass, [lampX, deck, lampZ], [lampX, deck + 0.42, lampZ], 0.012, 6);
   rod(M.brass, [lampX, deck + 0.42, lampZ], [lampX, deck + 0.42, lampZ + 0.12], 0.01, 6);
   const lampShade = cyl(M.shade, lampX, deck + 0.42, lampZ + 0.12, 0.09, 0.42, 0.09, root, 12);
@@ -255,7 +259,8 @@ export function buildSorting(parts, surfaces, keep) {
   b(M.mahoganyDark, dx, (1.35 + shelfTop) / 2, backZ, dw, shelfTop - 1.35, 0.03);
   for (const x of [dr.minX, dr.maxX]) b(M.mahogany, x, (1.35 + shelfTop) / 2, backZ + 0.15, 0.05, shelfTop - 1.35, 0.3);
   const shelfYs = [1.94, 2.52, 3.04];
-  for (const y of shelfYs) b(M.mahogany, dx, y, backZ + 0.15, dw, 0.035, 0.3);
+  // 3 mm in from the sides' edges, front and back.
+  for (const y of shelfYs) b(M.mahogany, dx, y, backZ + 0.15, dw, 0.035, 0.294);
   rb(M.mahoganyDark, dx, shelfTop + 0.03, backZ + 0.17, dw + 0.14, 0.08, 0.38, 0.016);
   const shelfZ = backZ + 0.17;
   // On the ledge: brown-paper rolls, balls of string and sealing wax.

@@ -218,7 +218,8 @@ export function createParts(name, M, sheet, floorY = 0) {
   }
   function bookcase(x, z, turn, w, h, d, shelves, wood = M.darkOak, p = base, fill = true) {
     const g = group(x, 0, z, turn, p);
-    for (const s of [-1, 1]) box(wood, (s * (w - 0.03)) / 2, h / 2, 0, 0.03, h, d, 0, g);
+    // The sides stand 3 mm proud of the back and the plinth they close.
+    for (const s of [-1, 1]) box(wood, (s * (w - 0.024)) / 2, h / 2, 0, 0.03, h, d, 0, g);
     box(wood, 0, h / 2, -d / 2 + 0.008, w, h, 0.016, 0, g);
     box(wood, 0, h + 0.012, 0.012, w + 0.05, 0.04, d + 0.04, 0.006, g);
     box(wood, 0, 0.05, 0.005, w, 0.1, d + 0.01, 0, g);

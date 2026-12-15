@@ -218,7 +218,8 @@ export function buildKitchen(parts, surfaces, keep) {
     pz = (P.minZ + P.maxZ) / 2,
     plen = P.maxZ - P.minZ,
     px = -K.halfW + P.depth / 2;
-  for (const z of [P.minZ + 0.03, P.maxZ - 0.03]) b(M.pine, px, 1.9, z, P.depth, 3.8, 0.05);
+  // The ends stand 3 mm proud of the shelves' front edges.
+  for (const z of [P.minZ + 0.03, P.maxZ - 0.03]) b(M.pine, px + 0.0015, 1.9, z, P.depth + 0.003, 3.8, 0.05);
   b(M.pine, -K.halfW + 0.02, 1.9, pz, 0.03, 3.8, plen);
   const jamTones = ["#a0212e", "#5c2a4a", "#9cae5a", "#3a1f2e", "#d39a3c", "#efd36a", "#d9822b", "#c2506b", "#6b2a4a"];
   const jamLabels = SIGNS.jams.map((name) =>
@@ -271,8 +272,10 @@ export function buildKitchen(parts, surfaces, keep) {
     rkw = Rk.maxX - Rk.minX,
     rkx = (Rk.minX + Rk.maxX) / 2,
     rkz = K.back + Rk.depth / 2;
-  for (const x of [Rk.minX + 0.1, Rk.maxX - 0.1]) b(M.pine, x, Rk.height / 2, rkz, 0.08, Rk.height, Rk.depth - 0.1);
-  b(M.pine, rkx, 0.3, rkz, rkw - 0.1, 0.04, Rk.depth - 0.1);
+  // The legs stop 3 mm under the top, and the shelf between them is 3 mm
+  // shallower each side than they are.
+  for (const x of [Rk.minX + 0.1, Rk.maxX - 0.1]) b(M.pine, x, (Rk.height - 0.003) / 2, rkz, 0.08, Rk.height - 0.003, Rk.depth - 0.1);
+  b(M.pine, rkx, 0.3, rkz, rkw - 0.1, 0.04, Rk.depth - 0.106);
   rb(M.pine, rkx, Rk.height - 0.03, rkz, rkw, 0.06, Rk.depth, 0.012);
   for (let i = 0; i < 4; i++) cyl(M.sack, Rk.minX + 0.45 + i * 0.36, 0.5, rkz, 0.15, 0.36, 0.15, root, 14);
   // Two wire racks of scones and a lattice pie, and a bread crock.
