@@ -60,7 +60,7 @@ const FLOOR_LAMPS = {
 
 const GROUND_ZONES = new Set(["hall", "breakfast", "sitting", "kitchen"]);
 
-export function createThistledownRoom() {
+export function createThistledownRoom({ shading }) {
   const scene = new T.Scene();
   scene.background = new T.Color("#9dbfd2");
   // The view from the windows closes in with the evening; indoors stays clear.
@@ -121,25 +121,7 @@ export function createThistledownRoom() {
   const skyColors = { top: { value: DAY.sky.clone() }, bottom: { value: DAY.horizon.clone() } };
   const sky = new T.Mesh(
     new T.SphereGeometry(55, 24, 12),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: skyColors,
-      vertexShader: /* glsl */ `
-        varying float h;
-        void main() {
-          h = normalize(position).y;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 top;
-        uniform vec3 bottom;
-        varying float h;
-        void main() {
-          gl_FragColor = vec4(mix(bottom, top, smoothstep(-0.02, 0.42, h)), 1.0);
-        }`,
-    }),
+    shading.gradientSky(skyColors, -0.02, 0.42),
   );
   sky.frustumCulled = false;
   sky.renderOrder = -1;

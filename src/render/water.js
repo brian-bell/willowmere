@@ -158,6 +158,13 @@ export function createWaterSystem(scene, { quality = "high", sun }) {
     frames++;
   }
 
+  /** Starts over from still water, for a renderer that takes the place of a lost one. */
+  function restore() {
+    surface.restore();
+    for (const body of bodies)
+      Object.assign(body, { still: true, reflectionReady: false, lastReflection: -Infinity });
+  }
+
   function setQuality(value) {
     if (pools.setQuality(value)) for (const body of bodies) allocate(body);
   }
@@ -201,6 +208,7 @@ export function createWaterSystem(scene, { quality = "high", sun }) {
       if (!disposed) pools.update(dt);
     },
     render,
+    restore,
     excludeFromCaptures: pools.excludeFromCaptures,
     excludeFromFarCaptures: pools.excludeFromFarCaptures,
     setFarCaptures: pools.setFarCaptures,

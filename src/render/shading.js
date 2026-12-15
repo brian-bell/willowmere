@@ -58,8 +58,8 @@ import {
   viewportSize,
 } from "three/tsl";
 
-/** A builder's clock (an object whose `value` it moves on), as a uniform. */
-const clock = (time) =>
+/** A builder's clock, or anything else whose `value` it moves on, as a uniform. */
+export const clock = (time) =>
   uniform(0)
     .setGroup(renderGroup)
     .onRenderUpdate(() => time.value);
@@ -225,31 +225,43 @@ function leafy(cells, open) {
 }
 
 /**
- * Points as small squares, because WebGPU draws a point one pixel wide whatever
- * its size. They shrink with distance as WebGLRenderer's do, and never below a
- * pixel.
+ * A square for each point of `geometry`, for a material that stands it at the
+ * attribute `place` and takes the point's other attributes by their names.
+ * WebGPU draws a point one pixel wide whatever its size.
  */
+export function squares(geometry, material) {
+  const each = new InstancedBufferGeometry().copy(new PlaneGeometry());
+  for (const [name, { array, itemSize }] of Object.entries(geometry.attributes)) {
+    const instanced = new InstancedBufferAttribute(array, itemSize);
+    each.setAttribute(name === "position" ? "place" : name, instanced);
+    // A builder that moves its points moves the squares with them.
+    geometry.setAttribute(name, instanced);
+  }
+  each.instanceCount = geometry.attributes.position.count;
+  // Worked out when they are first drawn, once a builder has placed them.
+  each.computeBoundingSphere = () => {
+    geometry.computeBoundingSphere();
+    each.boundingSphere = geometry.boundingSphere;
+  };
+  const mesh = new Mesh(each, material);
+  // What it stands for, which src/game/fingerprint.js prints.
+  mesh.userData.points = geometry;
+  return mesh;
+}
+
+/** Points that shrink with distance as WebGLRenderer's do, and never below a pixel. */
 function points(geometry, material) {
-  const squares = new InstancedBufferGeometry().copy(new PlaneGeometry()),
-    { position } = geometry.attributes,
-    sized = new PointsNodeMaterial().copy(material),
+  const sized = new PointsNodeMaterial().copy(material),
     place = attribute("place", "vec3"),
     away = modelViewMatrix.mul(vec4(place, 1)).z.negate(),
     // Pixels of the screen for each metre; a view without perspective, whose
     // matrix ends in 1, takes the size in pixels as it is. The material's own
     // attenuation would settle which of the two for every camera by the first.
     scale = mix(viewportSize.y.div(screenDPR).div(2).div(away), 1, cameraProjectionMatrix.element(3).w);
-  squares.setAttribute("place", new InstancedBufferAttribute(position.array, 3));
-  squares.instanceCount = position.count;
-  geometry.computeBoundingSphere();
-  squares.boundingSphere = geometry.boundingSphere;
   sized.positionNode = place;
   sized.sizeAttenuation = false;
   sized.sizeNode = max(materialPointSize.mul(scale), screenDPR.reciprocal());
-  const mesh = new Mesh(squares, sized);
-  // What it stands for, which src/game/fingerprint.js prints.
-  mesh.userData.points = geometry;
-  return mesh;
+  return squares(geometry, sized);
 }
 
 export const tslShading = {

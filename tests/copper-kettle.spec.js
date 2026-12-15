@@ -4,6 +4,7 @@ import { KETTLE_NOTES, KETTLE_POINTS, KETTLE_SIGNS, LOAF_NOTE } from "../src/con
 import { FIXTURES, KETTLE as K, answersFrom, kettleColliders, kettleLayout, spaceAt } from "../src/copper-kettle/layout.js";
 import { hazelHasLoaf } from "../src/game/market.js";
 import { MARKET, marketColliders } from "../src/regions/market-layout.js";
+import { testOnEach } from "./pages.js";
 
 // Flood-fills the floor from the door with the room's own walker and colliders.
 function walkable() {
@@ -108,8 +109,8 @@ test("the door, the bay, the east window and the stack are where they are outsid
 const inside = (page) => page.evaluate(() => window.__willowmere.getInterior());
 const place = (page, pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
 const frame = (page) => page.evaluate(() => new Promise(requestAnimationFrame));
-async function openRoom(page, url = "/?interior=copper-kettle&resolution=fixed") {
-  await page.goto(url);
+async function openRoom(page, address) {
+  await page.goto(`${address}interior=copper-kettle&resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
   await frame(page);
 }
@@ -125,11 +126,11 @@ async function press(page, id, x, z) {
   await frame(page);
 }
 
-test("the tea room opens, rings you in, and its fittings answer", async ({ page }) => {
+testOnEach("the tea room opens, rings you in, and its fittings answer", async ({ page, address }) => {
   test.setTimeout(240000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await openRoom(page);
+  await openRoom(page, address);
   await expect(page.locator("#bakery-view")).toHaveAttribute("aria-label", "Inside the Copper Kettle tea room");
   await expect(page.locator("#bakery-note span")).toHaveText("A BELL OVER THE DOOR");
   // Nothing delivered yet, so no loaf on the board.
@@ -164,7 +165,7 @@ test("the tea room opens, rings you in, and its fittings answer", async ({ page 
   expect(errors).toEqual([]);
 });
 
-test("Finn's loaf is on the counter once Hazel has had it", async ({ page }) => {
+testOnEach("Finn's loaf is on the counter once Hazel has had it", async ({ page, address }) => {
   test.setTimeout(240000);
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -172,7 +173,7 @@ test("Finn's loaf is on the counter once Hazel has had it", async ({ page }) => 
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [], deliveries: { carrying: ["bram"], made: 1, rounds: 0, last: 0 } }),
     );
   });
-  await openRoom(page);
+  await openRoom(page, address);
   expect((await inside(page)).loaf).toBe(true);
   await press(page, "loaf", -5.4, 0.5);
   await expect(page.locator("#bakery-note span")).toHaveText(LOAF_NOTE.title);
@@ -182,7 +183,7 @@ test("the thumbstick walks you round the tea room on a touch screen", async ({ b
   test.setTimeout(240000);
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
   const page = await context.newPage();
-  await openRoom(page, "/?interior=copper-kettle&resolution=fixed&touch=1");
+  await openRoom(page, "/?touch=1&");
   await expect(page.locator("html")).toHaveClass(/touch/);
   const before = (await inside(page)).position;
   // Hold the lower left of the screen and lean forward.
@@ -236,9 +237,9 @@ test("the door on the lane opens the room, and lets you back out where you came 
   expect(errors).toEqual([]);
 });
 
-test("the Copper Kettle keeps the rooms' budget, with its shadow map cached", async ({ page }) => {
+testOnEach("the Copper Kettle keeps the rooms' budget, with its shadow map cached", async ({ page, address }) => {
   test.setTimeout(240000);
-  await openRoom(page);
+  await openRoom(page, address);
   const sample = () =>
     page.evaluate(async () => {
       const values = [];

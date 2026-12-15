@@ -22,32 +22,15 @@ const DUSK = {
 };
 
 /**
- * Lights `scene` for the pub, with `glass` as its window material.
+ * Lights `scene` for the pub, with `glass` as its window material; `shading`
+ * draws its sky (src/room-shading.js).
  * `reach` is how far the eye sees: the fog closes and the sky hangs inside it.
  */
-export function createPubSetting(scene, glass, { reach = 118, shadowSize = 4096, shadowReach = 21 } = {}) {
+export function createPubSetting(scene, glass, { shading, reach = 118, shadowSize = 4096, shadowReach = 21 }) {
   const skyColors = { top: { value: new T.Color() }, bottom: { value: new T.Color() } };
   const sky = new T.Mesh(
     new T.SphereGeometry(reach * 0.95, 24, 12),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      fog: false,
-      uniforms: skyColors,
-      vertexShader: /* glsl */ `
-        varying float h;
-        void main() {
-          h = normalize(position).y;
-          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        }`,
-      fragmentShader: /* glsl */ `
-        uniform vec3 top;
-        uniform vec3 bottom;
-        varying float h;
-        void main() {
-          gl_FragColor = vec4(mix(bottom, top, smoothstep(-0.02, 0.5, h)), 1.0);
-        }`,
-    }),
+    shading.gradientSky(skyColors, -0.02, 0.5),
   );
   sky.frustumCulled = false;
   sky.renderOrder = -1;

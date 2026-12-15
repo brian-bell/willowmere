@@ -13,53 +13,6 @@ const rearIn = -(halfD - wall);
 const frontIn = halfD - wall;
 const ceil = PUB.ceiling;
 
-// The flame: three crossed sheets, each a noise-torn teardrop that rises.
-function flameMaterial(uniforms) {
-  return new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    blending: T.AdditiveBlending,
-    uniforms: { time: uniforms.time, seed: { value: 0 } },
-    vertexShader: /* glsl */ `
-      varying vec2 vUv;
-      void main() {
-        vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-      }`,
-    fragmentShader: /* glsl */ `
-      uniform float time;
-      uniform float seed;
-      varying vec2 vUv;
-      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-      float noise(vec2 p) {
-        vec2 i = floor(p), f = fract(p);
-        f = f * f * (3.0 - 2.0 * f);
-        return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x),
-                   mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y);
-      }
-      float fbm(vec2 p) {
-        return 0.55 * noise(p) + 0.3 * noise(p * 2.1) + 0.15 * noise(p * 4.3);
-      }
-      void main() {
-        vec2 uv = vUv;
-        float t = time * 1.5 + seed * 7.0;
-        float torn = fbm(vec2(uv.x * 4.0 + seed * 3.0, uv.y * 2.8 - t * 1.6));
-        float sway = (fbm(vec2(uv.y * 1.6 - t * 0.7, seed)) - 0.5) * uv.y * 0.55;
-        float x = abs(uv.x - 0.5 + sway) * 2.0;
-        float width = (1.0 - pow(uv.y, 1.35)) * (0.72 + torn * 0.5);
-        float body = smoothstep(width, width - 0.34, x);
-        float fade = smoothstep(0.0, 0.05, uv.y);
-        float cut = smoothstep(0.1, 0.5, torn + (1.0 - uv.y) * 0.62);
-        float a = body * fade * cut;
-        vec3 outer = vec3(0.85, 0.22, 0.03);
-        vec3 inner = vec3(1.7, 0.95, 0.28);
-        vec3 c = mix(outer, inner, smoothstep(0.34, 0.95, body * (1.0 - uv.y * 0.65)));
-        gl_FragColor = vec4(c * a, a);
-      }`,
-  });
-}
-
 /** Floors, plaster details, the ceiling frame and the great posts. */
 function floorAndFrame(s, m) {
   const { block, timber, sheet } = s;
@@ -161,7 +114,7 @@ function ceiling(s, m) {
 }
 
 /** The inglenook: brick breast, oak bressummer, crane and pot, a real fire. */
-function inglenook(s, m, uniforms, props) {
+function inglenook(s, m, { time, shading }, props) {
   const { block, timber, bar, cyl, box, torus, orb, mesh, group, range } = s,
     h = hearth,
     open = h.openHalfZ,
@@ -211,7 +164,7 @@ function inglenook(s, m, uniforms, props) {
     o.castShadow = false;
   }
   log([-6.95, 0.17, -0.5], [-6.9, 0.17, 0.5], 0.085, m.ember);
-  // The fire.
+  // The fire: three crossed sheets to a tongue.
   const fire = new T.Group();
   fire.position.set(-6.95, 0.14, 0);
   s.root.add(fire);
@@ -226,9 +179,7 @@ function inglenook(s, m, uniforms, props) {
   ];
   tongues.forEach(([z, x, w, tall], i) => {
     for (const turn of [Math.PI / 2, Math.PI / 2 + 0.8, Math.PI / 2 - 0.8]) {
-      const material = flameMaterial(uniforms);
-      material.uniforms.seed.value = i + turn;
-      const sheet = new T.Mesh(new T.PlaneGeometry(w, tall), material);
+      const sheet = new T.Mesh(new T.PlaneGeometry(w, tall), shading.hearthFlame(time, i + turn));
       sheet.position.set(x, tall / 2, z);
       sheet.rotation.y = turn;
       sheet.renderOrder = 3;
@@ -742,12 +693,15 @@ function furnishing(s, m, props) {
   return tableCandles;
 }
 
-/** Builds the great room into `s`; returns what the study animates. */
-export function buildGreatRoom(s, upper, m, uniforms) {
+/**
+ * Builds the great room into `s`, its fire burning by `fire`: a clock and the
+ * shading that draws it. Returns what the study animates.
+ */
+export function buildGreatRoom(s, upper, m, fire) {
   const props = createProps(s, m);
   floorAndFrame(s, m);
   ceiling(upper, m);
-  const flames = inglenook(s, m, uniforms, props);
+  const flames = inglenook(s, m, fire, props);
   theBar(s, m, props);
   staircase(s, m);
   furnishing(s, m, props);

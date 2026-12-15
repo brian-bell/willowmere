@@ -1,7 +1,7 @@
 import { QUESTS, journalEntries } from "../content/journal.js";
 
-// The village's HTML overlay: toasts, the quest card and inventory, the
-// conversation box, the journal and the modal dialogs.
+// The village's HTML overlay: the quest card and inventory, the conversation
+// box, the journal and the modal dialogs.
 
 const $ = (s) => document.querySelector(s),
   $$ = (s) => [...document.querySelectorAll(s)];
@@ -15,16 +15,9 @@ const MODALS = { journal: "journal", "settings-dialog": "pause" };
  * Focus returns to `canvas` when they close.
  */
 export function createHud({ canvas, state, states, events }) {
-  let toastTimeout,
-    dialogue = null,
+  let dialogue = null,
     welcomeDone,
     retireTimeout;
-  function toast(message) {
-    $("#toast").textContent = message;
-    $("#toast").classList.add("show");
-    clearTimeout(toastTimeout);
-    toastTimeout = setTimeout(() => $("#toast").classList.remove("show"), 3600);
-  }
   function updateUI() {
     const complete = Object.values(state.quests).every(Boolean);
     $("#game").classList.toggle("quest-complete", complete);
@@ -130,7 +123,6 @@ export function createHud({ canvas, state, states, events }) {
     }
   }
   return {
-    toast,
     updateUI,
     openModal,
     closeModal,

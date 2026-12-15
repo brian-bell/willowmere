@@ -8,8 +8,13 @@ import { ACESFilmicToneMapping, PCFShadowMap, WebGPURenderer } from "three/webgp
  * `?backend=webgl` takes the WebGL 2 backend even where WebGPU works (for tests
  * and benchmarks), and `?inspector` opens the Three.js Inspector on a
  * development server.
+ *
+ * A browser can take a page's graphics away at any time, when the computer
+ * wakes or its driver restarts, and everything drawn into them goes too. Three's
+ * renderer stops for good then, so a new one takes its place on the same canvas:
+ * `onRemade(renderer)` takes it up, or `onGone(error)` hears that there is none.
  */
-export async function createRenderer(options) {
+export async function createRenderer(options, { onRemade, onGone } = {}) {
   const query = new URLSearchParams(location.search);
   const renderer = new WebGPURenderer({
     powerPreference: "high-performance",
@@ -25,6 +30,22 @@ export async function createRenderer(options) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
   renderer.toneMapping = ACESFilmicToneMapping;
+  if (onRemade)
+    renderer.onDeviceLost = async ({ api }) => {
+      // A canvas keeps its WebGL context, and draws again once that is back.
+      const back =
+        api === "WebGL" &&
+        new Promise((done) =>
+          renderer.domElement.addEventListener("webglcontextrestored", done, { once: true }),
+        );
+      try {
+        await renderer.dispose();
+        await back;
+        await onRemade(await createRenderer(options, { onRemade, onGone }));
+      } catch (error) {
+        onGone(error);
+      }
+    };
   return renderer;
 }
 

@@ -2,10 +2,11 @@ import * as T from "three";
 import { createCat } from "./cats.js";
 import { createRoomKit } from "./interior-kit.js";
 import { BAKERY_POINTS, BAKERY_ROOM } from "./content/bakery.js";
+import { createPaper } from "./paper.js";
 
 // An authored, deterministic set: all materials and objects are made locally.
 // Static props are merged by material after dressing; moving details stay separate.
-export function createBakery() {
+export function createBakery({ shading }) {
   const scene = new T.Scene();
   scene.background = new T.Color("#253b38");
   const root = new T.Group();
@@ -445,29 +446,10 @@ export function createBakery() {
       oven,
     );
   }
-  const flameMaterial = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    blending: T.AdditiveBlending,
-    uniforms: { time: { value: 0 } },
-    vertexShader: `varying vec2 vUv; void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `
-      varying vec2 vUv; uniform float time;
-      float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-      float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x),f.y);}
-      void main(){
-        vec2 p=vUv; float n=noise(vec2(p.x*7.,p.y*4.-time*1.8))*.65+noise(vec2(p.x*16.,p.y*7.-time*3.))*.35;
-        float envelope=pow(max(0.,1.-abs(p.x-.5)*1.95),.5);
-        float heat=envelope*(1.-p.y)-n*.55;
-        float alpha=smoothstep(.04,.22,heat)*smoothstep(0.,.1,p.y);
-        vec3 color=mix(vec3(1.,.16,.015),vec3(2.4,1.6,.5),smoothstep(.22,.6,heat));
-        gl_FragColor=vec4(color,alpha*.92);
-      }`,
-  });
+  const flameTime = { value: 0 };
   const flame = mesh(
     new T.PlaneGeometry(1.8, 1.12),
-    flameMaterial,
+    shading.ovenFlame(flameTime),
     0,
     2.04,
     1.47,
@@ -529,9 +511,7 @@ export function createBakery() {
   const windowGroup = group(0.0, 2.05, -5.34);
   arch(walnut, 0, -0.12, -0.03, 3.65, 3.7, 0.2, windowGroup);
   arch(brass, 0, -0.025, 0.18, 3.35, 3.44, 0.035, windowGroup);
-  const skyCanvas = document.createElement("canvas");
-  skyCanvas.width = 512;
-  skyCanvas.height = 640;
+  const skyCanvas = createPaper(512, 640);
   const sky = skyCanvas.getContext("2d"),
     sg = sky.createLinearGradient(0, 0, 0, 640);
   sg.addColorStop(0, "#85b6b1");
@@ -834,7 +814,6 @@ export function createBakery() {
   box(teal, 0, 0.5, 0, 1.15, 0.75, 2.0, 0.06, bench);
   box(mat("#b78257"), 0, 0.94, 0, 1.2, 0.2, 2.02, 0.1, bench);
   const cinnamon = createCat(
-    T,
     {
       fur: "#bf824d",
       stripe: "#925b37",
@@ -1404,8 +1383,7 @@ export function createBakery() {
   );
   pot(7.15, 0.17, 4.88, 0.42);
   // Grounding shadows under the set and small soft contacts under the furniture.
-  const shadowCanvas = document.createElement("canvas");
-  shadowCanvas.width = shadowCanvas.height = 128;
+  const shadowCanvas = createPaper(128, 128);
   const sc = shadowCanvas.getContext("2d"),
     gradient = sc.createRadialGradient(64, 64, 2, 64, 64, 64);
   gradient.addColorStop(0, "rgba(9,19,16,.5)");
@@ -1440,15 +1418,9 @@ export function createBakery() {
   floor.rotation.x = -Math.PI / 2;
   floor.castShadow = false;
   floor.receiveShadow = false;
-  const groundShadow = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 vUv;void main(){vec2 p=(vUv-.5)*2.;float r=dot(p,p);float dither=fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)/255.;float a=exp(-r*3.5)*.5*(1.-smoothstep(.65,1.,r));gl_FragColor=vec4(.025,.06,.045,max(0.,a-dither));}`,
-  });
   const setShadow = mesh(
     new T.PlaneGeometry(25, 21),
-    groundShadow,
+    shading.groundShade(),
     0,
     -0.825,
     0,
@@ -1482,8 +1454,7 @@ export function createBakery() {
   windowLight.target.position.set(-0.2, 0, 3.5);
   scene.add(windowLight, windowLight.target);
   // Window-shaped sunlight breaks up the floor and makes the light feel motivated.
-  const goboCanvas = document.createElement("canvas");
-  goboCanvas.width = goboCanvas.height = 512;
+  const goboCanvas = createPaper(512, 512);
   const gc = goboCanvas.getContext("2d");
   gc.fillStyle = "#fff";
   gc.fillRect(0, 0, 512, 512);
@@ -1494,15 +1465,8 @@ export function createBakery() {
   windowLight.castShadow = true;
   windowLight.shadow.mapSize.set(1024, 1024);
   windowLight.shadow.bias = -0.0002;
-  const rayMaterial = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    blending: T.AdditiveBlending,
-    uniforms: { strength: { value: 0.035 } },
-    vertexShader: `varying vec2 vUv;void main(){vUv=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `varying vec2 vUv;uniform float strength;void main(){float edge=pow(max(0.,1.-abs(vUv.x-.5)*2.),2.);float end=smoothstep(0.,.12,vUv.y)*(1.-smoothstep(.6,1.,vUv.y));gl_FragColor=vec4(1.,.79,.43,edge*end*strength);}`,
-  });
+  const rayStrength = { value: 0.035 },
+    rayMaterial = shading.windowRays(rayStrength);
   for (const x of [-1.05, 0, 1.05]) {
     const geo = new T.BufferGeometry();
     geo.setAttribute(
@@ -1543,7 +1507,7 @@ export function createBakery() {
     dustPositions[i * 3 + 2] = range(-4.9, 4.9);
   }
   dustGeo.setAttribute("position", new T.BufferAttribute(dustPositions, 3));
-  const dust = new T.Points(
+  const dust = shading.points(
     dustGeo,
     new T.PointsMaterial({
       color: "#ffe5ac",
@@ -1597,7 +1561,7 @@ export function createBakery() {
     update(time, motion, { dt }) {
       const t = motion ? time : 0,
         k = 1 - Math.exp(-dt * 3.7);
-      flameMaterial.uniforms.time.value = t;
+      flameTime.value = t;
       steam.rotation.y = t * 0.25;
       steamMat.opacity = 0.12 + Math.sin(t * 0.8) * 0.04;
       fireLight.intensity = 18 + Math.sin(t * 4) * 1.8 + Math.sin(t * 7) * 1.2;
@@ -1621,7 +1585,7 @@ export function createBakery() {
       windowMat.emissiveIntensity = night ? 0.16 : 0.42;
       windowMat.color.set(night ? "#7398a9" : "#e5efc9");
       windowLight.intensity = night ? 22 : 150;
-      rayMaterial.uniforms.strength.value = night ? 0.012 : 0.035;
+      rayStrength.value = night ? 0.012 : 0.035;
       pendants.forEach((l) => (l.intensity = night ? 28 : 15));
       scene.background.lerp(new T.Color(mix ? "#15282d" : "#253b38"), k);
       floor.material.color.copy(scene.background);

@@ -1,5 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createPaper } from "./paper.js";
 import { glslShading } from "./scenery-shading.js";
 
 const TAU = Math.PI * 2;
@@ -49,9 +50,7 @@ function leafGeometry(widths = [0, 0.31, 0.25, 0], length = 1) {
 }
 
 function barkTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 256;
-  canvas.height = 512;
+  const canvas = createPaper(256, 512);
   const ctx = canvas.getContext("2d"),
     rand = random(718);
   ctx.fillStyle = "#99846b";
@@ -95,8 +94,7 @@ function barkTexture() {
 }
 
 function leafTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 128;
+  const canvas = createPaper(128, 128);
   const ctx = canvas.getContext("2d");
   ctx.fillStyle = "#ffffff";
   ctx.fillRect(0, 0, 128, 128);

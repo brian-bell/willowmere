@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createPaper } from "./paper.js";
 
 // The parts every walkable interior is built from: one seeded random stream,
 // cached materials and rounded boxes, canvas surface textures, and the
@@ -25,8 +26,7 @@ export function createRoomKit(root, seed) {
   };
   // A 512 px repeating texture: wood grain ("wood") or a fine mottle.
   function surface(kind, base) {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 512;
+    const canvas = createPaper(512, 512);
     const c = canvas.getContext("2d");
     c.fillStyle = base;
     c.fillRect(0, 0, 512, 512);
@@ -200,9 +200,7 @@ export function createRoomKit(root, seed) {
   }
   // A framed, lettered sign: `lines` are [text, size, y, font?].
   function plaque(lines, w, h, bg = "#254b41", fg = "#ebd8ab") {
-    const canvas = document.createElement("canvas");
-    canvas.width = 1024;
-    canvas.height = Math.round((1024 * h) / w);
+    const canvas = createPaper(1024, Math.round((1024 * h) / w));
     const c = canvas.getContext("2d");
     c.fillStyle = bg;
     c.fillRect(0, 0, canvas.width, canvas.height);

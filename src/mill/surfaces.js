@@ -1,5 +1,6 @@
 import * as T from "three";
 import { MILL_SIGNS } from "../content/mill.js";
+import { createPaper } from "../paper.js";
 
 // Everything painted in Willow Mill: the worn flagstones, the limewashed rubble
 // walls, the loft's boards overhead, hessian for the sacks, the chalkboard and
@@ -14,9 +15,7 @@ export function createSurfaces(parts) {
   const { random, range, mat, surface } = parts;
 
   function paint(w, h, draw, repeat = true) {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    const canvas = createPaper(w, h);
     draw(canvas.getContext("2d"), w, h);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;

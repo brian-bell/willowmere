@@ -1,5 +1,6 @@
 import * as T from "three";
 import { LOAF_NOTE, POST_OFFICE_NOTES, POST_OFFICE_POINTS, POST_OFFICE_ROOM, SHOP_BELL } from "../content/post-office.js";
+import { createPaper } from "../paper.js";
 import { buildBackRoom } from "./back-room.js";
 import { buildCounter } from "./counter.js";
 import { buildHall } from "./hall.js";
@@ -14,7 +15,7 @@ import { createSurfaces } from "./surfaces.js";
 // nobody has shut in years. Nothing that moves casts a shadow, so its one sun
 // map is drawn on opening and kept. `state` is read and never written: it only
 // asks whether Bram has had his loaf.
-export function createPostOffice({ state }) {
+export function createPostOffice({ state, shading }) {
   const scene = new T.Scene();
   scene.background = new T.Color("#a9cbd6");
   const root = new T.Group();
@@ -92,8 +93,7 @@ export function createPostOffice({ state }) {
   }
   dustGeo.setAttribute("position", new T.BufferAttribute(dustPositions, 3));
   const softDot = (() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
+    const canvas = createPaper(64, 64);
     const c = canvas.getContext("2d"),
       g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255,255,255,1)");
@@ -104,12 +104,12 @@ export function createPostOffice({ state }) {
     return new T.CanvasTexture(canvas);
   })();
   const dustMat = new T.PointsMaterial({ color: "#ffe9b8", map: softDot, size: 0.03, transparent: true, opacity: 0.4, depthWrite: false });
-  const dust = new T.Points(dustGeo, dustMat);
+  const dust = shading.points(dustGeo, dustMat);
   scene.add(dust);
   const steamGeo = new T.BufferGeometry(),
     steamPositions = new Float32Array(8 * 3);
   steamGeo.setAttribute("position", new T.BufferAttribute(steamPositions, 3));
-  const steam = new T.Points(steamGeo, new T.PointsMaterial({ color: "#ffffff", map: softDot, size: 0.34, transparent: true, opacity: 0.1, depthWrite: false }));
+  const steam = shading.points(steamGeo, new T.PointsMaterial({ color: "#ffffff", map: softDot, size: 0.34, transparent: true, opacity: 0.1, depthWrite: false }));
   scene.add(steam);
   const steamAt = new T.Vector3(0.31, 0.2, 0);
   back.kettle.localToWorld(steamAt);
@@ -322,7 +322,7 @@ export function createPostOffice({ state }) {
       M.shadeUnder.emissiveIntensity += ((night ? 1.3 : 0.12) - M.shadeUnder.emissiveIntensity) * k;
       for (const material of shell.viewMaterials) material.color.lerp(night ? VIEW_NIGHT : VIEW_DAY, k);
       scene.background.lerp(night ? DUSK : DAY, k);
-      dustMat.opacity = night ? 0.12 : 0.4;
+      dust.material.opacity = night ? 0.12 : 0.4;
     },
     diagnostics: () => ({
       postmarks,

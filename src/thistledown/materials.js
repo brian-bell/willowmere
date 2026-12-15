@@ -1,14 +1,13 @@
 import * as T from "three";
 import { createRoomKit } from "../interior-kit.js";
+import { createPaper } from "../paper.js";
 
 // Thistledown's wallpapers, floors, fabrics and woods, and the shared sheet that
 // holds every small picture and label. Everything is painted in code. Wall and
 // floor textures repeat by the metre (see `slab` in parts.js).
 
 const paintTexture = (w, h, draw, repeat = true) => {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = createPaper(w, h);
   draw(canvas.getContext("2d"), w, h);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;
@@ -746,8 +745,7 @@ export function createMaterials() {
 // a hundred of them cost one material. `cell(w, h, draw)` reserves a rectangle
 // and paints it; `uv(cell)` gives its corners for a plane's UVs.
 export function createSheet(size = 2048) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = size;
+  const canvas = createPaper(size, size);
   const c = canvas.getContext("2d");
   c.fillStyle = "#cdbfa0";
   c.fillRect(0, 0, size, size);

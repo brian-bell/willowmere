@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createRoomKit } from "../interior-kit.js";
+import { createPaper } from "../paper.js";
 
 // The pub's materials and the parts its builders share. Surfaces are painted
 // to a known size in metres and walls carry UVs in metres, so a brick is the
@@ -14,8 +15,7 @@ function rng(seed) {
 // A colour map and its bump map, drawn together, repeating every `metres`.
 export function painted(size, metres, draw, { roughness = 0.9, bump = 0.02 } = {}) {
   const make = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = size;
+    const canvas = createPaper(size, size);
     return canvas;
   };
   const colour = make(),
@@ -907,9 +907,7 @@ export function caskGeometry(r, h) {
  * the portrait over the hearth.
  */
 export function paintedMaterial(w, h, draw, roughness = 0.72) {
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
+  const canvas = createPaper(w, h);
   draw(canvas.getContext("2d"), w, h);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;

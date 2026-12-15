@@ -1,5 +1,6 @@
 import * as T from "three";
 import { createCat } from "../cats.js";
+import { createPaper } from "../paper.js";
 import { buildExterior } from "./exterior.js";
 import { buildGreatRoom } from "./great-room.js";
 import { buildLoft } from "./loft.js";
@@ -10,8 +11,7 @@ import { createPubMaterials, createStorey } from "./parts.js";
 // material; what moves (the fire, the sign, the sleepers) stays apart.
 
 function createSmoke(stacks) {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 64;
+  const canvas = createPaper(64, 64);
   const c = canvas.getContext("2d"),
     g = c.createRadialGradient(32, 32, 2, 32, 32, 32);
   g.addColorStop(0, "rgba(240,236,226,.5)");
@@ -49,7 +49,8 @@ function createSmoke(stacks) {
   };
 }
 
-export function createPub() {
+/** The whole inn, its fire drawn by `shading` (src/room-shading.js). */
+export function createPub({ shading }) {
   const materials = createPubMaterials(),
     group = new T.Group(),
     groups = { ground: new T.Group(), upper: new T.Group(), roof: new T.Group() };
@@ -57,15 +58,14 @@ export function createPub() {
   const ground = createStorey(groups.ground, 8101, materials),
     upper = createStorey(groups.upper, 8102, materials),
     roof = createStorey(groups.roof, 8103, materials),
-    uniforms = { time: { value: 0 } };
+    time = { value: 0 };
 
   const shell = buildExterior({ ground, upper, roof }, materials);
-  buildGreatRoom(ground, upper, materials, uniforms);
+  buildGreatRoom(ground, upper, materials, { time, shading });
   const loft = buildLoft({ upper, roof }, materials);
 
   // Cinnamon's cousin, asleep on the hearth rug: every inn has one.
   const cat = createCat(
-    T,
     { fur: "#6d6d68", stripe: "#45453f", cream: "#ddd6c4", pink: "#b58a82" },
     (color) => new T.MeshStandardMaterial({ color, roughness: 0.9 }),
     true,
@@ -88,7 +88,7 @@ export function createPub() {
     groups,
     materials,
     update(t) {
-      uniforms.time.value = t;
+      time.value = t;
       smoke.update(t);
       shell.sign.rotation.x = Math.sin(t * 0.75) * 0.05 + Math.sin(t * 1.9) * 0.012;
       for (const [i, s] of loft.sleepers.entries())

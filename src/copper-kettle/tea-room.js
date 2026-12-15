@@ -98,7 +98,7 @@ export function buildTeaRoom(parts, surfaces, keep) {
   const stand = { x: F.cake.x, y: H + 0.07, z: F.cake.z };
   turned(M.china, [[0.001, 0], [0.1, 0], [0.1, 0.012], [0.03, 0.03], [0.025, 0.14], [0.2, 0.15], [0.21, 0.165], [0.001, 0.165]], stand.x, stand.y, stand.z, 24);
   const cakeTop = stand.y + 0.165;
-  const wedges = cakeWedges(T, 0.17, 8),
+  const wedges = cakeWedges(0.17, 8),
     cake = mesh(mergeGeometries(wedges), M.cake, stand.x, cakeTop, stand.z);
   cake.castShadow = false;
   keep.add(cake);
@@ -556,7 +556,7 @@ export function buildTeaRoom(parts, surfaces, keep) {
 }
 
 /** The sponge's slices, each a wedge of sponge, jam, cream, sponge and sugar. */
-export function cakeWedges(T, radius, count) {
+function cakeWedges(radius, count) {
   const layers = [
     [0, 0.05, "#e9c47e"],
     [0.05, 0.016, "#a0212e"],

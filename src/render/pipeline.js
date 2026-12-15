@@ -4,7 +4,7 @@
 import { RenderPipeline } from "three/webgpu";
 import { pass } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
-import { showWhole } from "./whole.js";
+import { compileWhole } from "./whole.js";
 
 // The live page's bloom (src/bloom.js) scales its levels by their own sum as
 // well as by its strength; this one does not, so its strength takes both in.
@@ -20,26 +20,9 @@ export function createPipeline(renderer, scene, camera) {
     withGlow = scenePass.add(glow);
   pipeline.outputNode = withGlow;
   return {
-    /**
-     * Compiles what draws each object of the scene from each of `cameras`, in
-     * view or not, so that no frame stops to compile what it is the first to
-     * show. Three 0.187 compiles for one call at a time; two at once fail. It
-     * takes its list of objects before its first wait, and whether there is
-     * depth from the renderer, which has none, instead of the pass's target.
-     */
+    /** Compiles what draws each object of the scene from each of `cameras`. */
     async compile(cameras) {
-      for (const each of cameras) {
-        const { camera } = scenePass,
-          { depth } = renderer,
-          restore = showWhole(scene);
-        scenePass.camera = each;
-        renderer.depth = true;
-        const compiled = scenePass.compileAsync(renderer);
-        renderer.depth = depth;
-        scenePass.camera = camera;
-        restore();
-        await compiled;
-      }
+      for (const each of cameras) await compileWhole(renderer, scenePass, each);
     },
     /** The camera the next frames are drawn from. */
     setCamera(next) {

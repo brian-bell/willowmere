@@ -1,0 +1,108 @@
+import { test, expect } from "@playwright/test";
+import { ROOMS } from "../src/rooms.js";
+import { distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
+import { PAGES, average, blocks, frames, watchCompiling } from "./pages.js";
+
+// The engine plan: all eight rooms play in /next.html, drawn by the new
+// renderer, and look as they do in the game. Each room's own tests play it there.
+
+const BACKENDS = ["webgpu", "webgl"],
+  // Where each room shows what its own materials and lights do.
+  VIEWS = {
+    bakery: { x: 0.5, z: 1.5, yaw: 0.9, pitch: -0.1 },
+    rosewood: { x: 1.5, z: -5.6, yaw: 0.35, pitch: -0.05 },
+    heron: { x: 1.5, z: 1, yaw: 1.3, pitch: 0 },
+    windmill: { x: -1.9, z: 1.4, yaw: -0.85, pitch: 0.95 },
+    "post-office": { x: 2.2, z: 2.6, yaw: 1.35, pitch: -0.12 },
+    thistledown: { x: 3.2, z: 2.4, yaw: 0.6, pitch: -0.1 },
+    "copper-kettle": { x: 3.2, z: 0.6, yaw: 1.4, pitch: -0.1 },
+    mill: { x: 1, z: 0.6, yaw: 1.35, pitch: 0.05 },
+  };
+
+const inside = (page) => page.evaluate(() => window.__willowmere.getInterior());
+
+for (const backend of BACKENDS)
+  test(`every room opens and lets you out again on ${backend}, with nothing left to compile and a clean console`, async ({
+    page,
+  }) => {
+    test.setTimeout(300000);
+    await skipWithoutWebGPU(page, backend);
+    const complaints = watchConsole(page),
+      compiled = await watchCompiling(page);
+    await page.goto(`${PAGES[backend]}resolution=fixed`);
+    await expect(page.locator("#loading")).toHaveClass(/loaded/);
+    const outside = await page.evaluate(() => window.__willowmere.getPlayer());
+    for (const [id, { name }] of Object.entries(ROOMS)) {
+      await page.locator("#settings").click();
+      await page.getByRole("button", { name, exact: true }).click();
+      await page.waitForFunction((id) => {
+        const { active, room } = window.__willowmere.getInterior();
+        return active && room === id;
+      }, id);
+      await expect(page).toHaveURL(new RegExp(`interior=${id}`));
+      await frames(page, 4);
+      await compiled();
+      // All the way round, up and down, and once more in the evening.
+      const { position, night } = await inside(page);
+      for (const light of [!night, night]) {
+        await page.locator("#bakery-menu").click();
+        await page.locator("#bakery-light").click();
+        await page.locator("#bakery-resume").click();
+        expect((await inside(page)).night, id).toBe(light);
+        for (const pitch of [-0.7, 0.1, 0.8])
+          for (const yaw of [0, 1.3, 2.6, 3.9, 5.2]) {
+            await page.evaluate((pose) => window.__willowmere.placeInterior(pose), {
+              ...position,
+              yaw,
+              pitch,
+            });
+            await frames(page, 2);
+          }
+      }
+      expect(await compiled(), id).toEqual([]);
+      await page.locator("#bakery-menu").click();
+      await page.locator("#bakery-exit").click();
+      await page.waitForFunction(() => !window.__willowmere.getInterior().active);
+      await expect(page).not.toHaveURL(/interior=/);
+    }
+    expect(await page.evaluate(() => window.__willowmere.getPlayer())).toEqual(outside);
+    expect(complaints).toEqual([]);
+  });
+
+for (const [id, pose] of Object.entries(VIEWS))
+  test(`${id} looks the same on the new page as in the game`, async ({ page }) => {
+    test.setTimeout(240000);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    const shoot = async (on) => {
+      await page.goto(`${PAGES[on]}interior=${id}&resolution=fixed`);
+      await page.waitForFunction(() => window.__willowmere?.getInterior().active);
+      const view = async (ao) => {
+        await page.evaluate(
+          ([pose, tune]) => {
+            window.__willowmere.placeInterior(pose);
+            window.__willowmere.tuneInterior(tune);
+          },
+          [pose, { ao }],
+        );
+        // Until it comes to rest: the mill's wheel takes a while to stop.
+        for (let last, picture; ; last = picture) {
+          await frames(page, 10);
+          picture = await blocks(page, { style: "#bakery-view { visibility: hidden }" });
+          if (last && distance(last, picture).most <= 1) return picture;
+        }
+      };
+      return { bare: await view(false), shaded: await view(true) };
+    };
+    // How much darker the contact shade makes the room. The two renderers put
+    // it in different places (docs/architecture.md, "Rooms"), but not more of it.
+    const shade = ({ bare, shaded }) => average(bare) - average(shaded),
+      game = await shoot("game");
+    for (const backend of BACKENDS) {
+      const next = await shoot(backend),
+        { mean, most } = distance(game.bare, next.bare);
+      expect(mean, backend).toBeLessThan(2);
+      expect(most, backend).toBeLessThan(30);
+      // The game's shade is sampled at random, and alone moves by almost one.
+      expect(Math.abs(shade(next) - shade(game)), backend).toBeLessThan(2.5);
+    }
+  });

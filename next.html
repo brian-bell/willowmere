@@ -122,14 +122,18 @@
         </div>
       </div>
       <div id="view-help" hidden>WASD walk · Drag to look · ← → turn</div>
+      <button id="interaction" type="button" hidden>
+        <kbd>E</kbd><span></span>
+      </button>
+      <div id="toast" role="status"></div>
       <dialog id="settings-dialog">
         <button class="close-modal" aria-label="Close settings">×</button
         ><span class="eyebrow">THE NEW RENDERER</span>
         <h2>The village, drawn afresh.</h2>
         <p>
-          The same scenery as the game’s, drawn by Three.js’s newer renderer
-          with <span id="backend"></span>. The people and the country around the
-          village are still to come.
+          The same scenery and the same rooms as the game’s, drawn by Three.js’s
+          newer renderer with <span id="backend"></span>. The people and the
+          country around the village are still to come.
         </p>
         <label
           >Time of day<select id="day-select">
@@ -146,6 +150,10 @@
           >Motion<input id="motion" type="checkbox" checked /> Gentle world
           animations</label
         >
+        <section class="studies" aria-labelledby="rooms-title">
+          <span id="rooms-title" class="eyebrow">THE ROOMS</span>
+          <div id="rooms" class="study-links"></div>
+        </section>
         <section class="studies">
           <div class="study-links">
             <a class="soft-button" href="/">Back to the game</a>

@@ -1,5 +1,6 @@
 import * as T from "three";
 import { MILL_GREETING, MILL_NOTES, MILL_POINTS, MILL_ROOM } from "../content/mill.js";
+import { createPaper } from "../paper.js";
 import { createParts } from "../post-office/parts.js";
 import { buildFittings } from "./fittings.js";
 import { MILL as K, millLayout } from "./layout.js";
@@ -18,7 +19,7 @@ const SCOOP = 0.34,
 // cart. The sluice lever stills the wheel here and outside (src/mill/wheel.js).
 // Nothing that moves casts a shadow, so the one sun map is drawn on opening
 // and kept.
-export function createMill() {
+export function createMill({ shading }) {
   const scene = new T.Scene();
   scene.background = new T.Color("#a9cbd6");
   const root = new T.Group();
@@ -72,8 +73,7 @@ export function createMill() {
 
   // ------------------------------------------- flour in the air, and steam
   const softDot = (() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 64;
+    const canvas = createPaper(64, 64);
     const c = canvas.getContext("2d"),
       g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
     g.addColorStop(0, "rgba(255,255,255,1)");
@@ -93,7 +93,7 @@ export function createMill() {
   }
   dustGeo.setAttribute("position", new T.BufferAttribute(dustPositions, 3));
   const dustMat = new T.PointsMaterial({ color: "#fff3d6", map: softDot, size: 0.035, transparent: true, opacity: 0.45, depthWrite: false });
-  const dust = new T.Points(dustGeo, dustMat);
+  const dust = shading.points(dustGeo, dustMat);
   scene.add(dust);
   // One cloud of puffs shared between the kettle's steam, the bolter's flour,
   // the meal spout and the spray off the wheel, so they are a single draw.
@@ -101,7 +101,7 @@ export function createMill() {
   const puffGeo = new T.BufferGeometry(),
     puffPositions = new Float32Array(PUFFS * 3);
   puffGeo.setAttribute("position", new T.BufferAttribute(puffPositions, 3));
-  const puffs = new T.Points(puffGeo, new T.PointsMaterial({ color: "#ffffff", map: softDot, size: 0.26, transparent: true, opacity: 0.14, depthWrite: false }));
+  const puffs = shading.points(puffGeo, new T.PointsMaterial({ color: "#ffffff", map: softDot, size: 0.26, transparent: true, opacity: 0.14, depthWrite: false }));
   puffs.frustumCulled = false;
   scene.add(puffs);
 
@@ -302,7 +302,7 @@ export function createMill() {
       M.lantern.emissiveIntensity += ((night ? 2.6 : 0.4) - M.lantern.emissiveIntensity) * k;
       for (const material of shell.viewMaterials) material.color.lerp(night ? VIEW_NIGHT : VIEW_DAY, k);
       scene.background.lerp(night ? DUSK : DAY, k);
-      dustMat.opacity = night ? 0.15 : 0.45;
+      dust.material.opacity = night ? 0.15 : 0.45;
     },
     diagnostics: () => ({
       turning: millWheel.turning,

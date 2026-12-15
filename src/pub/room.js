@@ -11,12 +11,13 @@ import { createPubSetting } from "./setting.js";
 
 const { kitchen, gallery, eye: EYE_HEIGHT, halfD, wall } = PUB;
 
-export function createHeronRoom() {
+export function createHeronRoom({ shading }) {
   const scene = new T.Scene();
   scene.background = new T.Color("#dcdcc4");
-  const pub = createPub();
+  const pub = createPub({ shading });
   scene.add(pub.group);
   const setting = createPubSetting(scene, pub.materials.glass, {
+    shading,
     reach: 60,
     shadowSize: 2048,
     shadowReach: 13,

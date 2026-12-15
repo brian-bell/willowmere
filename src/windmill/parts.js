@@ -1,6 +1,7 @@
 import * as T from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { createPaper } from "../paper.js";
 import { painted } from "../pub/parts.js";
 
 // The windmill's materials and the batch its builders add parts to. A batch is
@@ -211,9 +212,7 @@ function paintSlate(c, width, height) {
 }
 
 export function canvasMaterial(width, height, draw, options = {}) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
+  const canvas = createPaper(width, height);
   draw(canvas.getContext("2d"), width, height);
   const map = new T.CanvasTexture(canvas);
   map.colorSpace = T.SRGBColorSpace;

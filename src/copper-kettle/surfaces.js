@@ -1,4 +1,5 @@
 import * as T from "three";
+import { createPaper } from "../paper.js";
 
 // Everything painted in the Copper Kettle: the repeating surfaces (oak boards,
 // quarry tiles, the sprigged wallpaper and the sage matchboard under it, brick,
@@ -12,9 +13,7 @@ export function createSurfaces(parts) {
   const { random, range, mat, surface, mesh, root } = parts;
 
   function paint(w, h, draw, repeat = true) {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    const canvas = createPaper(w, h);
     draw(canvas.getContext("2d"), w, h);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;
@@ -295,8 +294,7 @@ export function createSurfaces(parts) {
 
   // ------------------------------------------------------------ the shared sheet
   const SIZE = 2048,
-    sheetCanvas = document.createElement("canvas");
-  sheetCanvas.width = sheetCanvas.height = SIZE;
+    sheetCanvas = createPaper(SIZE, SIZE);
   const sc = sheetCanvas.getContext("2d");
   sc.fillStyle = "#cdbfa0";
   sc.fillRect(0, 0, SIZE, SIZE);

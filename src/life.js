@@ -476,7 +476,7 @@ export function createLife(THREE, scene, groundHeight = () => 0, water = null) {
       colors: { fur: 0x818b88, stripe: 0x4d666b, cream: 0xdde2d4, eye: 0xc6aa72 },
     },
   ].map(({ name, center, colors }, i) => {
-    const cat = createCat(THREE, colors, mat);
+    const cat = createCat(colors, mat);
     cat.root.name = name;
     cat.root.scale.setScalar(1.15);
     shadow(cat.root, 0.44, 0.25);

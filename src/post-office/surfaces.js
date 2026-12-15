@@ -1,5 +1,6 @@
 import * as T from "three";
 import { POST_OFFICE_SIGNS as SIGNS } from "../content/post-office.js";
+import { createPaper } from "../paper.js";
 import { paintDistrictMap } from "./district-map.js";
 import { MY_BOX, POST_OFFICE as P, boxNumber } from "./layout.js";
 
@@ -17,8 +18,7 @@ const SERIF = "Georgia, 'Times New Roman', serif";
  * piece's place on the sheet is filled into its rect at that point.
  */
 function createAtlas() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = ATLAS;
+  const canvas = createPaper(ATLAS, ATLAS);
   const c = canvas.getContext("2d"),
     step = 4,
     skyline = new Int32Array(ATLAS / step),
@@ -67,9 +67,7 @@ export function createSurfaces(parts) {
   const { random, range, mat, surface, mesh } = parts;
 
   function paint(w, h, draw, repeat = true) {
-    const canvas = document.createElement("canvas");
-    canvas.width = w;
-    canvas.height = h;
+    const canvas = createPaper(w, h);
     draw(canvas.getContext("2d"), w, h);
     const map = new T.CanvasTexture(canvas);
     map.colorSpace = T.SRGBColorSpace;

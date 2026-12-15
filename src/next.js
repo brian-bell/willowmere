@@ -1,6 +1,6 @@
-// next.html: the village's scenery on WebGPURenderer, beside the game, which
-// draws with WebGLRenderer until everything in it has moved here. The people,
-// the country around the village and the rooms are still to come.
+// next.html: the village's scenery and its rooms on WebGPURenderer, beside the
+// game, which draws with WebGLRenderer until everything in it has moved here.
+// The people and the country around the village are still to come.
 
 import * as THREE from "three/webgpu";
 import "./style.css";
@@ -13,11 +13,14 @@ import { createStates } from "./engine/states.js";
 import { viewportSize } from "./game/browser.js";
 import { FIRST_PERSON_FAR, createDaylight, glowAt } from "./game/daylight.js";
 import { leafLevelAtDistance, overviewFineDetail, overviewLeafLevel } from "./game/detail.js";
+import { createDoors } from "./game/doors.js";
 import { scenicPrint } from "./game/fingerprint.js";
 import { createNavigation } from "./game/navigation.js";
 import { DEFAULT_VIEW_HEIGHT, createOverviewCamera } from "./game/overview-camera.js";
 import { createResolutionScaler, startingQuality } from "./game/resolution.js";
+import { loadState, saveState } from "./game/save.js";
 import { createSunShadow } from "./game/shadows.js";
+import { toast } from "./game/toast.js";
 import { createWalk } from "./game/walk.js";
 import { createLampPool } from "./render/lamps.js";
 import { createPipeline } from "./render/pipeline.js";
@@ -26,6 +29,7 @@ import { tslShading } from "./render/shading.js";
 import { createFrameShadow } from "./render/shadows.js";
 import { createSky } from "./render/sky.js";
 import { createWaterSystem } from "./render/water.js";
+import { ROOMS, roomBehind } from "./rooms.js";
 import { createWorld } from "./world.js";
 import { WORLD } from "./world-layout.js";
 
@@ -37,9 +41,26 @@ scene.matrixWorldAutoUpdate = false;
 
 // The pipeline draws the scene into a multisampled target of its own, and only
 // a full-screen pass reaches the canvas.
-const renderer = await createRenderer({ canvas, antialias: false, depth: false });
-$("#backend").textContent = backendOf(renderer) === "webgpu" ? "WebGPU" : "WebGL 2";
+let renderer = await createRenderer(
+    { canvas, antialias: false, depth: false },
+    {
+      onRemade(next) {
+        renderer = next;
+        world.water.restore();
+        return startDrawing();
+      },
+      onGone(error) {
+        console.error("The graphics did not come back", error);
+        toast("Your browser stopped drawing Willowmere. Please reload the page.");
+      },
+    },
+  ),
+  // How the village reaches the screen.
+  pipeline;
 
+// localStorage itself can throw where site data is blocked.
+const storage = () => localStorage,
+  { state } = loadState(storage);
 const states = createStates({ started: true }),
   actions = createActions({ accepts: states.accepts }),
   events = createEvents(),
@@ -66,9 +87,7 @@ const sunShadow = createSunShadow({
     overviewCamera,
     firstPersonCamera,
     pass: createFrameShadow(daylight.sun, scene),
-  }),
-  pipeline = createPipeline(renderer, scene, camera);
-
+  });
 sunShadow.prepare(scene);
 
 const { blocked } = createNavigation({ walk: WORLD.walk, colliders: world.colliders });
@@ -95,6 +114,7 @@ const overrides = {},
     resize: () => resize(),
     overrides,
   });
+const settings = $("#settings-dialog");
 let motion = !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function updateFrustum() {
@@ -109,6 +129,7 @@ function resize() {
   const { width, height } = viewportSize();
   renderer.setSize(width, height);
   updateFrustum();
+  doors.interior?.resize();
 }
 function setQuality(quality) {
   scaler.reset(quality);
@@ -124,7 +145,11 @@ function showView() {
   daylight.sky.mesh.visible = firstPerson;
   sunShadow.setMapSize($("#quality").value, firstPerson);
   camera = firstPerson ? firstPersonCamera : overviewCamera;
-  pipeline.setCamera(camera);
+  pipeline?.setCamera(camera);
+  nameView();
+}
+function nameView() {
+  const { firstPerson } = states;
   $("#game").classList.toggle("first-person", firstPerson);
   $("#view-toggle").setAttribute("aria-pressed", String(firstPerson));
   $("#view-toggle").innerHTML = `${firstPerson ? "Village view" : "First person"} <kbd>V</kbd>`;
@@ -132,8 +157,8 @@ function showView() {
   canvas.setAttribute(
     "aria-label",
     firstPerson
-      ? "First-person village. WASD to walk, drag to look, V to switch views."
-      : "The village from above. Walk with WASD or arrow keys, V for first person.",
+      ? "First-person village. WASD to walk, drag to look, E at a door, V to switch views."
+      : "The village from above. Walk with WASD or arrow keys, E at a door, V for first person.",
   );
   overview.updateZoomControls();
   canvas.focus({ preventScroll: true });
@@ -144,45 +169,98 @@ const input = createInput({
   actions,
   states,
   touchMode: () => false,
+  // A room's walls are near, so a locked pointer turns more slowly there.
+  lockedLook: () => (states.inRoom ? 0.0025 : 0.0035),
   onPress: () => canvas.focus({ preventScroll: true }),
   onTap() {},
   onZoom: (pixels) => overview.setZoom(overview.targetViewHeight + pixels * 0.012),
   onLetGo: letGo,
 });
+events.on("save", () => saveState(storage, state));
+const doors = createDoors({
+  game: { canvas, states, actions, input, events, state },
+  loadPicture: () =>
+    import("./render/room-picture.js").then(
+      ({ createRoomPicture }) => (camera) => createRoomPicture(renderer, camera),
+    ),
+  scaler,
+  onKnock() {
+    settings.close();
+    states.close("pause");
+  },
+  onEnter: () => $("#loading").classList.add("loaded"),
+  onLeave() {
+    nameView();
+    resize();
+  },
+});
 function letGo() {
   input.release();
   actions.release();
   visitor.stop();
+  doors.interior?.stop();
 }
-states.on((change) => {
+states.on((change, what) => {
+  // A photo is framed on the move.
+  if (what === "photo") return;
   letGo();
   if (change === "view") showView();
 });
-const switchView = () => states.setView(states.firstPerson ? "overview" : "firstPerson"),
-  settings = $("#settings-dialog");
+const switchView = () => states.setView(states.firstPerson ? "overview" : "firstPerson");
 actions.on("view", switchView);
+actions.on("interact", () => {
+  if (states.inRoom) doors.interior.interact();
+  else if (reachable) doors.enter(reachable);
+});
+actions.on("photo", () => states.inRoom && doors.interior.togglePhoto());
+actions.on("cancel", () => (states.inRoom ? doors.interior.cancel() : settings.close()));
+$("#interaction").onclick = () => actions.press("interact");
 $("#view-toggle").onclick = switchView;
 $("#free-look").onclick = () => input.toggleLock().catch(() => {});
 input.onLock((locked) => $("#free-look").setAttribute("aria-pressed", String(locked)));
 $("#settings").onclick = () => states.open("pause") && settings.showModal();
 settings.onclose = () => states.close("pause");
 settings.querySelector(".close-modal").onclick = () => settings.close();
+// Some of the doors stand in the country that is still to come.
+$("#rooms").append(
+  ...Object.entries(ROOMS).map(([id, { name }]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "soft-button";
+    button.textContent = name;
+    button.onclick = () => doors.enter(id);
+    return button;
+  }),
+);
 $("#motion").checked = motion;
 $("#motion").onchange = (e) => (motion = e.target.checked);
 $("#quality").value = startQuality;
 $("#quality").onchange = (e) => setQuality(e.target.value);
 addEventListener("resize", () => setQuality($("#quality").value));
 
-overview.zoomAt(DEFAULT_VIEW_HEIGHT);
-overview.bindControls();
-showView();
-setQuality(startQuality);
+// The room whose door is within reach, if the visitor stands at one.
+let reachable = null;
+function findDoor() {
+  const { x, z } = visitor.position,
+    away = (door) => Math.hypot(door.x - x, door.z - z),
+    door = world.interactables
+      .filter((each) => roomBehind(each.id) && away(each) < (each.radius || 2.4))
+      .sort((a, b) => away(a) - away(b))[0];
+  reachable = door && states.clear ? roomBehind(door.id) : null;
+  $("#interaction").hidden = !reachable;
+  if (reachable) $("#interaction span").textContent = ROOMS[reachable].invitation;
+}
 
 // One step of the rules, ending at the clock time `until`.
 function step(dt, until) {
   actions.advance(until);
+  if (states.inRoom) {
+    doors.interior.step(dt);
+    return;
+  }
   overview.step(dt, motion);
   walk.step(dt);
+  findDoor();
 }
 const viewFrustum = new THREE.Frustum(),
   shadowFrustum = new THREE.Frustum(),
@@ -196,8 +274,14 @@ const viewFrustum = new THREE.Frustum(),
   leafDetailFromEye = (center) =>
     leafLevelAtDistance(center.distanceTo(firstPersonCamera.position));
 let frames = 0;
-function draw({ dt, time, alpha }) {
-  const { firstPerson } = states,
+function draw(frame) {
+  frames++;
+  if (states.inRoom) {
+    doors.interior.draw(frame, motion);
+    return;
+  }
+  const { dt, time, alpha } = frame,
+    { firstPerson } = states,
     p = visitor.pose(alpha, actions.ahead()),
     { dusk } = daylight;
   overview.follow(dt, motion, p, true, alpha);
@@ -231,21 +315,35 @@ function draw({ dt, time, alpha }) {
   // Shrubs cast with their coarse leaves.
   sunShadow.draw(renderer, { moving: motion, camera, shape: world.bushes.shadowLevel });
   pipeline.render();
-  if (++frames === 3) $("#loading").classList.add("loaded");
+  if (frames === 3) $("#loading").classList.add("loaded");
 }
-// The loading screen stays up meanwhile.
-await pipeline.compile([overviewCamera, firstPersonCamera]);
 const loop = createLoop({ step, draw }),
   timer = new THREE.Timer();
 // Time away from the page is not played.
 timer.connect(document);
-renderer.setAnimationLoop((now) => {
-  timer.update(now);
-  if (document.hidden) return;
-  const seconds = timer.getDelta();
-  scaler.update(now, seconds * 1000);
-  loop.advance(seconds, now);
-});
+/** Takes up the page's renderer: the first, or one made after a lost context. */
+async function startDrawing() {
+  $("#backend").textContent = backendOf(renderer) === "webgpu" ? "WebGPU" : "WebGL 2";
+  pipeline = createPipeline(renderer, scene, camera);
+  setQuality($("#quality").value);
+  // Its map went with the context.
+  daylight.sun.shadow.needsUpdate = true;
+  // One after the other: Three compiles for one caller at a time.
+  await doors.interior?.restore();
+  await pipeline.compile([overviewCamera, firstPersonCamera]);
+  renderer.setAnimationLoop((now) => {
+    timer.update(now);
+    if (document.hidden) return;
+    const seconds = timer.getDelta();
+    if (!states.inRoom) scaler.update(now, seconds * 1000);
+    loop.advance(seconds, now);
+  });
+}
+overview.zoomAt(DEFAULT_VIEW_HEIGHT);
+overview.bindControls();
+showView();
+// The loading screen stays up meanwhile.
+await startDrawing();
 
 // The hooks the browser tests and the benchmark drive, by the names the game
 // gives them (src/game/debug-api.js).
@@ -262,6 +360,11 @@ window.__willowmere = {
     mode: states.firstPerson ? "first-person" : "overview",
     position: camera.position.toArray(),
   }),
+  getPlayer: () => ({ x: visitor.position.x, z: visitor.position.z }),
+  getState: () => structuredClone(state),
+  getInterior: () => doors.interior?.diagnostics() ?? { active: false },
+  tuneInterior: (settings) => doors.interior?.tune(settings),
+  placeInterior: (pose) => doors.interior?.place(pose),
   getSceneryFingerprint: () => scenicPrint(world.scenery),
   getWater: () => world.water.diagnostics(),
   inspectWater: (id) => world.water.inspect(renderer, id),
@@ -281,3 +384,6 @@ window.__willowmere = {
     camera: overview.diagnostics(),
   }),
 };
+
+const startRoom = new URLSearchParams(location.search).get("interior");
+if (startRoom) doors.enter(startRoom);

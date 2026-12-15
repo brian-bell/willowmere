@@ -28,14 +28,14 @@ import { buildTower } from "./tower.js";
 
 const FLOOR_Y = Object.fromEntries(FLOORS.map((f) => [f.id, f.y]));
 
-export function createWindmillRoom() {
+export function createWindmillRoom({ shading }) {
   const scene = new T.Scene();
   scene.background = new T.Color("#e4e0cc");
   scene.fog = new T.Fog("#d9cfba", 10, 70);
   const materials = createWindmillMaterials(),
     tower = buildTower(materials),
     machinery = buildMachinery(materials),
-    setting = createWindmillSetting(scene, materials);
+    setting = createWindmillSetting(scene, materials, shading);
   scene.add(tower.group, machinery.group);
 
   // The owl turns its head to watch you, as far as an owl's head goes.

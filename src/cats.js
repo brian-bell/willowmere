@@ -1,6 +1,8 @@
+import * as THREE from "three";
+
 // The village walkers and Cinnamon share the same face, coat details, and
 // articulated ears. All dimensions are in the game's world units.
-export function createCat(THREE, colors, material, sleeping = false) {
+export function createCat(colors, material, sleeping = false) {
   const root = new THREE.Group();
   const sphereGeometry = new THREE.SphereGeometry(1, 12, 9);
   const coneGeometry = new THREE.ConeGeometry(1, 1, 3);

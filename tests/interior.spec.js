@@ -1,5 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { createInteriorWalker } from "../src/interior-movement.js";
+import { testOnEach } from "./pages.js";
 
 async function face(page, x, z) {
   const state = await page.evaluate(() => window.__willowmere.getInterior());
@@ -68,15 +69,16 @@ test("visitor stays grounded and can slide around furniture without tunneling", 
   expect(walker.position).toEqual({ x: 0, z: 4 });
 });
 
-test("walk inside, collide with the workbench, meet residents, and leave through the door", async ({
+testOnEach("walk inside, collide with the workbench, meet residents, and leave through the door", async ({
   page,
+  address,
 }) => {
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
     if (m.type() === "error") errors.push(m.text());
   });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   const before = await page.evaluate(() => ({
     position: window.__willowmere.getPlayer(),
@@ -130,10 +132,11 @@ test("walk inside, collide with the workbench, meet residents, and leave through
   expect(errors).toEqual([]);
 });
 
-test("pause, photo, free look and returning visits do not leave stuck movement", async ({
+testOnEach("pause, photo, free look and returning visits do not leave stuck movement", async ({
   page,
+  address,
 }) => {
-  await page.goto("/?interior=bakery");
+  await page.goto(`${address}interior=bakery`);
   await page.waitForFunction(() => window.__willowmere?.getInterior().active);
   const entry = await page.evaluate(
     () => window.__willowmere.getInterior().position,
@@ -236,12 +239,13 @@ test("bakery door in the village enters the room at walking height", async ({
   expect(Math.hypot(p.x - 1.2, p.z + 5.2)).toBeLessThan(1);
 });
 
-test("touch walking and drag look work with reduced motion on a narrow screen", async ({
+testOnEach("touch walking and drag look work with reduced motion on a narrow screen", async ({
   page,
+  address,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?interior=bakery");
+  await page.goto(`${address}interior=bakery`);
   await page.waitForFunction(() => window.__willowmere?.getInterior().active);
   const before = await page.evaluate(() => window.__willowmere.getInterior());
   const button = page.getByRole("button", {
@@ -281,10 +285,12 @@ test("touch walking and drag look work with reduced motion on a narrow screen", 
 // The lights are fixed, so their shadow maps are cached and the room renders
 // for the color and occlusion passes only. A single frame may also refresh one
 // map, so budgets use the median over many frames.
-test("bakery caches its shadows and keeps per-frame work within budget", async ({
+testOnEach("bakery caches its shadows and keeps per-frame work within budget", async ({
   page,
+  on,
+  address,
 }) => {
-  await page.goto("/?interior=bakery&resolution=fixed");
+  await page.goto(`${address}interior=bakery&resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getInterior().active);
   const measure = (quality) =>
     page.evaluate(async (quality) => {
@@ -311,7 +317,8 @@ test("bakery caches its shadows and keeps per-frame work within budget", async (
   });
   expect(high.draws).toBeLessThan(330);
   const balanced = await measure("balanced");
-  expect(balanced.render).toMatchObject({ samples: 2, sunShadow: 1024 });
+  // WebGPU takes four samples or one.
+  expect(balanced.render).toMatchObject({ samples: on === "webgpu" ? 4 : 2, sunShadow: 1024 });
   const performance = await measure("performance");
   expect(performance.render).toMatchObject({ ao: false, bloom: false });
   expect(performance.draws).toBeLessThan(180);

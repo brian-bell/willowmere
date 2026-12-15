@@ -13,6 +13,7 @@ import {
   spaceAt,
 } from "../src/post-office/layout.js";
 import { MARKET, marketColliders } from "../src/regions/market-layout.js";
+import { testOnEach } from "./pages.js";
 
 // Flood-fills the floor from the door with the room's own walker and colliders.
 function walkable() {
@@ -123,8 +124,8 @@ test("the door and windows are on the same sides as outside", { tag: "@logic" },
 const inside = (page) => page.evaluate(() => window.__willowmere.getInterior());
 const place = (page, pose) => page.evaluate((p) => window.__willowmere.placeInterior(p), pose);
 const frame = (page) => page.evaluate(() => new Promise(requestAnimationFrame));
-async function openRoom(page) {
-  await page.goto("/?interior=post-office&resolution=fixed");
+async function openRoom(page, address) {
+  await page.goto(`${address}interior=post-office&resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getInterior().active, null, { timeout: 120000 });
   await frame(page);
 }
@@ -139,11 +140,11 @@ async function press(page, id, x, z) {
   await frame(page);
 }
 
-test("the room opens, greets you, and its fittings answer", async ({ page }) => {
+testOnEach("the room opens, greets you, and its fittings answer", async ({ page, address }) => {
   test.setTimeout(240000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
-  await openRoom(page);
+  await openRoom(page, address);
   await expect(page.locator("#bakery-view")).toHaveAttribute("aria-label", "Inside the post office");
   // Nothing has been delivered yet, so there is no loaf to look at.
   expect((await inside(page)).loaf).toBe(false);
@@ -179,7 +180,7 @@ test("the room opens, greets you, and its fittings answer", async ({ page }) => 
   expect(errors).toEqual([]);
 });
 
-test("Finn's loaf is by the armchair once it has been delivered", async ({ page }) => {
+testOnEach("Finn's loaf is by the armchair once it has been delivered", async ({ page, address }) => {
   test.setTimeout(240000);
   await page.addInitScript(() => {
     localStorage.setItem(
@@ -187,7 +188,7 @@ test("Finn's loaf is by the armchair once it has been delivered", async ({ page 
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [], deliveries: { carrying: [], made: 1, rounds: 0, last: 0 } }),
     );
   });
-  await openRoom(page);
+  await openRoom(page, address);
   expect((await inside(page)).loaf).toBe(true);
   await press(page, "loaf", -5.1, -5.45);
   await expect(page.locator("#bakery-note span")).toHaveText(LOAF_NOTE.title);
@@ -227,9 +228,9 @@ test("the door on the lane opens the room, and lets you back out where you came 
   expect(errors).toEqual([]);
 });
 
-test("the post office keeps the rooms' budget, with its shadow map cached", async ({ page }) => {
+testOnEach("the post office keeps the rooms' budget, with its shadow map cached", async ({ page, address }) => {
   test.setTimeout(240000);
-  await openRoom(page);
+  await openRoom(page, address);
   const sample = () =>
     page.evaluate(async () => {
       const values = [];

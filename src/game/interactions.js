@@ -3,6 +3,8 @@ import { LANDMARK_LINES, QUIET_PLACE_LINES } from "../content/landmarks.js";
 import { FINN_BUYS, LILY_HAT, NEIGHBOR_TITLES, SMALL_TALK } from "../content/neighbors.js";
 import { FINN_DELIVERY_GIVE, FINN_DELIVERY_WAITING } from "../content/market.js";
 import { STALLS } from "./market.js";
+import { toast } from "./toast.js";
+import { ROOMS, roomBehind } from "../rooms.js";
 import { regionAt } from "../world-layout.js";
 
 // What E (or a tap) does: finds the nearest neighbor, bouquet or landmark,
@@ -101,7 +103,7 @@ export function createInteractions({
       return;
     }
     if (!nearest) {
-      hud.toast("Wander closer to a neighbor, a flower, or a village landmark.");
+      toast("Wander closer to a neighbor, a flower, or a village landmark.");
       return;
     }
     if (nearest.kind === "flower") {
@@ -114,8 +116,9 @@ export function createInteractions({
       return;
     }
     const id = nearest.data.id || nearest.data.type;
-    if (id === "bakery" || id === "home" || id === "heron" || id === "windmill" || id === "post-office" || id === "thistledown" || id === "tea-room" || id === "mill") {
-      enterInterior(id === "home" ? "rosewood" : id === "tea-room" ? "copper-kettle" : id);
+    const room = roomBehind(id);
+    if (room) {
+      enterInterior(room);
       return;
     }
     if (id === "jetty") {
@@ -193,31 +196,16 @@ export function createInteractions({
           data: i,
           d: d + 0.4,
           label:
-            i.id === "bakery"
-              ? "Enter The Daily Loaf"
-              : i.id === "home"
-                ? "Step inside Rosewood"
-                : i.id === "heron"
-                  ? "Step into The Drowsy Heron"
-                : i.id === "windmill"
-                  ? "Step inside the old windmill"
-                : i.id === "post-office"
-                  ? "Step into the post office"
-                : i.id === "thistledown"
-                  ? "Step into Thistledown, the B&B"
-                : i.id === "tea-room"
-                  ? "Step into the Copper Kettle"
-                : i.id === "mill"
-                  ? "Step inside Willow Mill"
-                : i.type === "stall"
-                ? activities.stallLabel(i.stall, session.dusk)
-                : i.type === "wood-flower"
-                  ? activities.flowerLabel(i.flower, session.dusk)
-                  : i.type === "plot"
-                    ? activities.plotLabel(i.plot)
-                    : i.type === "fossil"
-                      ? activities.fossilLabel(i.fossil)
-                      : i.name,
+            ROOMS[roomBehind(i.id)]?.invitation ??
+            (i.type === "stall"
+              ? activities.stallLabel(i.stall, session.dusk)
+              : i.type === "wood-flower"
+                ? activities.flowerLabel(i.flower, session.dusk)
+                : i.type === "plot"
+                  ? activities.plotLabel(i.plot)
+                  : i.type === "fossil"
+                    ? activities.fossilLabel(i.fossil)
+                    : i.name),
         });
     }
     candidates.sort((a, b) => a.d - b.d);

@@ -1,4 +1,5 @@
 import * as T from "three";
+import { createPaper } from "./paper.js";
 
 const TAU = Math.PI * 2;
 const bankZones = {
@@ -79,8 +80,7 @@ function bankPoint(side, z, u) {
 }
 
 function terrainTexture() {
-  const canvas = document.createElement("canvas");
-  canvas.width = canvas.height = 256;
+  const canvas = createPaper(256, 256);
   const ctx = canvas.getContext("2d"),
     rand = random(251803);
   ctx.fillStyle = "#ffffff";

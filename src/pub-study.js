@@ -6,6 +6,7 @@ import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
 import { InteriorAO } from "./interior-ao.js";
 import { createInteriorWalker } from "./interior-movement.js";
+import { glslRoomShading } from "./room-shading.js";
 import { createTrees } from "./trees.js";
 import { PUB_CUTAWAYS, PUB_SUMMARY, PUB_VIEWS } from "./content/pub.js";
 import { createPub } from "./pub/index.js";
@@ -30,11 +31,14 @@ renderer.domElement.setAttribute(
 );
 document.body.prepend(renderer.domElement);
 
-const pmrem = new T.PMREMGenerator(renderer);
-const room = new RoomEnvironment();
-scene.environment = pmrem.fromScene(room, 0.04).texture;
-room.dispose();
-pmrem.dispose();
+function lightAllRound() {
+  const pmrem = new T.PMREMGenerator(renderer),
+    room = new RoomEnvironment();
+  scene.environment = pmrem.fromScene(room, 0.04).texture;
+  room.dispose();
+  pmrem.dispose();
+}
+lightAllRound();
 
 const camera = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.08, 200);
 camera.rotation.order = "YXZ";
@@ -44,9 +48,9 @@ controls.dampingFactor = 0.08;
 controls.minDistance = 0.4;
 controls.maxDistance = 58;
 
-const pub = createPub();
+const pub = createPub({ shading: glslRoomShading });
 scene.add(pub.group);
-const setting = createPubSetting(scene, pub.materials.glass);
+const setting = createPubSetting(scene, pub.materials.glass, { shading: glslRoomShading });
 
 // A few of the village's own trees, so the building is seen in its world.
 const trees = YARD.trees.map(({ x, z, placement }) => {
@@ -57,8 +61,12 @@ const trees = YARD.trees.map(({ x, z, placement }) => {
 });
 
 setting.refreshShadows();
-// A lost WebGL context takes both maps' contents with it.
-renderer.domElement.addEventListener("webglcontextrestored", setting.refreshShadows);
+// The renderer starts over by itself when a lost WebGL context comes back, but
+// what was drawn once has to be drawn again: the light all round, and both maps.
+renderer.domElement.addEventListener("webglcontextrestored", () => {
+  lightAllRound();
+  setting.refreshShadows();
+});
 
 const target = new T.WebGLRenderTarget(innerWidth, innerHeight, {
   samples: 4,
