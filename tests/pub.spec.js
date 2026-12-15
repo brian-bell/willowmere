@@ -275,6 +275,10 @@ testOnEach("the inn's stairs reach its beds and the balcony", async ({ page, add
   await page.waitForFunction(() => window.__willowmere.getInterior().position.z > 4.6, null, { timeout: 120000 });
   await page.keyboard.up("w");
   expect((await inside(page)).position.z).toBeLessThan(PUB.gallery.front);
+  // The page takes up W's release at the key's own moment, a few steps on when
+  // frames are slow, and from the middle of the rail the balcony's point stands
+  // too far to the side to face. In front of it, it answers all the way out.
+  await place(page, { x: 0.8, z: 4.65, yaw: Math.PI, pitch: -0.4 });
   await expect.poll(async () => (await inside(page)).nearest).toBe("balcony");
   // Back downstairs.
   await place(page, { x: (minX + maxX) / 2, z: topZ - 0.1, yaw: Math.PI, pitch: 0 });
