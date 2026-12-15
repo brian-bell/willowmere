@@ -119,7 +119,7 @@ export function createWaterSystem(scene, { quality = "high", sun }) {
     clipUnder(projectionMatrix, matrixWorld, config.y - 0.015, coordinateSystem);
     projectionMatrixInverse.copy(projectionMatrix).invert();
 
-    const show = pools.hideForCapture({ reflection: true }),
+    const show = pools.hideForCapture(),
       { matrixWorldAutoUpdate } = scene,
       { autoUpdate } = sun.shadow;
     rendererState = RendererUtils.resetRendererState(renderer, rendererState);

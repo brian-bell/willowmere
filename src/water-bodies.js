@@ -12,7 +12,6 @@ const QUALITY = {
     river: [64, 640],
     basin: 96,
     reflection: 768,
-    refraction: 1,
     interval: 1 / 24,
   },
   balanced: {
@@ -20,7 +19,6 @@ const QUALITY = {
     river: [48, 480],
     basin: 64,
     reflection: 512,
-    refraction: 0.75,
     interval: 1 / 15,
   },
   performance: {
@@ -28,7 +26,6 @@ const QUALITY = {
     river: [24, 240],
     basin: 32,
     reflection: 256,
-    refraction: 0.5,
     interval: 1 / 8,
   },
 };
@@ -363,15 +360,15 @@ export function createWaterBodies(scene, { quality = "high", surface, jet }) {
   }
 
   /**
-   * Hides every surface and what the captures leave out; a `reflection` also
-   * leaves out what it would show as a pixel or two while the view is far out.
-   * Returns what shows it all again.
+   * Hides every surface and what the captures leave out, and, while the view is
+   * far out, what a reflection would show as a pixel or two. Returns what shows
+   * it all again.
    */
-  function hideForCapture({ reflection }) {
+  function hideForCapture() {
     const hidden = [
       ...bodies.map((body) => body.mesh),
       ...captureExcluded,
-      ...(reflection && farCaptures ? farExcluded : []),
+      ...(farCaptures ? farExcluded : []),
     ].filter((object) => object.visible);
     for (const object of hidden) object.visible = false;
     return () => {
@@ -480,7 +477,7 @@ export function createWaterBodies(scene, { quality = "high", surface, jet }) {
     dueReflections,
     reflected,
     hideForCapture,
-    // Hidden from refraction and reflection captures, kept in shadows and the main view.
+    // Hidden from reflection captures, kept in shadows and the main view.
     excludeFromCaptures(...objects) {
       for (const object of objects) if (object) captureExcluded.add(object);
     },
