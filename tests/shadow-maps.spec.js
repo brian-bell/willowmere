@@ -1,5 +1,42 @@
 import { test, expect } from "@playwright/test";
+import { BACKENDS, skipWithoutWebGPU } from "./backends.js";
 import { testOnEach } from "./pages.js";
+
+/** Calls one of tests/shadow-maps-fixture.js's experiments, which bring their own renderers. */
+async function fixture(page, experiment, ...args) {
+  // Any page on the dev server will do.
+  await page.goto("/package.json");
+  return page.evaluate(
+    async ({ experiment, args }) =>
+      (await import("/tests/shadow-maps-fixture.js"))[experiment](...args),
+    { experiment, args },
+  );
+}
+
+// The rebuild keeps the world as it was, its shadows included: the sun's map,
+// drawn as the village draws it, casts a shadow with a soft edge, and what the
+// wind moves casts a shadow that moves with it.
+for (const backend of Object.keys(BACKENDS)) {
+  test(`the sun's map casts a soft-edged shadow on ${backend}`, async ({ page }) => {
+    await skipWithoutWebGPU(page, backend);
+    const row = await fixture(page, "renderShadow", backend),
+      shadowed = row[row.length >> 1],
+      lit = row[4];
+    // A box a quarter as wide as the view darkens the middle and not the sides.
+    expect(lit).toBeGreaterThan(shadowed + 30);
+    // The edge steps through values between the two rather than jumping.
+    expect(row.some((value) => value > shadowed + 3 && value < lit - 3)).toBe(true);
+  });
+
+  for (const kind of ["tree", "reed"])
+    test(`a ${kind}'s leaves cast a shadow that moves with the wind on ${backend}`, async ({ page }) => {
+      await skipWithoutWebGPU(page, backend);
+      const [first, later, again] = await fixture(page, "renderWindShadow", backend, kind);
+      expect(Math.max(...first)).toBeGreaterThan(Math.min(...first) + 30);
+      expect(later).not.toEqual(first);
+      expect(again).toEqual(first);
+    });
+}
 
 // Both hold their maps from one frame to the next, so nothing else redraws them.
 // A script can take a page's graphics away only on the WebGL 2 backend.

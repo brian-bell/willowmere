@@ -10,7 +10,7 @@ import {
 import { waterTimeStep } from "../src/water-bodies.js";
 import { sampleWaterField } from "../src/water-field.js";
 import { clipUnder } from "../src/water-mirror.js";
-import { BACKENDS, skipWithoutWebGPU, watchConsole } from "./backends.js";
+import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { testOnEach } from "./pages.js";
 
 // docs/water.md says what the water does (src/render/water.js), on either of
@@ -140,6 +140,55 @@ for (const backend of Object.keys(BACKENDS)) {
     expect(errors).toEqual([]);
   });
 }
+
+// The rebuild keeps the world as it was: each of the world's six waters, struck
+// once, moves on WebGPU as on WebGL 2, inside its banks, and changes the
+// picture where it lies, alike on each.
+test("the world's six waters move and look on WebGPU as on WebGL 2", async ({ page }) => {
+  await skipWithoutWebGPU(page, "webgpu");
+  // Measured on an Apple M5, two thirds of a second after the splash: the
+  // stillest water, the marsh, stood 0.0017 high at most; the backends' solvers
+  // lay within 0.3% of each other; the smallest water in view, the fountain
+  // from above, changed 101 of the picture's 1,920 block colours; and the
+  // backends' pictures of the water lay at most 0.93 apart on average and 32 in
+  // one block, of 255.
+  const STRUCK = 0.0005,
+    FIELD_APART = 0.01,
+    WET = 50,
+    MEAN = 2,
+    MOST = 48;
+  const errors = watchConsole(page),
+    webgl = await probe(page, "drawWaters", "webgl"),
+    webgpu = await probe(page, "drawWaters", "webgpu");
+  for (const [view, { colours, dry, fields, reflected }] of Object.entries(webgl)) {
+    for (const [id, field] of Object.entries(fields)) {
+      const moved = webgpu[view].fields[id];
+      for (const water of [field, moved]) {
+        expect(water.finite, `${id} is finite`).toBe(true);
+        expect(water.dryError, `${id} outside its banks`).toBe(0);
+        expect(water.maxHeight, `${id} struck`).toBeGreaterThan(STRUCK);
+      }
+      for (const measure of ["maxHeight", "maxVelocity", "foam", "energy"]) {
+        const ratio = moved[measure] / field[measure];
+        expect(ratio, `${id}: ${measure}`).toBeGreaterThan(1 - FIELD_APART);
+        expect(ratio, `${id}: ${measure}`).toBeLessThan(1 + FIELD_APART);
+      }
+    }
+    // Each reflection draws the part of its picture that the surface can show.
+    expect(webgpu[view].reflected, view).toEqual(reflected);
+    const wet = (_, i) => Math.abs(colours[i] - dry[i]) > 4,
+      surface = colours.filter(wet);
+    expect(surface.length, `the water shows in ${view} on WebGL 2`).toBeGreaterThan(WET);
+    expect(
+      webgpu[view].colours.filter((_, i) => Math.abs(webgpu[view].colours[i] - webgpu[view].dry[i]) > 4).length,
+      `the water shows in ${view} on WebGPU`,
+    ).toBeGreaterThan(WET);
+    const { mean, most } = distance(surface, webgpu[view].colours.filter(wet));
+    expect(mean, view).toBeLessThan(MEAN);
+    expect(most, view).toBeLessThan(MOST);
+  }
+  expect(errors).toEqual([]);
+});
 
 const getWater = (page) => page.evaluate(() => window.__willowmere.getWater());
 

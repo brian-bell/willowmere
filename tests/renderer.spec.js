@@ -1,8 +1,8 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
-import { BACKENDS, skipWithoutWebGPU, watchConsole } from "./backends.js";
+import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { showCameraControls } from "./camera-controls.js";
-import { PAGES, frames, testOnEach, watchCompiling } from "./pages.js";
+import { PAGES, average, blocks, frames, testOnEach, watchCompiling } from "./pages.js";
 
 // The game plays on WebGPURenderer, on WebGPU or on its WebGL 2 backend
 // (docs/architecture.md, "The renderer"). Its own tests play it on both
@@ -165,6 +165,84 @@ for (const backend of Object.keys(BACKENDS)) {
     expect(complaints).toEqual([]);
   });
 }
+
+// The rebuild keeps the world as it was: from the same places, by day and at
+// blue hour, WebGPU draws the picture WebGL 2 does, and blue hour darkens it on
+// each.
+test("WebGPU draws the village as WebGL 2 does, by day and at blue hour", async ({ page }) => {
+  await skipWithoutWebGPU(page, "webgpu");
+  // Of 255. Measured on an Apple M5 from the four places: the backends'
+  // pictures lay at most 0.2 apart on average and 3 in one block; blue hour
+  // darkened a picture by 39 (the wood) to 62 (the weir).
+  const MEAN = 1,
+    MOST = 16,
+    DARKER = 20;
+  const shoot = async () => {
+    const pictures = {},
+      visit = async (hour) => {
+        for (const [place, pose] of Object.entries(PLACES)) {
+          await page.evaluate((pose) => window.__willowmere.moveTo(...pose), pose);
+          await page.waitForTimeout(500);
+          pictures[`${place} by ${hour}`] = await blocks(page);
+        }
+      };
+    await page.locator("#view-toggle").click();
+    await visit("day");
+    await page.locator("#settings").click();
+    await page.locator("#day-select").selectOption("dusk");
+    await page.locator("#settings-dialog .close-modal").click();
+    // The light eases over; after six seconds a ten-thousandth of it is left.
+    await page.waitForTimeout(6000);
+    await visit("dusk");
+    return pictures;
+  };
+  await openStill(page, "webgl");
+  const webgl = await shoot();
+  // In daylight and from above again.
+  await page.evaluate(() => localStorage.clear());
+  await openStill(page, "webgpu");
+  const webgpu = await shoot();
+  for (const [view, colours] of Object.entries(webgl)) {
+    const { mean, most } = distance(colours, webgpu[view]);
+    expect(mean, view).toBeLessThan(MEAN);
+    expect(most, view).toBeLessThan(MOST);
+  }
+  for (const place of Object.keys(PLACES))
+    for (const [backend, pictures] of Object.entries({ webgl, webgpu }))
+      expect(
+        average(pictures[`${place} by day`]) - average(pictures[`${place} by dusk`]),
+        `${place} on ${backend}`,
+      ).toBeGreaterThan(DARKER);
+});
+
+// The rebuild keeps the world as it was: each of the village's, the regions'
+// and the rooms' own materials draws on WebGPU what it draws on WebGL 2, and
+// shows on each.
+test("each of the village's, the regions' and the rooms' own materials draws on WebGPU as on WebGL 2", async ({
+  page,
+}) => {
+  await skipWithoutWebGPU(page, "webgpu");
+  // Of 255, over a 32 × 32 grid of blocks. Measured on an Apple M5: the
+  // faintest specimen, a soft shadow, changes a block by 27; the backends lie
+  // at most 0.87 apart on average and 22 in one block, both for a shaken tree.
+  const SHOWS = 16,
+    MEAN = 2,
+    MOST = 40;
+  // The fixture brings its own renderers.
+  const [webgl, webgpu] = await page.evaluate(async () => {
+    const { drawSpecimens } = await import("/tests/materials-fixture.js");
+    return [await drawSpecimens("webgl"), await drawSpecimens("webgpu")];
+  });
+  for (const [specimen, { colours, bare }] of Object.entries(webgl)) {
+    expect(distance(colours, bare).most, `${specimen} on WebGL 2`).toBeGreaterThan(SHOWS);
+    expect(distance(webgpu[specimen].colours, webgpu[specimen].bare).most, `${specimen} on WebGPU`).toBeGreaterThan(
+      SHOWS,
+    );
+    const { mean, most } = distance(colours, webgpu[specimen].colours);
+    expect(mean, specimen).toBeLessThan(MEAN);
+    expect(most, specimen).toBeLessThan(MOST);
+  }
+});
 
 // A browser without WebGPU draws with WebGL 2 from the start, at the plain
 // address. Three's own fallback would get there too, with a warning.
