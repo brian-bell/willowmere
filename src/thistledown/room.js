@@ -283,6 +283,10 @@ export function createThistledownRoom({ shading }) {
       visit.zone = "hall";
       visit.shown = null;
     },
+    /** Stands the walker on a level as well as a spot (tests). */
+    place({ level }) {
+      if (level && level !== visit.level) use(level);
+    },
     leave() {
       visit.music = false;
       visit.bathRunning = false;

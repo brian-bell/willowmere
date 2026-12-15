@@ -366,7 +366,8 @@ export function buildGoldfinch(M, sheet) {
   // Pictures, and a jug on the gable sill.
   picture(sheet.cell(180, 140, riverView), -1.0, 1.5, 4.78, 0.44, 0.33, Math.PI, M.oak);
   picture(sheet.cell(140, 180, botanical("#c97070")), 1.52, 1.6, 1.42 + 0.02, 0.3, 0.38, 0, M.oak);
-  picture(sheet.cell(180, 140, riverView), 1.57, 1.5, -0.5, 0.44, 0.33, Math.PI / 2, M.darkOak);
+  // Hung on the wall's face at x = 1.57, its frame standing proud of it.
+  picture(sheet.cell(180, 140, riverView), 1.59, 1.5, -0.5, 0.44, 0.33, Math.PI / 2, M.darkOak);
   potPlant(-0.55, 0.72, 4.82, 0.09, 8, P.base, M.rust);
   vase(0.55, 0.72, 4.82, ["#c9a144", "#efe7d6", "#c56b6b"], P.base, M.china);
   return { parts: P, tray };

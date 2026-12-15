@@ -452,7 +452,8 @@ export function createRosewood({ state, save, shading }) {
   for (const side of [-1, 1]) {
     const a = group(0, 0, P.partition + side * (WT / 2 + 0.02), side > 0 ? 0 : Math.PI);
     for (const x of [-1, 1]) box(walnut, x * 1.12, 1.8, 0.02, 0.16, 3.6, 0.08, 0.02, a).castShadow = false;
-    box(walnut, 0, 3.62, 0.02, 2.4, 0.16, 0.08, 0.02, a).castShadow = false;
+    // The head is 3 mm proud of the posts it rests on, front, back and ends.
+    box(walnut, 0, 3.62, 0.02, 2.406, 0.16, 0.086, 0.02, a).castShadow = false;
   }
   // Hall wainscoting: sage panels below a rail. Kitchen tiles to the same height.
   function dado(axis, at, side, from, to, m, gaps = [], panels = true) {
@@ -471,8 +472,11 @@ export function createRosewood({ state, save, shading }) {
         axis === "x"
           ? tiled(mm, c, y, face + side * off, len, h, depth, 0.5)
           : tiled(mm, face + side * off, y, c, depth, h, len, 0.5);
-      place(m, 0.8, 1.6, 0.04, 0).castShadow = false;
-      place(trim, 1.62, 0.09, 0.08, 0.03).castShadow = false;
+      // The panelling runs 3 mm past each end of the skirting behind it, and
+      // the rail 3 mm past the panelling's, so that their ends never lie in
+      // one plane.
+      place(m, 0.8, 1.6, 0.04, 0, length + 0.006).castShadow = false;
+      place(trim, 1.62, 0.09, 0.08, 0.03, length + 0.012).castShadow = false;
       if (panels)
         for (let i = 0; i < Math.floor(length / 0.75); i++) {
           const n = Math.floor(length / 0.75),
@@ -549,7 +553,8 @@ export function createRosewood({ state, save, shading }) {
   box(sageDark, 0, 1.6, 0.06, 1.5, 3.15, 0.08, 0.03, frontDoor).castShadow = false;
   for (let i = -2; i <= 2; i++)
     box(sage, i * 0.28, 1.45, 0.11, 0.24, 2.7, 0.03, 0.01, frontDoor).castShadow = false;
-  box(windowMat, 0, 2.75, 0.11, 0.6, 0.48, 0.03, 0.01, frontDoor).castShadow = false;
+  // The little window stands 3 mm proud of the planks it overlaps.
+  box(windowMat, 0, 2.75, 0.11, 0.6, 0.48, 0.036, 0.01, frontDoor).castShadow = false;
   box(trim, 0, 2.75, 0.12, 0.66, 0.06, 0.03, 0.005, frontDoor).castShadow = false;
   orb(brass, 0.55, 1.5, 0.18, 0.07, 0.07, 0.06, frontDoor);
   box(brass, 0, 0.9, 0.13, 0.5, 0.1, 0.02, 0.01, frontDoor);
@@ -709,7 +714,8 @@ export function createRosewood({ state, save, shading }) {
   const shelf = group(hallX - 0.12, 0, 3.4, -Math.PI / 2);
   box(oak, 0, 2.2, 0, 1.9, 0.06, 0.24, 0.012, shelf);
   box(oak, 0, 2.95, 0, 1.9, 0.06, 0.24, 0.012, shelf);
-  for (const x of [-0.95, 0.95]) box(oak, x, 2.58, 0, 0.06, 0.82, 0.24, 0.012, shelf);
+  // The sides are 3 mm deeper than the boards at the front and back.
+  for (const x of [-0.95, 0.95]) box(oak, x, 2.58, 0, 0.06, 0.82, 0.246, 0.012, shelf);
   const shelfSign = plaque([["BARK'S TREASURES", 96, 0.5, "Georgia"]], 1.2, 0.2, "#f0dfb8", "#7a4b2e");
   box(shelfSign, 0, 3.15, 0.04, 1.2, 0.2, 0.02, 0, shelf).castShadow = false;
   const trinketShapes = {
@@ -837,7 +843,8 @@ export function createRosewood({ state, save, shading }) {
       if (x > 1.12) continue;
       box(row % 3 ? brickRed : brickWarm, x, 0.12 + row * 0.24, 0.73, 0.38, 0.2, 0.04, 0.01, fire).castShadow = false;
     }
-  box(soot, 0, 0.75, 0.6, 1.4, 1.5, 0.3, 0.02, fire).castShadow = false;
+  // The firebox's face is 3 mm behind the bricks that overlap its edges.
+  box(soot, 0, 0.75, 0.597, 1.4, 1.5, 0.3, 0.02, fire).castShadow = false;
   box(stone, 0, 0.05, 1.0, 2.8, 0.1, 0.9, 0.02, fire).castShadow = false;
   box(oak, 0, 2.2, 0.82, 2.8, 0.14, 0.42, 0.025, fire);
   for (const x of [-1.2, 1.2]) box(oak, x, 2.07, 0.86, 0.14, 0.14, 0.3, 0.02, fire);
@@ -1197,7 +1204,9 @@ export function createRosewood({ state, save, shading }) {
   lidBox.rotation.y = 0.4;
   const loose = [];
   for (let i = 0; i < 6; i++) {
-    const piece = box(mat(["#8fbcd4", "#86a85c", "#efe3c4", "#b77e61"][i % 4], 0.85), -0.62 + range(-0.12, 0.12), 0.83, -0.25 + range(-0.12, 0.12), 0.09, 0.012, 0.09, 0, coffee);
+    // Each piece lies 2 mm above the last, so that two that overlap never
+    // share a top.
+    const piece = box(mat(["#8fbcd4", "#86a85c", "#efe3c4", "#b77e61"][i % 4], 0.85), -0.62 + range(-0.12, 0.12), 0.826 + i * 0.002, -0.25 + range(-0.12, 0.12), 0.09, 0.012, 0.09, 0, coffee);
     piece.rotation.y = range(0, 3);
     piece.castShadow = false;
     loose.push(piece);
@@ -1532,7 +1541,8 @@ export function createRosewood({ state, save, shading }) {
   }
   box(oak, 0, 1.24, 0.02, counterLength + 0.1, 0.08, 0.92, 0.015, counter);
   // The Belfast sink, a brass tap and a draining rack.
-  box(porcelain, -0.7, 1.08, 0.12, 1.0, 0.45, 0.72, 0.05, counter);
+  // The sink's front stands 3 mm proud of the worktop's edge.
+  box(porcelain, -0.7, 1.08, 0.123, 1.0, 0.45, 0.72, 0.05, counter);
   box(mat("#c9cfcf", 0.2), -0.7, 1.29, 0.12, 0.84, 0.01, 0.56, 0, counter);
   beam(brass, [-0.7, 1.28, -0.3], [-0.7, 1.62, -0.3], 0.04, counter);
   beam(brass, [-0.7, 1.62, -0.3], [-0.7, 1.58, -0.05], 0.035, counter);
@@ -1658,7 +1668,8 @@ export function createRosewood({ state, save, shading }) {
     [0.3, "#4f8a86", "#8fc6d8"],
   ]) {
     cyl(mat(c, 0.4), x, 0.08, 0, 0.2, 0.16, 0.25, bowls, 24);
-    cyl(mat(fill, 0.6), x, 0.15, 0, 0.19, 0.02, 0.19, bowls, 24);
+    // What is in the bowl stands 3 mm above its rim.
+    cyl(mat(fill, 0.6), x, 0.153, 0, 0.19, 0.02, 0.19, bowls, 24);
   }
   box(plaque([["BARK", 160, 0.55]], 0.4, 0.12, "#f4efe4", "#8a4b3a"), -0.3, 0.09, 0.235, 0.22, 0.07, 0.005, 0, bowls).rotation.x = -0.25;
   const pawMat = textured(
@@ -1888,11 +1899,12 @@ export function createRosewood({ state, save, shading }) {
       [B, "#f4efe4", [0, -0.5, P.back - 1.6], [0.02, 1.0, 0.8]],
       [B, "#d98b86", [0, -0.35, P.back - 2.3], [0.02, 0.7, 0.45]],
       [B, "#8fb3b0", [0, -0.3, P.back - 2.85], [0.02, 0.6, 0.5]],
-      // Bark's jumper, with its little sleeves.
-      [B, "#c9473e", [0, -0.18, P.back - 3.25], [0.02, 0.3, 0.32]],
+      // Bark's jumper, with its little sleeves. It overlaps the towel beside
+      // it, so it is 3 mm thicker each side, and its collar 3 mm more again.
+      [B, "#c9473e", [0, -0.18, P.back - 3.25], [0.026, 0.3, 0.32]],
       [B, "#c9473e", [0, -0.32, P.back - 3.16], [0.02, 0.12, 0.08]],
       [B, "#c9473e", [0, -0.32, P.back - 3.34], [0.02, 0.12, 0.08]],
-      [B, "#f4efe4", [0, -0.16, P.back - 3.25], [0.025, 0.06, 0.2]],
+      [B, "#f4efe4", [0, -0.16, P.back - 3.25], [0.032, 0.06, 0.2]],
     ],
     laundry,
   );

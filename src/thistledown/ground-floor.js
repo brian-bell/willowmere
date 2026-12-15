@@ -986,7 +986,8 @@ export function buildKitchen(M, sheet) {
         x += range(0.09, 0.115);
       }
     }
-    for (const sx of [-1, 1]) box(wood, (sx * (w - 0.02)) / 2, 1.0, 0, 0.024, 2, s.w, 0, g);
+    // The sides stand 3 mm proud of the shelves' fronts.
+    for (const sx of [-1, 1]) box(wood, (sx * (w - 0.02)) / 2, 1.0, 0, 0.024, 2, s.w + 0.006, 0, g);
     // The bottom shelf: crocks; a jug on top of the whole lot.
     for (const [x, tone, r] of [[-0.45, "#8a6b44", 0.11], [-0.12, "#d6cdb2", 0.13], [0.2, "#6a5b4b", 0.1], [0.5, "#c7b48a", 0.09]]) {
       cyl(mat(tone, 0.4), x, 0.17, 0, r, 0.2, r * 1.05, g, 14);
@@ -1294,7 +1295,8 @@ export function buildSitting(M, sheet) {
       w = p.d,
       deep = p.w,
       wood = M.walnut;
-    box(wood, 0, 0.66, -0.04, w, 1.26, deep - 0.08, 0.008, g);
+    // The case is 3 mm narrower each side than the keybed, fall and cheeks.
+    box(wood, 0, 0.66, -0.04, w - 0.006, 1.26, deep - 0.08, 0.008, g);
     box(wood, 0, 1.31, -0.05, w + 0.06, 0.04, deep - 0.02, 0.008, g);
     box(wood, 0, 0.36, 0.03, w - 0.05, 0.62, deep - 0.08, 0, g);
     box(wood, 0, 0.72, 0.13, w, 0.05, 0.3, 0.008, g);
@@ -1313,7 +1315,8 @@ export function buildSitting(M, sheet) {
       box(M.brass, s * (w / 2 - 0.1), 1.08, 0.12, 0.012, 0.012, 0.12, 0, g);
       cyl(M.brass, s * (w / 2 - 0.1), 1.09, 0.16, 0.035, 0.012, 0.035, g, 9);
       cyl(M.ivory, s * (w / 2 - 0.1), 1.17, 0.16, 0.012, 0.14, 0.012, g, 7);
-      box(wood, s * (w / 2 - 0.04), 0.5, 0.15, 0.08, 0.5, 0.05, 0, g);
+      // The cheeks stand 3 mm proud of the keybed they hold.
+      box(wood, s * (w / 2 - 0.037), 0.5, 0.15, 0.08, 0.5, 0.05, 0, g);
     }
     const music = sheet.cell(260, 180, (c, cw, ch) => {
       c.fillStyle = "#f2ead6";
@@ -1480,7 +1483,10 @@ export function buildSitting(M, sheet) {
     for (let i = 0; i < 28; i++) {
       const a = random() * Math.PI * 2,
         rr = 0.14 + random() * 0.26;
-      const piece = box(mat(tones[i % tones.length], 0.7), 0.14 + Math.cos(a) * rr * 0.55, h + 0.004, Math.sin(a) * rr, 0.024, 0.004, 0.024, 0, g);
+      // Each piece is 0.15 mm thicker than the last, so where two overlap
+      // their tops never lie in one plane.
+      const t = 0.003 + i * 0.00015;
+      const piece = box(mat(tones[i % tones.length], 0.7), 0.14 + Math.cos(a) * rr * 0.55, h + 0.002 + t / 2, Math.sin(a) * rr, 0.024, t, 0.024, 0, g);
       piece.rotation.y = random() * 3;
     }
     box(mat("#3f5a70", 0.7), -0.26, h + 0.016, 0.33, 0.22, 0.03, 0.16, 0, g).rotation.y = 0.5;

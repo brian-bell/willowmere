@@ -149,8 +149,10 @@ export function buildMachinery(parts, surfaces, keep) {
   b(M.wheat, 0, 0.02, 0.12, 0.16, 0.02, 0.34, shoe).rotation.x = 0.35;
   keep.add(shoe);
   parts.mergeGroup(shoe);
-  // The grain spout, down from a trap in the loft to the hopper.
-  b(M.pine, hx, (hopTop + 0.25 + H) / 2, hz - 0.08, 0.24, H - hopTop - 0.25, 0.24);
+  // The grain spout, down from a trap in the loft to the hopper. It passes
+  // through the stone nut's bridge 3 mm in from each of its sides, which
+  // would otherwise lie in the same planes as the spout's.
+  b(M.pine, hx, (hopTop + 0.25 + H) / 2, hz - 0.08, 0.234, H - hopTop - 0.25, 0.24);
   // The meal spout from the tun's side to the sack, and the sack on its hooks.
   const ms = K.mealSack,
     out = new T.Vector3(ms.x - st.x, 0, ms.z - st.z).normalize();
@@ -173,7 +175,8 @@ export function buildMachinery(parts, surfaces, keep) {
   rod(M.iron, [-K.halfW - 0.1, 0.95, sl.z], [lx, 0.95, sl.z], 0.03, 6);
   const lever = group(lx, 0.95, sl.z);
   b(M.oak, 0, 0.75, 0, 0.1, 1.7, 0.12, lever);
-  b(M.leather, 0, 1.45, 0, 0.13, 0.3, 0.15, lever);
+  // The leather grip stands 3 mm proud of the lever's end grain.
+  b(M.leather, 0, 1.453, 0, 0.13, 0.3, 0.15, lever);
   b(M.iron, 0, 0, 0, 0.16, 0.16, 0.2, lever);
   keep.add(lever);
   mergeGroup(lever);

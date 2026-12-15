@@ -235,7 +235,8 @@ export function buildTeaRoom(parts, surfaces, keep) {
     rb(M.oak, 0, 0.74, 0, 0.5, 0.05, 0.5, 0.012, g);
     rb(M.gingham, 0, 0.79, -0.01, 0.42, 0.05, 0.42, 0.02, g).castShadow = false;
     for (const lx of [-0.2, 0.2]) b(M.oakDark, lx, 1.15, 0.21, 0.05, 0.8, 0.05, g);
-    rb(M.oak, 0, 1.52, 0.21, 0.5, 0.1, 0.05, 0.01, g);
+    // The top rail is 3 mm proud of the back posts, front and back.
+    rb(M.oak, 0, 1.52, 0.21, 0.5, 0.1, 0.056, 0.01, g);
     for (const lx of [-0.1, 0, 0.1]) b(M.oak, lx, 1.12, 0.21, 0.035, 0.7, 0.03, g);
     b(M.oakDark, 0, 0.18, 0.2, 0.4, 0.03, 0.03, g);
   }
@@ -285,13 +286,16 @@ export function buildTeaRoom(parts, surfaces, keep) {
       }
   });
   const bk = K.roundTables[2];
-  b(M.ledger, bk.x, TH + 0.012, bk.z + 0.1, 0.62, 0.018, 0.42).rotation.y = 0.25;
-  decal(book, bk.x, TH + 0.024, bk.z + 0.1, 0.58, 0.39, 0.25, root, -Math.PI / 2);
-  rod(M.black, [bk.x + 0.12, TH + 0.035, bk.z + 0.26], [bk.x + 0.28, TH + 0.035, bk.z + 0.18], 0.008, 5);
+  // The book overlaps a saucer, whose top is at TH + 0.021: the book's is
+  // 3 mm above it.
+  b(M.ledger, bk.x, TH + 0.015, bk.z + 0.1, 0.62, 0.018, 0.42).rotation.y = 0.25;
+  decal(book, bk.x, TH + 0.027, bk.z + 0.1, 0.58, 0.39, 0.25, root, -Math.PI / 2);
+  rod(M.black, [bk.x + 0.12, TH + 0.038, bk.z + 0.26], [bk.x + 0.28, TH + 0.038, bk.z + 0.18], 0.008, 5);
   // The bay table, square, with a lace runner: tea laid for one.
   const bt = K.bayTable;
   for (const lx of [-1, 1])
-    for (const lz of [-1, 1]) b(M.oakDark, bt.x + lx * (bt.w / 2 - 0.08), TH / 2, bt.z + lz * (bt.d / 2 - 0.08), 0.07, TH, 0.07);
+    // The legs stop 3 mm under the top's upper face.
+    for (const lz of [-1, 1]) b(M.oakDark, bt.x + lx * (bt.w / 2 - 0.08), (TH - 0.003) / 2, bt.z + lz * (bt.d / 2 - 0.08), 0.07, TH - 0.003, 0.07);
   rb(M.oak, bt.x, TH - 0.02, bt.z, bt.w, 0.04, bt.d, 0.012);
   b(M.lace, bt.x, TH + 0.003, bt.z, bt.w - 0.25, 0.004, bt.d + 0.12).castShadow = false;
   const cupAt = { x: bt.x - 0.15, z: bt.z + 0.05 };

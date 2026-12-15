@@ -208,12 +208,14 @@ function cap(wood, iron) {
     }
   }
   // The curb ring, a string of rollers, and a sprattle beam for the shaft's neck.
+  // Each segment overlaps the next by 5 cm; every other one is 3 mm deeper
+  // above and below, so that their faces never lie in one plane there.
   const ring = (radius, y, hex, w, h) => {
     const count = 28;
     for (let n = 0; n < count; n++) {
       const a = (n / count) * TAU,
         p = polar(radius, a + TAU / count / 2);
-      wood.box(hex, p.x, y, p.z, (TAU / count) * radius + 0.05, h, w, { ry: a + TAU / count / 2 });
+      wood.box(hex, p.x, y, p.z, (TAU / count) * radius + 0.05, h + (n % 2) * 0.006, w, { ry: a + TAU / count / 2 });
     }
   };
   ring(wallRadius(curb) + 0.06, curb - 0.02, OAK, 0.34, 0.2);
@@ -251,9 +253,11 @@ function door(wood, iron) {
   });
   // A lintel and door jambs in the wall's face.
   const inner = wallRadius(TOWER.door.height);
+  // The lintel hangs 3 mm below the head of the opening, which it would
+  // otherwise meet at one depth, and the jambs stop under it.
   wood.placed(0, 0, inner, 0, () => {
-    wood.box(DARK, 0, height + 0.11, 0.04, width + 0.5, 0.22, 0.2, {});
-    for (const s of [-1, 1]) wood.box(DARK, s * (width / 2 + 0.08), height / 2, 0.02, 0.15, height, 0.16);
+    wood.box(DARK, 0, height + 0.107, 0.04, width + 0.5, 0.22, 0.2, {});
+    for (const s of [-1, 1]) wood.box(DARK, s * (width / 2 + 0.08), (height - 0.003) / 2, 0.02, 0.15, height - 0.003, 0.16);
   });
 }
 
@@ -266,10 +270,12 @@ function windows(wood, stone, glass) {
       const hw = w.w / 2,
         hh = w.h / 2,
         f = 0.05;
+      // The sides are 3 mm proud of the head and sill they overlap at the
+      // corners, front and back.
       wood.box(DARK, 0, hh - f / 2, 0, w.w, f, 0.07);
       wood.box(DARK, 0, -hh + f / 2, 0, w.w, f, 0.07);
-      wood.box(DARK, -hw + f / 2, 0, 0, f, w.h, 0.07);
-      wood.box(DARK, hw - f / 2, 0, 0, f, w.h, 0.07);
+      wood.box(DARK, -hw + f / 2, 0, 0, f, w.h, 0.076);
+      wood.box(DARK, hw - f / 2, 0, 0, f, w.h, 0.076);
       wood.box(DARK, 0, 0, 0, 0.03, w.h, 0.04);
       wood.box(DARK, 0, hh * 0.32, 0, w.w, 0.022, 0.03);
       wood.box(DARK, 0, -hh * 0.34, 0, w.w, 0.022, 0.03);
@@ -311,9 +317,9 @@ function deckBoard(wood, hex, a0, a1, r0, r1, y, thick) {
   wood.piece(quadsGeometry(quads, hex), null);
 }
 
-function railRun(wood, points, y, { top = 1.02, posts = true, lastPost = true } = {}) {
+function railRun(wood, points, y, { top = 1.02, posts = true, firstPost = true, lastPost = true } = {}) {
   points.forEach(([x, z], i) => {
-    if (posts && (lastPost || i < points.length - 1)) wood.box(OAK, x, y + top / 2, z, 0.075, top + 0.04, 0.075);
+    if (posts && (firstPost || i > 0) && (lastPost || i < points.length - 1)) wood.box(OAK, x, y + top / 2, z, 0.075, top + 0.04, 0.075);
     if (i === points.length - 1) return;
     const [x1, z1] = points[i + 1];
     wood.beam(PALE, [x, y + top, z], [x1, y + top, z1], 0.07, 0.05);
@@ -367,10 +373,12 @@ function crescent(wood, f, ladderBelow) {
     railRun(wood, arcPoints(edge, f.start, f.gangway.theta - open), f.y);
     railRun(wood, arcPoints(edge, f.gangway.theta + open, f.end), f.y);
   } else railRun(wood, arcPoints(edge, f.start, f.end), f.y);
+  // A rail from the well's edge starts at the post the rail along the edge
+  // ends on; a second post there would fill exactly the same box.
   const end = (r0, r1, a) => {
     const p0 = polar(r0, a),
       p1 = polar(r1, a);
-    railRun(wood, [[p0.x, p0.z], [p1.x, p1.z]], f.y);
+    railRun(wood, [[p0.x, p0.z], [p1.x, p1.z]], f.y, { firstPost: r0 !== edge });
   };
   end(edge, R - 0.08, f.end);
   const head = Math.hypot(ladderBelow.head.x, ladderBelow.head.z);
@@ -395,9 +403,11 @@ function stoneDeck(wood, iron, f) {
   for (let i = 0; i < rim.length - 1; i++)
     wood.beam(DARK, [rim[i][0], y - 0.11, rim[i][1]], [rim[i + 1][0], y - 0.11, rim[i + 1][1]], 0.08, 0.15);
   wood.placed(0, y, 0, t, () => {
-    // The gangway's boards run across it, out to the crescent.
+    // The gangway's boards run across it, out to the crescent. They lap onto
+    // the deck's and the crescent's boards, so they are 3 mm thicker above
+    // and below.
     for (let z = deck.r - 0.14; z < f.inner + 0.12; z += 0.26)
-      wood.box(BOARD, 0, -0.035, z, gangway.halfWidth * 2, 0.07, 0.25, { r: 0.006 });
+      wood.box(BOARD, 0, -0.035, z, gangway.halfWidth * 2, 0.076, 0.25, { r: 0.006 });
     for (const s of [-1, 1]) wood.box(ELM, s * (gangway.halfWidth - 0.05), -0.13, (deck.r + f.inner) / 2, 0.1, 0.14, f.inner - deck.r + 0.5);
     // Joists under the round deck.
     for (const x of [-1.05, -0.55, 0, 0.55, 1.05])
@@ -421,8 +431,11 @@ function stoneDeck(wood, iron, f) {
   legs.forEach((leg, i) => {
     wood.box(DARK, leg.x, top / 2, leg.z, 0.2, top, 0.2);
     wood.box("#a59a84", leg.x, 0.06, leg.z, 0.3, 0.12, 0.3, { r: 0.02 });
-    const next = legs[(i + 1) % legs.length];
-    wood.beam(DARK, [leg.x, top, leg.z], [next.x, top, next.z], 0.17, 0.2);
+    // Neighbouring beams overlap over each post; every other one is 3 mm
+    // bigger each way, so that their faces never lie in one plane.
+    const next = legs[(i + 1) % legs.length],
+      grow = (i % 2) * 0.006;
+    wood.beam(DARK, [leg.x, top, leg.z], [next.x, top, next.z], 0.17 + grow, 0.2 + grow);
     const toward = polar(1.2 * 0.68, HURST.legs[i].theta + 0.55);
     wood.beam(ELM, [leg.x, top - 0.72, leg.z], [toward.x, top - 0.02, toward.z], 0.08);
     const away = polar(1.2 * 0.68, HURST.legs[i].theta - 0.55);
@@ -443,9 +456,12 @@ function ladder(wood, iron, l) {
     over = 1 + 0.95 / l.rise,
     yaw = Math.atan2(l.axis.x, l.axis.z);
   for (const s of [-HW, HW]) {
-    wood.beam(OAK, at(0, s), at(over, s), 0.055, 0.12, { roll: -yaw });
-    // Worn pale where hands take them, over the deck.
-    wood.beam(PALE, at(1 + 0.45 / l.rise, s), at(over, s), 0.06, 0.125, { roll: -yaw });
+    // Worn pale where hands take them, over the deck: the pale length carries
+    // on from the oak, end to end, rather than over it, where the two would
+    // share a top.
+    const worn = 1 + 0.45 / l.rise;
+    wood.beam(OAK, at(0, s), at(worn, s), 0.055, 0.12, { roll: -yaw });
+    wood.beam(PALE, at(worn, s), at(over, s), 0.06, 0.125, { roll: -yaw });
     const foot = at(0, s);
     wood.box(DARK, foot[0], foot[1] + 0.03, foot[2], 0.1, 0.06, 0.2, { ry: yaw });
   }
@@ -833,8 +849,9 @@ export function buildTower(materials) {
     wood.placed(point.x, 1.6, point.z, -0.34, () => {
       wood.box(DARK, 0, 0.25, 0, 0.8, 0.04, 0.03);
       wood.box(DARK, 0, -0.25, 0, 0.8, 0.04, 0.03);
-      wood.box(DARK, -0.38, 0, 0, 0.04, 0.54, 0.03);
-      wood.box(DARK, 0.38, 0, 0, 0.04, 0.54, 0.03);
+      // The sides stand 3 mm proud of the top and bottom at the corners.
+      wood.box(DARK, -0.38, 0, 0, 0.04, 0.54, 0.036);
+      wood.box(DARK, 0.38, 0, 0, 0.04, 0.54, 0.036);
     });
   }
 

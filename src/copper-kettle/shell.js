@@ -86,6 +86,8 @@ export function buildShell(parts, surfaces, keep) {
     ["x", southFace, K.kitchenDoor.x[1] + 0.12, ch.minX, 1],
     ["x", southFace, ch.maxX, W, 1],
   ];
+  // Where two runs meet in a corner their rails overlap, so the rails along
+  // the side walls are 3 mm taller above and below than those they meet.
   for (const [axis, at, from, to, dir] of dadoRuns) {
     veneer(axis, at, from, to, dir, 0, d, 0.03, M.matchboard, 0.8);
     const mid = (from + to) / 2;
@@ -93,8 +95,8 @@ export function buildShell(parts, surfaces, keep) {
       rb(M.oak, mid, d + 0.03, at + dir * 0.045, to - from, 0.07, 0.07, 0.02);
       b(M.oakDark, mid, 0.08, at + dir * 0.05, to - from, 0.16, 0.05);
     } else {
-      rb(M.oak, at + dir * 0.045, d + 0.03, mid, 0.07, 0.07, to - from, 0.02);
-      b(M.oakDark, at + dir * 0.05, 0.08, mid, 0.05, 0.16, to - from);
+      rb(M.oak, at + dir * 0.045, d + 0.03, mid, 0.07, 0.076, to - from, 0.02);
+      b(M.oakDark, at + dir * 0.05, 0.08, mid, 0.05, 0.166, to - from);
     }
   }
   // Picture rail and cornice round the tea room.
@@ -109,7 +111,7 @@ export function buildShell(parts, surfaces, keep) {
       b(M.oak, mid, 3.5, at + dir * 0.025, to - from, 0.06, 0.05);
       rb(M.trim, mid, H - 0.09, at + dir * 0.05, to - from, 0.18, 0.1, 0.03);
     } else {
-      b(M.oak, at + dir * 0.025, 3.5, mid, 0.05, 0.06, to - from);
+      b(M.oak, at + dir * 0.025, 3.5, mid, 0.05, 0.066, to - from);
       rb(M.trim, at + dir * 0.05, H - 0.09, mid, 0.1, 0.18, to - from, 0.03);
     }
   }
@@ -141,8 +143,9 @@ export function buildShell(parts, surfaces, keep) {
     const beam = rb(M.beam, 0, H - 0.14, z, 2 * W, 0.28, 0.3, 0.03);
     beam.castShadow = false;
   }
-  // The bay's own little ceiling.
-  b(M.ceiling, (K.bay.x[0] + K.bay.x[1]) / 2, K.bay.y[1] + 0.06, K.front + K.bay.depth / 2, K.bay.x[1] - K.bay.x[0], 0.12, K.bay.depth + t);
+  // The bay's own little ceiling, 3 mm below the head of the opening into it,
+  // which it would otherwise meet at one depth.
+  b(M.ceiling, (K.bay.x[0] + K.bay.x[1]) / 2, K.bay.y[1] + 0.057, K.front + K.bay.depth / 2, K.bay.x[1] - K.bay.x[0], 0.12, K.bay.depth + t);
 
   // ----------------------------------------------------------------- windows
   /** Frame and glazing bars for an opening: `turn` looks its local +z into the room. */
@@ -290,8 +293,10 @@ export function buildShell(parts, surfaces, keep) {
   const kd = K.kitchenDoor,
     kdw = kd.x[1] - kd.x[0],
     kdx = (kd.x[0] + kd.x[1]) / 2;
-  for (const x of kd.x) b(M.oakDark, x, kd.y[1] / 2, K.partition, 0.14, kd.y[1], t + 0.1);
-  b(M.oakDark, kdx, kd.y[1] + 0.07, K.partition, kdw + 0.28, 0.14, t + 0.1);
+  // The head hangs 3 mm below the top of the opening, which it would otherwise
+  // meet at one depth, and the jambs stop under it.
+  for (const x of kd.x) b(M.oakDark, x, (kd.y[1] - 0.003) / 2, K.partition, 0.14, kd.y[1] - 0.003, t + 0.1);
+  b(M.oakDark, kdx, kd.y[1] + 0.067, K.partition, kdw + 0.28, 0.14, t + 0.1);
   // A gingham curtain, drawn and tied back to the west jamb.
   const curtainGroup = group(kd.x[0] + 0.06, 0, southFace + 0.08);
   rod(M.brass, [-0.05, kd.y[1] - 0.12, 0], [kdw - 0.05, kd.y[1] - 0.12, 0], 0.016, 6, curtainGroup);
@@ -318,7 +323,8 @@ export function buildShell(parts, surfaces, keep) {
   for (const x of fp.x) b(M.brick, x + (x === fp.x[0] ? 0.05 : -0.05), fp.y[1] / 2, breastZ, 0.1, fp.y[1], ch.depth - 0.04);
   // A brick surround with a stone lintel, and an oak mantel shelf.
   for (const x of [fp.x[0] - 0.14, fp.x[1] + 0.14]) tiled(M.brick, x, fp.y[1] / 2 + 0.1, breastFront + 0.03, 0.28, fp.y[1] + 0.2, 0.06, 0.8);
-  rb(M.stone, (fp.x[0] + fp.x[1]) / 2, fp.y[1] + 0.12, breastFront + 0.035, fpw + 0.56, 0.24, 0.07, 0.012);
+  // The lintel runs 3 mm past the outer edge of the brick at each end.
+  rb(M.stone, (fp.x[0] + fp.x[1]) / 2, fp.y[1] + 0.12, breastFront + 0.035, fpw + 0.566, 0.24, 0.07, 0.012);
   rb(M.oak, (ch.minX + ch.maxX) / 2, ch.mantel, breastFront + 0.06, ch.maxX - ch.minX + 0.2, 0.09, 0.3, 0.02);
   for (const x of [ch.minX + 0.2, ch.maxX - 0.2]) b(M.oak, x, ch.mantel - 0.14, breastFront + 0.08, 0.08, 0.2, 0.12);
   // The hearth: a stone slab, and a brass fender round it.

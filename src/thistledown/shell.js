@@ -51,19 +51,21 @@ export function buildShell(M, sheet) {
           if (axis === "x") parts.slab(finish.dado, a, b, 0, reach, Math.min(far, inset), Math.max(far, inset), dt, { shadow: false });
           else parts.slab(finish.dado, Math.min(far, inset), Math.max(far, inset), 0, reach, a, b, dt, { shadow: false });
         }
+        // The skirting and the rail run 3 mm past each end of the panelling
+        // they cover, so where a run stops their ends stand proud of its end.
         if (name !== "render" && !finish.bare) {
           const skirt = far + side * 0.016,
             colour = mat(finish.dado === M.metro ? "#3b3f3c" : "#f3ecdb", 0.55);
           (axis === "x"
-            ? parts.box(colour, (a + b) / 2, 0.08, skirt, b - a, 0.16, 0.032)
-            : parts.box(colour, skirt, 0.08, (a + b) / 2, 0.032, 0.16, b - a)
+            ? parts.box(colour, (a + b) / 2, 0.08, skirt, b - a + 0.006, 0.16, 0.032)
+            : parts.box(colour, skirt, 0.08, (a + b) / 2, 0.032, 0.16, b - a + 0.006)
           ).castShadow = false;
           if (finish.rail && finish.dado && y1 >= finish.dadoH) {
             const rail = far + side * 0.018,
               colourR = mat(finish.rail, 0.5);
             (axis === "x"
-              ? parts.box(colourR, (a + b) / 2, finish.dadoH + 0.012, rail, b - a, 0.034, 0.036)
-              : parts.box(colourR, rail, finish.dadoH + 0.012, (a + b) / 2, 0.036, 0.034, b - a)
+              ? parts.box(colourR, (a + b) / 2, finish.dadoH + 0.012, rail, b - a + 0.006, 0.034, 0.036)
+              : parts.box(colourR, rail, finish.dadoH + 0.012, (a + b) / 2, 0.036, 0.034, b - a + 0.006)
             ).castShadow = false;
           }
         }
@@ -261,10 +263,12 @@ export function buildShell(M, sheet) {
       h = o.top - o.bottom,
       cx = (o.from + o.to) / 2,
       cy = (o.top + o.bottom) / 2;
-    // A counter through the wall and a sliding shutter pushed back above.
+    // A counter through the wall and a sliding shutter pushed back above. The
+    // head stands 3 mm into the opening, proud of the wall's own reveal; the
+    // sides 6 mm, past the rail and skirting that run 3 mm into it.
     parts.box(M.oak, cx, o.bottom + 0.012, wall.at, w + 0.16, 0.03, wall.thick + 0.36);
-    for (const s of [-1, 1]) parts.box(M.trim, cx + s * (w / 2 + 0.03), cy, wall.at, 0.06, h + 0.08, wall.thick + 0.04);
-    parts.box(M.trim, cx, o.top + 0.03, wall.at, w + 0.12, 0.06, wall.thick + 0.04);
+    for (const s of [-1, 1]) parts.box(M.trim, cx + s * (w / 2 + 0.024), cy, wall.at, 0.06, h + 0.08, wall.thick + 0.04);
+    parts.box(M.trim, cx, o.top + 0.027, wall.at, w + 0.12, 0.06, wall.thick + 0.04);
   }
 
   // ----------------------------------------------------------------- windows
@@ -370,7 +374,8 @@ export function buildShell(M, sheet) {
     return doubled.get(m);
   }
 
-  for (const wall of GROUND_WALLS) buildWall(wall, ground, loft);
+  // The ground floor's walls stop 3 mm under the bedrooms' floorboards.
+  for (const wall of GROUND_WALLS) buildWall(wall, ground, loft - 0.003);
   for (const wall of UPPER_WALLS) buildWall(wall, upper, upperCeiling + 0.3);
 
   // --------------------------------------------------------------- the floors
@@ -394,9 +399,10 @@ export function buildShell(M, sheet) {
     slab(M.ceiling, x0, x1, under, top - 0.02, z0, z1, 1.6);
     slab(M.paleBoards, x0, x1, top - 0.02, top, z0, z1, 1.45, { alongZ: true });
   }
-  // A timber trim round the well's edge.
+  // A timber trim round the well's edge; the end one 6 mm taller, so where
+  // they meet at the corner their tops and undersides differ.
   box(M.oak, stair.minX + 0.012, (under + top) / 2, (stair.topZ + stair.bottomZ) / 2, 0.024, top - under + 0.02, stair.bottomZ - stair.topZ);
-  box(M.oak, (stair.minX + stair.maxX) / 2, (under + top) / 2, stair.bottomZ - 0.012, stair.maxX - stair.minX, top - under + 0.02, 0.024);
+  box(M.oak, (stair.minX + stair.maxX) / 2, (under + top) / 2, stair.bottomZ - 0.012, stair.maxX - stair.minX, top - under + 0.026, 0.024);
   // Oak beams across the ground floor's plaster.
   for (const z of [2.9, 1.3, -0.9, -2.6]) box(M.darkOak, -(halfW + hall) / 2, ceiling - 0.075, z, halfW - hall, 0.15, 0.17, 0.006);
   for (const z of [3.3, 1.1, -0.8]) box(M.darkOak, (halfW + hall) / 2, ceiling - 0.075, z, halfW - hall, 0.15, 0.17, 0.006);
@@ -439,7 +445,9 @@ export function buildShell(M, sheet) {
     const y = (i + 1) * risePer,
       z0 = stair.bottomZ - i * going,
       z1 = z0 - going;
-    box(M.oak, cx, y - 0.015, (z0 + z1) / 2 - 0.012, sw, 0.03, going + 0.024, 0.004);
+    // The top tread's nosing runs under the landing's boards, 3 mm down.
+    const sink = i === stair.risers - 1 ? 0.003 : 0;
+    box(M.oak, cx, y - 0.015 - sink, (z0 + z1) / 2 - 0.012, sw, 0.03, going + 0.024, 0.004);
     box(M.creamBoards, cx, y - risePer / 2, z0 + 0.002, sw, risePer, 0.016).castShadow = false;
     // The runner over tread and riser, and a brass rod in each angle.
     const run1 = box(M.runner, cx - 0.0, y + 0.002, (z0 + z1) / 2, sw * 0.66, 0.006, going, 0);
@@ -501,10 +509,11 @@ export function buildShell(M, sheet) {
     const z = 0.55 - i * 1.15;
     middle.picture(cell, stair.maxX - 0.08, climb(z) + 1.65, z, 0.34, 0.43, -Math.PI / 2);
   });
-  // Upstairs: the rail round the well, with a square newel at each end.
+  // Upstairs: the rail round the well, with a square newel at each end, 3 mm
+  // proud each side of the string it stands on.
   const upRail = stair.minX - 0.04;
   for (const z of [stair.topZ - 0.02, stair.bottomZ - 0.04]) {
-    upper.box(M.darkOak, upRail, 0.54, z, 0.09, 1.08, 0.09, 0.006);
+    upper.box(M.darkOak, upRail, 0.54, z, 0.096, 1.08, 0.096, 0.006);
     upper.dot(M.darkOak, upRail, 1.12, z, 0.055, 0.055, 0.055);
   }
   upper.box(M.darkOak, upRail, 0.96, (stair.topZ + stair.bottomZ) / 2, 0.06, 0.05, stair.bottomZ - stair.topZ, 0.006);
@@ -524,7 +533,8 @@ export function buildShell(M, sheet) {
       brick = mat("#6a4a3b", 0.95);
     parts.box(soot, (fireX0 + fireX1) / 2, fireTop / 2, sootBack, fireX1 - fireX0, fireTop, 0.02);
     for (const x of [fireX0 + 0.012, fireX1 - 0.012]) parts.box(brick, x, fireTop / 2, (sootBack + face) / 2, 0.024, fireTop, face - sootBack);
-    parts.box(soot, (fireX0 + fireX1) / 2, fireTop - 0.012, (sootBack + face) / 2, fireX1 - fireX0, 0.024, face - sootBack);
+    // The sooted head stops 3 mm behind the brick sides' faces.
+    parts.box(soot, (fireX0 + fireX1) / 2, fireTop - 0.012, (sootBack + face - 0.003) / 2, fireX1 - fireX0, 0.024, face - sootBack - 0.003);
     parts.box(brick, (fireX0 + fireX1) / 2, 0.006, (sootBack + face) / 2, fireX1 - fireX0, 0.012, face - sootBack);
   }
   breast(ground, 2.5, 4.5, 3.0, 4.0, 0.92, ceiling, -1.35);

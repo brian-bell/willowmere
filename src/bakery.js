@@ -355,9 +355,11 @@ export function createBakery({ shading }) {
   }
   for (let z = -5.2; z <= 5.3; z += 0.8)
     box(tealLight, -7.4, 0.85, z, 0.05, 1.35, 0.045, 0.006);
+  // The side walls' rails sit 3 mm above the back wall's, so the two never
+  // tie for depth where they cross in the corner.
   for (const y of [0.25, 1.58, 1.7]) {
     box(y === 1.7 ? oak : tealLight, 0, y, -5.5, 15.5, 0.085, 0.17, 0.014);
-    box(y === 1.7 ? oak : tealLight, -7.35, y, 0, 0.17, 0.085, 11.6, 0.014);
+    box(y === 1.7 ? oak : tealLight, -7.35, y + 0.003, 0, 0.17, 0.085, 11.6, 0.014);
   }
   for (const x of [-7.45, -2.65, 2.75, 7.45]) {
     box(walnut, x, 3.1, -5.43, 0.22, 5.8, 0.3, 0.045);
@@ -366,7 +368,9 @@ export function createBakery({ shading }) {
   }
   box(walnut, 0, 5.95, -5.48, 15.7, 0.34, 0.48, 0.065);
   box(oak, 0, 5.78, -5.2, 15.7, 0.07, 0.05, 0.012);
-  box(walnut, -7.4, 5.95, 0, 0.42, 0.34, 11.9, 0.065);
+  // The side wall plates stop 3 mm above the bottom of the end ones they
+  // cross in the corners.
+  box(walnut, -7.4, 5.953, 0, 0.42, 0.334, 11.9, 0.065);
   box(walnut, -7.4, 3.0, 5.65, 0.38, 5.9, 0.38, 0.045);
   // The great round oven: terracotta voussoirs, a deep firebox and copper flue.
   const oven = group(-4.8, 0, -3.7);
@@ -407,6 +411,8 @@ export function createBakery({ shading }) {
         0.03,
         oven,
       );
+  // The arch's bricks stand 3 mm proud of the jambs' at front and back, where
+  // the first and last of them overlap the jambs' top bricks.
   for (let i = 0; i < 13; i++) {
     const a = (i * Math.PI) / 12;
     const b = box(
@@ -416,7 +422,7 @@ export function createBakery({ shading }) {
       1.3,
       0.29,
       0.39,
-      0.36,
+      0.366,
       0.025,
       oven,
     );
@@ -549,7 +555,8 @@ export function createBakery({ shading }) {
   for (let i = 0; i < uv.count; i++)
     uv.setXY(i, (pos.getX(i) + 1.56) / 3.12, pos.getY(i) / 3.28);
   box(walnut, 0, 1.63, 0.31, 0.07, 3.25, 0.08, 0.008, windowGroup);
-  box(walnut, 0, 1.74, 0.31, 3.08, 0.075, 0.08, 0.008, windowGroup);
+  // The transom is 3 mm shallower each side than the mullion it crosses.
+  box(walnut, 0, 1.74, 0.31, 3.08, 0.075, 0.074, 0.008, windowGroup);
   for (const x of [-1.03, -0.52, 0.52, 1.03])
     box(brass, x, 1.33, 0.32, 0.022, 2.5, 0.026, 0, windowGroup);
   for (const y of [0.55, 1.08, 2.25])
@@ -653,7 +660,8 @@ export function createBakery({ shading }) {
     const pan = cyl(copper, 0, 0, 0, r, 0.1, r, g);
     pan.rotation.x = Math.PI / 2;
     torus(brass, 0, 0, 0.06, r, 0.023, g);
-    box(walnut, 0, 0.52, 0, 0.085, 0.55, 0.1, 0.025, g);
+    // The handle is 6 mm thinner than the pan, so it stays behind the pan's faces.
+    box(walnut, 0, 0.52, 0, 0.085, 0.55, 0.094, 0.025, g);
     torus(brass, 0, 0.84, 0, 0.06, 0.018, g);
   }
   // A round rose window over the tea nook, with radial brass tracery.
@@ -857,6 +865,9 @@ export function createBakery({ shading }) {
     roughness: 1,
     side: T.DoubleSide,
   });
+  // The cloth's folds are 18 mm deep and the boards' tops are at 1.86, so the
+  // cloth lies at 1.881: its lowest folds clear the boards by 3 mm instead of
+  // dipping into them.
   const clothGeo = new T.PlaneGeometry(0.86, 1.95, 16, 32),
     cp = clothGeo.attributes.position;
   for (let i = 0; i < cp.count; i++) {
@@ -865,7 +876,7 @@ export function createBakery({ shading }) {
     cp.setXYZ(
       i,
       x,
-      v < 0.71 ? 1.875 : 1.875 - (v - 0.71) * 2.4,
+      v < 0.71 ? 1.881 : 1.881 - (v - 0.71) * 2.4,
       -0.55 + v * 1.95 + (v > 0.71 ? -(v - 0.71) * 1.6 : 0),
     );
     cp.setY(i, cp.getY(i) + Math.sin(x * 30 + v * 4) * 0.018);
@@ -1067,8 +1078,12 @@ export function createBakery({ shading }) {
   // Freestanding chalkboard and a harvest basket beside the entrance.
   const sign = group(6.3, 0.18, 4.5, -0.24);
   for (const x of [-0.52, 0.52])
-    for (const side of [-1, 1])
-      beam(oak, [x, 0, side * 0.37], [x, 1.9, 0], 0.08, sign);
+    for (const side of [-1, 1]) {
+      // The back legs stand 3 mm further out than the front ones, so that
+      // their sides never lie in one plane where they meet at the top.
+      const lx = side < 0 ? x + Math.sign(x) * 0.003 : x;
+      beam(oak, [lx, 0, side * 0.37], [lx, 1.9, 0], 0.08, sign);
+    }
   box(walnut, 0, 1.08, 0.09, 1.28, 1.4, 0.14, 0.045, sign);
   box(
     plaque(
@@ -1171,7 +1186,9 @@ export function createBakery({ shading }) {
   for (let i = 0; i < 49; i++) {
     const x = -7.15 + i * 0.3,
       y = 5.67 - Math.sin((i / 48) * Math.PI) * 0.46;
-    const l = leaf(leaves[i % 4], x, y, -4.9, 0.11, 0.4);
+    // Neighbouring leaves cross; every other one hangs 2 cm further out so
+    // that they never meet at the same depth.
+    const l = leaf(leaves[i % 4], x, y, -4.9 + (i % 2) * 0.02, 0.11, 0.4);
     l.rotation.z = Math.PI + (i % 2 ? 1 : -1) * 0.6;
     if (i % 5 === 0) orb(mat("#b56d43"), x, y - 0.2, -4.85, 0.07, 0.07, 0.07);
   }
@@ -1280,10 +1297,10 @@ export function createBakery({ shading }) {
     box(tealLight, x, 0.85, 5.55, 0.045, 1.35, 0.05, 0.006);
   for (const y of [0.25, 1.58, 1.7]) {
     box(y === 1.7 ? oak : tealLight, 0, y, 5.5, 15.5, 0.085, 0.17, 0.014);
-    box(y === 1.7 ? oak : tealLight, 7.35, y, 0, 0.17, 0.085, 11.6, 0.014);
+    box(y === 1.7 ? oak : tealLight, 7.35, y + 0.003, 0, 0.17, 0.085, 11.6, 0.014);
   }
   box(walnut, 0, 5.95, 5.48, 15.7, 0.34, 0.48, 0.065);
-  box(walnut, 7.4, 5.95, 0, 0.42, 0.34, 11.9, 0.065);
+  box(walnut, 7.4, 5.953, 0, 0.42, 0.334, 11.9, 0.065);
   for (const z of [-5.5, 0, 5.5]) box(walnut, 7.4, 3, z, 0.3, 5.9, 0.3, 0.04);
   const ceiling = box(plaster, 0, 6.1, 0, 15.5, 0.18, 11.7, 0.025);
   // The ceiling receives indoor light; the exterior key remains an indirect fill.
@@ -1329,7 +1346,8 @@ export function createBakery({ shading }) {
   arch(windowMat, 0, 0.13, 0.19, 4.05, 2.94, 0.025, frontWindow);
   for (const x of [-1.34, 0, 1.34])
     box(walnut, x, 1.29, 0.25, 0.055, 2.35, 0.05, 0.008, frontWindow);
-  box(walnut, 0, 1.23, 0.25, 4.04, 0.07, 0.05, 0.008, frontWindow);
+  // The transom is 3 mm proud of the bars it crosses, front and back.
+  box(walnut, 0, 1.23, 0.25, 4.04, 0.07, 0.056, 0.008, frontWindow);
   box(oak, 0, 0, 0.16, 4.6, 0.15, 0.5, 0.04, frontWindow);
   pot(-4.25, 2.3, 5.12, 0.22);
   pot(-1.45, 2.3, 5.12, 0.22);

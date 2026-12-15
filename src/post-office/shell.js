@@ -31,8 +31,9 @@ export function buildShell(parts, surfaces) {
     hall = { minZ: P.counter.maxZ, maxZ: P.front };
   strip(M.border, 0, y, hall.maxZ - band / 2, 2 * W, band, 1.6);
   strip(M.border, 0, y, hall.minZ + band / 2, 2 * W, band, 1.6);
-  strip(M.border, -W + band / 2, y, (hall.minZ + hall.maxZ) / 2, hall.maxZ - hall.minZ, band, 1.6, Math.PI / 2);
-  strip(M.border, W - band / 2, y, (hall.minZ + hall.maxZ) / 2, hall.maxZ - hall.minZ, band, 1.6, Math.PI / 2);
+  // The sides lie 2 mm over the ends at the corners.
+  strip(M.border, -W + band / 2, y + 0.002, (hall.minZ + hall.maxZ) / 2, hall.maxZ - hall.minZ, band, 1.6, Math.PI / 2);
+  strip(M.border, W - band / 2, y + 0.002, (hall.minZ + hall.maxZ) / 2, hall.maxZ - hall.minZ, band, 1.6, Math.PI / 2);
   rb(M.brass, (P.counter.westEnd + P.counter.eastStart) / 2, 0.006, seam, P.counter.eastStart - P.counter.westEnd, 0.016, 0.08, 0.004).castShadow = false;
   const mat = decal(A.doormat, (P.door.x[0] + P.door.x[1]) / 2, 0.012, P.front - 0.72, 2, 1, 0, root, -Math.PI / 2);
   mat.receiveShadow = true;
@@ -107,8 +108,10 @@ export function buildShell(parts, surfaces) {
   for (const [axis, at, from, to, dir] of backRuns) {
     veneer(axis, at, from, to, dir, 0, 1.45, 0.03, M.matchboard, 0.8, 1.6);
     const mid = (from + to) / 2;
+    // Rails along z are 6 mm taller, so where two cross at a corner their tops
+    // and undersides differ.
     if (axis === "x") b(M.mahoganyDark, mid, 1.47, at + dir * 0.04, to - from, 0.05, 0.08);
-    else b(M.mahoganyDark, at + dir * 0.04, 1.47, mid, 0.08, 0.05, to - from);
+    else b(M.mahoganyDark, at + dir * 0.04, 1.47, mid, 0.08, 0.056, to - from);
   }
   // The stencilled frieze, picture rail and cornice round the public rooms.
   const roomRuns = [
@@ -121,10 +124,11 @@ export function buildShell(parts, surfaces) {
     const mid = (from + to) / 2;
     veneer(axis, at, from, to, dir, 3.66, 3.9, 0.012, M.frieze, 1.92, 0.24);
     if (axis === "x") {
+      // Picture rails along z are 6 mm taller, as the matchboard's rails are.
       b(M.mahoganyDark, mid, 3.63, at + dir * 0.03, to - from, 0.07, 0.06);
       rb(M.trim, mid, H - 0.11, at + dir * 0.06, to - from, 0.22, 0.12, 0.03);
     } else {
-      b(M.mahoganyDark, at + dir * 0.03, 3.63, mid, 0.06, 0.07, to - from);
+      b(M.mahoganyDark, at + dir * 0.03, 3.63, mid, 0.06, 0.076, to - from);
       rb(M.trim, at + dir * 0.06, H - 0.11, mid, 0.12, 0.22, to - from, 0.03);
     }
   }
@@ -252,7 +256,8 @@ export function buildShell(parts, surfaces) {
   for (const x of pd.x) {
     b(M.mahoganyDark, x, pd.y[1] / 2, P.partition, 0.14, pd.y[1], t + 0.1);
   }
-  b(M.mahoganyDark, (pd.x[0] + pd.x[1]) / 2, pd.y[1] + 0.07, P.partition, pdw + 0.28, 0.14, t + 0.1);
+  // The head hangs 3 mm below the plaster over the opening.
+  b(M.mahoganyDark, (pd.x[0] + pd.x[1]) / 2, pd.y[1] + 0.067, P.partition, pdw + 0.28, 0.14, t + 0.1);
   // The door itself stands wide open, flat against the back room's wall.
   const leafW = pdw - 0.12,
     openDoor = group(pd.x[1] + 0.08 + leafW / 2, 0, northFace - 0.065);

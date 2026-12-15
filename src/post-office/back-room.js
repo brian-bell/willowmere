@@ -23,7 +23,8 @@ export function buildBackRoom(parts, surfaces, keep) {
     sTop = S.levels[S.levels.length - 1] + 0.06;
   const bays = 4;
   for (let i = 0; i <= bays; i++) b(M.pine, S.minX + (i * sW) / bays, sTop / 2, sZ, 0.08, sTop, S.depth);
-  for (const y of S.levels) rb(M.pine, sX, y, sZ, sW, 0.05, S.depth, 0.008);
+  // The shelves' edges sit 3 mm back from the uprights'.
+  for (const y of S.levels) rb(M.pine, sX, y, sZ, sW, 0.05, S.depth - 0.006, 0.008);
   b(M.mahoganyDark, sX, sTop / 2, back + 0.03, sW, sTop, 0.03);
   decal(A.parcelsSign, 0.72, S.levels[3] - 0.14, back + S.depth + 0.004, 1.0, 0.24);
   b(M.ironLight, 0.72, S.levels[3] - 0.14, back + S.depth, 1.02, 0.26, 0.006);
@@ -342,7 +343,8 @@ export function buildBackRoom(parts, surfaces, keep) {
   b(M.wicker, -hw / 2, bottom + high / 2, 0, 0.03, high, hd, hamper);
   b(M.wicker, 0, bottom + 0.02, 0, hw, 0.04, hd, hamper);
   for (const sz of [-1, 1]) rb(M.beam, 0, bottom + high, (sz * hd) / 2, hw + 0.08, 0.05, 0.06, 0.012, hamper);
-  for (const sx of [-1, 1]) rb(M.beam, (sx * hw) / 2, bottom + high, 0, 0.06, 0.05, hd + 0.08, 0.012, hamper);
+  // The end rims are 6 mm taller than the side rims they cross at the corners.
+  for (const sx of [-1, 1]) rb(M.beam, (sx * hw) / 2, bottom + high, 0, 0.06, 0.056, hd + 0.08, 0.012, hamper);
   for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
     const px = (sx * (hw - 0.1)) / 2,
       pz = (sz * (hd - 0.1)) / 2;
@@ -483,5 +485,7 @@ function crate(parts, M, x, y, z, w, h, d, turn) {
     b(M.beam, 0, (dy * (h - 0.05)) / 2, d / 2 - 0.01, w, 0.05, 0.02, g);
     b(M.beam, w / 2 - 0.01, (dy * (h - 0.05)) / 2, 0, 0.02, 0.05, d, g);
   }
-  for (const dx of [-1, 1]) b(M.beam, (dx * (w - 0.05)) / 2, 0, d / 2 - 0.01, 0.05, h, 0.02, g);
+  // The corner battens stand 3 mm proud of the bands they cross, on the front,
+  // the side and the top.
+  for (const dx of [-1, 1]) b(M.beam, dx * (w / 2 - 0.0235), 0.0015, d / 2 - 0.0085, 0.053, h + 0.003, 0.023, g);
 }

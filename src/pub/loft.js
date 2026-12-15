@@ -169,8 +169,8 @@ function rails(s, m) {
   const b = stair;
   run([b.minX - 0.03, b.bottomZ], [b.minX - 0.03, b.topZ]);
   run([b.minX - 0.03, b.bottomZ + 0.03], [b.maxX, b.bottomZ + 0.03]);
+  // At the head of the flight, the stair's own newel takes the rail.
   timber(m.oakDark, [b.minX - 0.03, U, b.bottomZ + 0.03], [b.minX - 0.03, railY + 0.12, b.bottomZ + 0.03], 0.14, 0.14);
-  timber(m.oakDark, [b.minX - 0.03, U, b.topZ], [b.minX - 0.03, railY + 0.12, b.topZ], 0.14, 0.14);
 }
 
 /** The roof's inside: arch-braced trusses, purlins, common rafters, ceilings. */
@@ -190,7 +190,9 @@ function roofFrame(s, m) {
     timber(m.oakDark, [x, tieY, -halfD + 0.02], [x, tieY, halfD - 0.02], 0.26, 0.28);
     for (const side of [-1, 1]) {
       // Principal rafter, the collar, the queen strut and curved feet.
-      timber(m.oakDark, [x, roofY(halfD - 0.1) - 0.22, side * (halfD - 0.1)], [x, R - 0.3, side * 0.05], 0.22, 0.2);
+      // 1.5 cm wider each side than the collar it clasps and 1.5 cm narrower
+      // than the tie, more than the two timbers' wander.
+      timber(m.oakDark, [x, roofY(halfD - 0.1) - 0.22, side * (halfD - 0.1)], [x, R - 0.3, side * 0.05], 0.23, 0.2);
       const braceA = [x, tieY + 0.1, side * (purlinZ + 0.4)],
         braceB = [x, collar - 0.04, side * collarZ * 0.55];
       timber(m.oak, braceA, braceB, 0.14, 0.12);
@@ -278,7 +280,8 @@ function dressing(s, m, props) {
   // Sea chests, iron-bound.
   for (const c of LOFT.chests) {
     block(m.oakWarm, c.x - 0.42, U, c.z - 0.24, c.x + 0.42, U + 0.4, c.z + 0.24);
-    const lid = cyl(m.oak, c.x, U + 0.4, c.z, 0.24, 0.84, 0.24, undefined, 12);
+    // The lid overhangs each end by 3 mm, so its ends sit proud of the box's.
+    const lid = cyl(m.oak, c.x, U + 0.4, c.z, 0.24, 0.846, 0.24, undefined, 12);
     lid.rotation.z = Math.PI / 2;
     lid.scale.z = 0.98;
     for (const dx of [-0.26, 0.26]) block(m.iron, c.x + dx - 0.02, U + 0.01, c.z - 0.25, c.x + dx + 0.02, U + 0.42, c.z + 0.25);

@@ -69,6 +69,10 @@ export function createHeronRoom({ shading }) {
       state.dusk = state.target;
       state.indoors = 1;
     },
+    /** Stands the walker on a level as well as a spot (tests). */
+    place({ level }) {
+      if (level && level !== state.level) use(level);
+    },
     /** The eye's height over the floor under it, on either storey or the stair. */
     eyeAt(walker) {
       return floorHeight(state.level, walker.position.x, walker.position.z) + EYE_HEIGHT;
