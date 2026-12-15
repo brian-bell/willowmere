@@ -228,6 +228,16 @@ test("the new page's scenery is the game's, object for object", async ({ page })
   expect(next).toEqual(game);
 });
 
+// The engine plan: the regions' hooks and shader materials move to the
+// material library, since the new renderer draws such a material plain.
+test("the whole map, the regions' included, draws through the new page's own materials", async ({ page }) => {
+  await openStill(page, "webgl");
+  expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toEqual([]);
+  await openStill(page, "game");
+  // The game's own reeds in the marsh sway by a hook, so the list above could hold them.
+  expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toContain("Cattail heads · 0:6");
+});
+
 test("the sun's map is drawn again only when something in it may have changed", async ({ page }) => {
   await openStill(page, "webgl");
   await page.locator("#view-toggle").click();

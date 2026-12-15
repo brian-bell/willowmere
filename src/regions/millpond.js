@@ -78,7 +78,7 @@ export function millpondJobs(T, world) {
         world.water.excludeFromCaptures(mesh);
       }
     }),
-    job("millpond reeds", 13, -32, sliced(() => reeds(range)), ([group]) => {
+    job("millpond reeds", 13, -32, sliced(() => reeds(range, world.shading)), ([group]) => {
       for (const mesh of group.children) world.addStreamed(mesh);
       const update = group.userData.update;
       world.animate(M.centre.x, M.centre.z, (dt, t) => update(t));
@@ -596,7 +596,7 @@ function lilies(T, range) {
   return [pads, flowers];
 }
 
-function* reeds(range) {
+function* reeds(range, shading) {
   const placements = [],
     // Reed heights are measured from the brook's surface; the pond stands
     // higher, so its reeds grow taller to show as much above the water.
@@ -622,7 +622,7 @@ function* reeds(range) {
         });
     }
   yield;
-  const reedBeds = createReedBuilder((x, z) => millpondGround(x, z) - 0.02);
+  const reedBeds = createReedBuilder((x, z) => millpondGround(x, z) - 0.02, { shading });
   for (const [i, placement] of placements.entries()) {
     reedBeds.add(placement);
     if (i % 4 === 3) yield;

@@ -192,6 +192,19 @@ export function createDebugApi(g) {
     },
     /** The village's own scenery alone, printed alike whichever renderer draws it. */
     getSceneryFingerprint: () => scenicPrint(g.world.scenery),
+    /**
+     * The objects shaded in a way only the game's renderer follows: by a
+     * ShaderMaterial's own GLSL, or by a hook into three's (onBeforeCompile).
+     */
+    getShaderHooks: () => {
+      const hooked = new Set();
+      g.scene.traverse((o) => {
+        for (const m of [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat())
+          if (m && (m.isShaderMaterial || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile))
+            hooked.add(o.name || o.type);
+      });
+      return [...hooked];
+    },
     getGlowMaterials: () => g.glowMaterials.size,
     getStreaming: () => ({
       pending: g.streamer.pending,
