@@ -27,7 +27,7 @@ let renderer = await createRenderer(
   {
     onRemade(next) {
       renderer = next;
-      startDrawing();
+      return startDrawing();
     },
     onGone(error) {
       console.error("The graphics did not come back", error);
@@ -42,6 +42,7 @@ function lightAllRound() {
   scene.environment = pmrem.fromScene(room, 0.04).texture;
   room.dispose();
   pmrem.dispose();
+  return scene.environment;
 }
 
 const camera = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.08, 200);
@@ -266,13 +267,14 @@ function resize() {
 addEventListener("resize", resize);
 
 // Takes up the page's renderer: the first, or one made after a lost context,
-// which has lost what was drawn once: the light all round, and both maps.
-function startDrawing() {
-  lightAllRound();
+// which has lost what was drawn once: the light all round, and both maps. It
+// draws once everything in view has compiled, so that no frame waits on it.
+async function startDrawing() {
   setting.refreshShadows();
-  picture = createRoomPicture(renderer, camera);
+  picture = createRoomPicture(renderer, camera, lightAllRound());
   picture.show(scene);
   resize();
+  await picture.compile();
   renderer.setAnimationLoop(frame);
 }
 
@@ -307,7 +309,7 @@ function frame(now) {
 
 setView(new URLSearchParams(location.search).get("view") || "street");
 syncHint();
-startDrawing();
+await startDrawing();
 $("#loading").hidden = true;
 
 window.__pubStudy = {

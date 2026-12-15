@@ -54,7 +54,15 @@ const smoothed = (shade, size) =>
     { resolutionScale: size, format: RedFormat, type: UnsignedByteType, depthBuffer: false },
   );
 
-export function createRoomPicture(renderer, camera) {
+/**
+ * `environment` lights the rooms all round; a page with its own light all round
+ * passes that instead, so the renderer makes only the one.
+ */
+export function createRoomPicture(
+  renderer,
+  camera,
+  environment = surroundings(renderer),
+) {
   const pipeline = new RenderPipeline(renderer),
     // What a thing's shape is, for its contact shade.
     shape = new NodeMaterial();
@@ -100,7 +108,7 @@ export function createRoomPicture(renderer, camera) {
 
   return {
     shading: tslRoomShading,
-    environment: surroundings(renderer),
+    environment,
     show(next) {
       scene = next;
       for (const each of passes) each.scene = scene;
