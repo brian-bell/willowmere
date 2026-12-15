@@ -1,11 +1,11 @@
 import * as THREE from "three";
-import { WebGPURenderer } from "three/webgpu";
 import { weirCascade } from "../src/regions/millpond-weir.js";
 import { MILLPOND } from "../src/regions/millpond-layout.js";
 import { tslShading } from "../src/render/shading.js";
 import { tslRoomShading } from "../src/render/room-shading.js";
 import { createReeds } from "../src/reeds.js";
 import { createTrees, crownShells } from "../src/trees.js";
+import { createFixtureRenderer } from "./fixture-renderer.js";
 
 // What the village's, the regions' and the rooms' own materials draw, each by
 // itself on plain ground, by either of the renderer's backends ("webgpu",
@@ -17,7 +17,7 @@ const SIZE = 256,
 
 const only = (...objects) => new THREE.Group().add(...objects),
   uniform = (value) => ({ value }),
-  /** A room's film (src/room-shading.js) on an upright sheet, face on. */
+  /** A room's film (src/render/room-shading.js) on an upright sheet, face on. */
   sheet = (material) => ({
     object: only(new THREE.Mesh(new THREE.PlaneGeometry(1.6, 1.6).translate(0, 1, 0), material)),
     eye: [0, 1, 2.4],
@@ -186,9 +186,8 @@ function blocks(canvas) {
  * without it (`bare`), averaged over 8 x 8 pixels.
  */
 export async function drawSpecimens(backend) {
-  const renderer = new WebGPURenderer({ antialias: true, forceWebGL: backend === "webgl" }),
+  const renderer = await createFixtureRenderer(backend, { antialias: true }),
     pictures = {};
-  await renderer.init();
   renderer.setSize(SIZE, SIZE);
   for (const [name, specimen] of Object.entries(specimens)) {
     const { object, eye, target } = specimen(tslShading, tslRoomShading),

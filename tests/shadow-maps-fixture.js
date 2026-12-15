@@ -1,8 +1,8 @@
 import * as THREE from "three";
-import { WebGPURenderer } from "three/webgpu";
 import { createReeds } from "../src/reeds.js";
 import { createFrameShadow } from "../src/render/shadows.js";
 import { createTrees } from "../src/trees.js";
+import { createFixtureRenderer } from "./fixture-renderer.js";
 
 // Casters over a lit floor, seen from above on either of the renderer's
 // backends ("webgpu", "webgl"), with the sun's map drawn as the village draws
@@ -11,8 +11,7 @@ import { createTrees } from "../src/trees.js";
 const SIZE = 64;
 
 async function stage(backend, mapSize) {
-  const renderer = new WebGPURenderer({ forceWebGL: backend === "webgl" });
-  await renderer.init();
+  const renderer = await createFixtureRenderer(backend);
   renderer.setSize(SIZE, SIZE);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;

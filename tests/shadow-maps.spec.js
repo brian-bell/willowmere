@@ -13,9 +13,8 @@ async function fixture(page, experiment, ...args) {
   );
 }
 
-// The rebuild keeps the world as it was, its shadows included: the sun's map,
-// drawn as the village draws it, casts a shadow with a soft edge, and what the
-// wind moves casts a shadow that moves with it.
+// The fixture draws the sun's map as the village does, through
+// src/render/shadows.js.
 for (const backend of Object.keys(BACKENDS)) {
   test(`the sun's map casts a soft-edged shadow on ${backend}`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);

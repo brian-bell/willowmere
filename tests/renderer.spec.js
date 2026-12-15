@@ -166,9 +166,8 @@ for (const backend of Object.keys(BACKENDS)) {
   });
 }
 
-// The rebuild keeps the world as it was: from the same places, by day and at
-// blue hour, WebGPU draws the picture WebGL 2 does, and blue hour darkens it on
-// each.
+// Two backends that both lost the evening's light would still match, so blue
+// hour has to darken each one's pictures too.
 test("WebGPU draws the village as WebGL 2 does, by day and at blue hour", async ({ page }) => {
   await skipWithoutWebGPU(page, "webgpu");
   // Of 255. Measured on an Apple M5 from the four places: the backends'
@@ -177,7 +176,11 @@ test("WebGPU draws the village as WebGL 2 does, by day and at blue hour", async 
   const MEAN = 1,
     MOST = 16,
     DARKER = 20;
-  const shoot = async () => {
+  const shoot = async (on) => {
+    // In daylight and from above, whatever the last visit saved.
+    await page.evaluate(() => localStorage.clear());
+    await openStill(page, on);
+    expect((await diagnostics(page)).backend).toBe(on);
     const pictures = {},
       visit = async (hour) => {
         for (const [place, pose] of Object.entries(PLACES)) {
@@ -196,12 +199,8 @@ test("WebGPU draws the village as WebGL 2 does, by day and at blue hour", async 
     await visit("dusk");
     return pictures;
   };
-  await openStill(page, "webgl");
-  const webgl = await shoot();
-  // In daylight and from above again.
-  await page.evaluate(() => localStorage.clear());
-  await openStill(page, "webgpu");
-  const webgpu = await shoot();
+  const webgl = await shoot("webgl"),
+    webgpu = await shoot("webgpu");
   for (const [view, colours] of Object.entries(webgl)) {
     const { mean, most } = distance(colours, webgpu[view]);
     expect(mean, view).toBeLessThan(MEAN);
@@ -215,9 +214,8 @@ test("WebGPU draws the village as WebGL 2 does, by day and at blue hour", async 
       ).toBeGreaterThan(DARKER);
 });
 
-// The rebuild keeps the world as it was: each of the village's, the regions'
-// and the rooms' own materials draws on WebGPU what it draws on WebGL 2, and
-// shows on each.
+// Two backends that both lost a material would still match, so each specimen
+// has to change its picture on each.
 test("each of the village's, the regions' and the rooms' own materials draws on WebGPU as on WebGL 2", async ({
   page,
 }) => {
@@ -244,8 +242,7 @@ test("each of the village's, the regions' and the rooms' own materials draws on 
   }
 });
 
-// A browser without WebGPU draws with WebGL 2 from the start, at the plain
-// address. Three's own fallback would get there too, with a warning.
+// Three's own fallback would reach WebGL 2 too, but warns on the way.
 test("a browser without WebGPU plays the game on WebGL 2 with a clean console", async ({ page }) => {
   const complaints = watchConsole(page);
   await page.addInitScript(() => delete Navigator.prototype.gpu);

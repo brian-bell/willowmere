@@ -141,9 +141,8 @@ for (const backend of Object.keys(BACKENDS)) {
   });
 }
 
-// The rebuild keeps the world as it was: each of the world's six waters, struck
-// once, moves on WebGPU as on WebGL 2, inside its banks, and changes the
-// picture where it lies, alike on each.
+// Two backends that both lost the water would still match, so each has to be
+// struck and change the picture where it lies.
 test("the world's six waters move and look on WebGPU as on WebGL 2", async ({ page }) => {
   await skipWithoutWebGPU(page, "webgpu");
   // Measured on an Apple M5, two thirds of a second after the splash: the

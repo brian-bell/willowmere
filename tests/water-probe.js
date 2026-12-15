@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { WebGPURenderer } from "three/webgpu";
 import { shadow } from "three/tsl";
 import { marshJobs } from "../src/regions/marsh.js";
 import { millpondJobs } from "../src/regions/millpond.js";
@@ -8,16 +7,16 @@ import { createPipeline } from "../src/render/pipeline.js";
 import { tslShading } from "../src/render/shading.js";
 import { createWaterSystem } from "../src/render/water.js";
 import { createWorld } from "../src/world.js";
+import { createFixtureRenderer } from "./fixture-renderer.js";
 
 // Water on a canvas of its own, drawn by either of the renderer's backends
 // ("webgpu", "webgl"). Served by Vite and imported in a page by
 // tests/water.spec.js, so it runs on a real GPU.
 
 async function createStage(backend, width, height = width) {
-  const renderer = new WebGPURenderer({ forceWebGL: backend === "webgl" }),
+  const renderer = await createFixtureRenderer(backend),
     scene = new THREE.Scene(),
     sun = new THREE.DirectionalLight("#fff0d6", 2.4);
-  await renderer.init();
   renderer.setSize(width, height);
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFShadowMap;

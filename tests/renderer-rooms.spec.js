@@ -87,9 +87,8 @@ for (const backend of BACKENDS)
     expect(complaints).toEqual([]);
   });
 
-// The rebuild keeps the world as it was: each room draws the same picture on
-// WebGPU as on WebGL 2, and its contact shade, where things meet, darkens it
-// on each, and by as much.
+// Two backends that both lost the contact shade would still match, so each
+// has to show it too.
 for (const [id, pose] of Object.entries(VIEWS))
   test(`${id} looks the same on WebGPU as on WebGL 2, and its contact shade darkens it on both`, async ({
     page,
@@ -107,6 +106,7 @@ for (const [id, pose] of Object.entries(VIEWS))
     const shoot = async (on) => {
       await page.goto(`${PAGES[on]}interior=${id}&resolution=fixed`);
       await page.waitForFunction(() => window.__willowmere?.getInterior().active);
+      expect(await page.evaluate(() => window.__willowmere.getDiagnostics().backend)).toBe(on);
       const view = async (ao) => {
         await page.evaluate(
           ([pose, tune]) => {
