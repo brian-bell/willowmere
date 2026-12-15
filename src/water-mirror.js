@@ -1,6 +1,6 @@
-// The view a camera has in a still surface, for both water systems
-// (src/water.js and src/render/water.js): where the mirrored camera stands, how
-// much of its picture the surface shows, and how large that picture needs to be.
+// The view a camera has in a still surface, for the water (src/render/water.js):
+// where the mirrored camera stands, how much of its picture the surface shows,
+// and how large that picture needs to be.
 
 import { Matrix4, Vector2, Vector3, Vector4, WebGPUCoordinateSystem } from "three";
 import { boundsToPixels, clipBoxBounds } from "./water-bounds.js";

@@ -28,11 +28,18 @@ globalThis.document = {
 };
 globalThis.window = globalThis;
 globalThis.performance ??= { now: () => 0 };
-const T = await import(pathToFileURL(`${repo}/node_modules/three/build/three.module.js`).href);
+const T = await import(pathToFileURL(`${repo}/node_modules/three/build/three.webgpu.js`).href);
 const { createWorld } = await import(pathToFileURL(`${repo}/src/world.js`).href);
-const { createWaterSystem } = await import(pathToFileURL(`${repo}/src/water.js`).href);
+const { createWaterSystem } = await import(pathToFileURL(`${repo}/src/render/water.js`).href);
+const { createLampLight } = await import(pathToFileURL(`${repo}/src/render/lamps.js`).href);
+const { tslShading } = await import(pathToFileURL(`${repo}/src/render/shading.js`).href);
 const scene = new T.Scene();
-const world = createWorld(T, scene, { createWater: createWaterSystem });
+const sun = new T.DirectionalLight();
+const world = createWorld(T, scene, {
+  createWater: (scene) => createWaterSystem(scene, { sun }),
+  shading: tslShading,
+  createLampLight,
+});
 const h = (v) => createHash("sha1").update(typeof v === "string" ? v : JSON.stringify(v)).digest("hex").slice(0, 16);
 const r = (n) => (typeof n === "number" ? Math.round(n * 1e6) / 1e6 : n);
 const arr = (a) => h(Buffer.from(a.buffer, a.byteOffset, a.byteLength).toString("base64"));

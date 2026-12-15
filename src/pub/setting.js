@@ -23,7 +23,7 @@ const DUSK = {
 
 /**
  * Lights `scene` for the pub, with `glass` as its window material; `shading`
- * draws its sky (src/room-shading.js).
+ * draws its sky (src/render/room-shading.js).
  * `reach` is how far the eye sees: the fog closes and the sky hangs inside it.
  */
 export function createPubSetting(scene, glass, { shading, reach = 118, shadowSize = 4096, shadowReach = 21 }) {

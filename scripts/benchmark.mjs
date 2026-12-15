@@ -9,8 +9,8 @@ keepAwake();
 // browser tests stopped.
 // Usage: node scripts/benchmark.mjs <label> [--ablate]
 //   BENCHMARK_URL     server (default http://127.0.0.1:5173)
-//   BENCHMARK_PAGE    page (default /); /next.html is the game on the new
-//                     renderer, and /next.html?backend=webgl its WebGL 2 backend
+//   BENCHMARK_PAGE    page (default /, on WebGPU where the browser has it);
+//                     /?backend=webgl draws with the renderer's WebGL 2 backend
 //   BENCHMARK_SCALE   device scale factor (default 1)
 //   BENCHMARK_UNCAP=1 launch Chrome without the frame-rate limit and vsync
 //   BENCHMARK_ROUNDS  passes over every configuration (default 1)

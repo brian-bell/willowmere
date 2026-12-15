@@ -1,7 +1,10 @@
-// The world's living and weathered materials as TSL node materials: the same
-// looks as the GLSL in src/scenery-shading.js, for WebGPURenderer. The renderer
-// turns the world's plain materials into node materials by itself; only those
-// with something of their own to draw are here.
+// How the world's living and weathered materials are drawn: TSL node
+// materials for WebGPURenderer. The renderer turns the world's plain materials
+// into node materials by itself; only those with something of their own to
+// draw are here. The builders ask for each of these by name.
+//
+// Each takes a plain material and returns the one to draw with. `time` is an
+// object whose `value` the builder moves on.
 //
 // A position moved here moves in the shadow map too, and so does a mask, so
 // nothing needs a depth material of its own.
@@ -214,7 +217,12 @@ export const noise = /*@__PURE__*/ Fn(([p]) => {
   );
 });
 
-/** The water falling over a weir; src/scenery-shading.js says what it is told. */
+/**
+ * The water falling over a weir, on a sheet whose uv is metres: across it, and
+ * down the brook from the crest. `nose`, `foot` and `tail` are how far down it
+ * leaves the crest, lands, and has lost its foam; the sheet's attribute `across`
+ * runs from 0 to 1 between its edges.
+ */
 function cascade(material, time, { nose, foot, tail }) {
   const sheet = new MeshStandardNodeMaterial().copy(material),
     now = clock(time),
@@ -273,7 +281,10 @@ function cascade(material, time, { nose, foot, tail }) {
   return sheet;
 }
 
-/** Sunlight slanting through leaves, on an open tube along its way. */
+/**
+ * Sunlight slanting through leaves, on an open tube along its way: brightest
+ * where the tube faces the eye, and fading at both its ends.
+ */
 function lightShafts(strength) {
   const facing = abs(dot(normalViewGeometry, positionViewDirection)),
     end = smoothstep(0, 0.25, uv().y).mul(smoothstep(0.55, 0.95, uv().y).oneMinus());
@@ -317,9 +328,18 @@ const crownCell = /*@__PURE__*/ Fn(([p]) => {
   return LeafCell(hash, vec2(nearest, sqrt(f2).sub(nearest)));
 });
 
-// A crown's shell broken into leaves; src/crown-material.js says how and why.
+// A crown's shell broken into leaves. Lit as a plain smooth shell, a cluster
+// reads as a ball among the leaves, so the shader breaks its surface into
+// leaf-sized cells in world space, each with its own tilt and tone of green,
+// and toward the silhouette whole cells drop out, so the edge is ragged with
+// leaves instead of round. When a cell covers only a few pixels the pattern
+// gives way to a plain shell with a soft edge, so it never shimmers.
+//
 // `cells` is how many leaves stand along a metre, and an `open` shell has gaps
-// between them.
+// between them: `shade`, the shade shells inside the orchard's and the wood's
+// crowns, where each cell keeps an angular leaf at its middle like the leaf
+// blades around it. `crown`, every tree's distant crown in first person, stands
+// in for all its leaves: larger cells, closed, some in shade.
 function leafy(cells, open) {
   const material = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.9 }),
     point = positionWorld.mul(cells).toVar(),
@@ -379,7 +399,7 @@ export function squares(geometry, material) {
   return mesh;
 }
 
-/** Points that shrink with distance as WebGLRenderer's do, and never below a pixel. */
+/** Points that shrink with distance, as a perspective view's do, and never below a pixel. */
 function points(geometry, material) {
   const sized = new PointsNodeMaterial().copy(material),
     place = attribute("place", "vec3"),

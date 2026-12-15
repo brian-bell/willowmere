@@ -15,8 +15,7 @@ export const SHADOW_MAP_SIZES = {
 // fixed sizes and whole-texel steps, so shadow edges hold still while the view
 // follows or pans and change only in small steps while it zooms.
 //
-// `pass` draws the map: the live renderer's (shadow-pass.js) or the new
-// renderer's (src/render/shadows.js).
+// `pass` draws the map (src/render/shadows.js).
 export function createSunShadow({
   scene,
   sun,

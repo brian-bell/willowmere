@@ -1,12 +1,10 @@
-import * as T from "three";
+import * as T from "three/webgpu";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
-import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
-import { InteriorAO } from "./interior-ao.js";
 import { createInteriorWalker } from "./interior-movement.js";
-import { glslRoomShading } from "./room-shading.js";
+import { createRenderer } from "./render/renderer.js";
+import { createRoomPicture } from "./render/room-picture.js";
+import { tslRoomShading } from "./render/room-shading.js";
 import { createTrees } from "./trees.js";
 import { PUB_CUTAWAYS, PUB_SUMMARY, PUB_VIEWS } from "./content/pub.js";
 import { createPub } from "./pub/index.js";
@@ -16,20 +14,27 @@ import { createPubSetting } from "./pub/setting.js";
 
 const $ = (s) => document.querySelector(s);
 const scene = new T.Scene();
-const renderer = new T.WebGLRenderer({ antialias: false, preserveDrawingBuffer: true });
-const pixelRatio = () => Math.min(devicePixelRatio, 1.25);
-renderer.setPixelRatio(pixelRatio());
-renderer.setSize(innerWidth, innerHeight);
-renderer.outputColorSpace = T.SRGBColorSpace;
-renderer.toneMapping = T.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.02;
-renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFShadowMap;
-renderer.domElement.setAttribute(
+const canvas = document.createElement("canvas");
+canvas.setAttribute(
   "aria-label",
   "Interactive 3D model of a Tudor pub. Drag to rotate and scroll to zoom.",
 );
-document.body.prepend(renderer.domElement);
+document.body.prepend(canvas);
+// The picture draws the scene into a multisampled target of its own, and only a
+// full-screen pass reaches the canvas.
+let renderer = await createRenderer(
+  { canvas, antialias: false, depth: false },
+  {
+    onRemade(next) {
+      renderer = next;
+      startDrawing();
+    },
+    onGone(error) {
+      console.error("The graphics did not come back", error);
+    },
+  },
+);
+let picture;
 
 function lightAllRound() {
   const pmrem = new T.PMREMGenerator(renderer),
@@ -38,7 +43,6 @@ function lightAllRound() {
   room.dispose();
   pmrem.dispose();
 }
-lightAllRound();
 
 const camera = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.08, 200);
 camera.rotation.order = "YXZ";
@@ -48,9 +52,9 @@ controls.dampingFactor = 0.08;
 controls.minDistance = 0.4;
 controls.maxDistance = 58;
 
-const pub = createPub({ shading: glslRoomShading });
+const pub = createPub({ shading: tslRoomShading });
 scene.add(pub.group);
-const setting = createPubSetting(scene, pub.materials.glass, { shading: glslRoomShading });
+const setting = createPubSetting(scene, pub.materials.glass, { shading: tslRoomShading });
 
 // A few of the village's own trees, so the building is seen in its world.
 const trees = YARD.trees.map(({ x, z, placement }) => {
@@ -59,32 +63,6 @@ const trees = YARD.trees.map(({ x, z, placement }) => {
   scene.add(tree.group);
   return tree;
 });
-
-setting.refreshShadows();
-// The renderer starts over by itself when a lost WebGL context comes back, but
-// what was drawn once has to be drawn again: the light all round, and both maps.
-renderer.domElement.addEventListener("webglcontextrestored", () => {
-  lightAllRound();
-  setting.refreshShadows();
-});
-
-const target = new T.WebGLRenderTarget(innerWidth, innerHeight, {
-  samples: 4,
-  type: T.HalfFloatType,
-});
-const composer = new EffectComposer(renderer, target);
-composer.setPixelRatio(pixelRatio());
-composer.setSize(innerWidth, innerHeight);
-composer.addPass(new RenderPass(scene, camera));
-// Contact shadows only indoors, where furniture would otherwise float.
-const ao = new InteriorAO(scene, camera, innerWidth, innerHeight, 12);
-ao.kernelRadius = 0.32;
-ao.minDistance = 0.0004;
-ao.maxDistance = 0.012;
-composer.addPass(ao);
-const bloom = new SoftBloomPass(0.2, 0.45, 1.25);
-composer.addPass(bloom);
-composer.addPass(new BloomOutputPass(bloom));
 
 // How dusky the day is, and how far indoors the eye is. Both ease.
 const state = {
@@ -205,7 +183,6 @@ addEventListener("keydown", (e) => {
 });
 addEventListener("keyup", (e) => keys.delete(e.code));
 addEventListener("blur", () => keys.clear());
-const canvas = renderer.domElement;
 let dragging = false;
 canvas.addEventListener("pointerdown", (e) => {
   if (state.mode !== "walk") return;
@@ -266,23 +243,43 @@ $("#plan").onclick = (e) => {
   e.target.setAttribute("aria-pressed", String(!plans.hidden));
 };
 
-addEventListener("resize", () => {
+// Contact shade only indoors, where furniture would otherwise float. The
+// picture builds its passes again only when what it is asked for changes.
+const sizePicture = () =>
+  picture.resize({
+    width: innerWidth,
+    height: innerHeight,
+    samples: 4,
+    ao: state.indoors > 0.5,
+    aoScale: 0.5,
+    aoSamples: 12,
+    bloom: true,
+  });
+function resize() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.25));
   renderer.setSize(innerWidth, innerHeight);
-  composer.setPixelRatio(pixelRatio());
-  composer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight;
   camera.fov = innerWidth < 760 ? 58 : 42;
   camera.updateProjectionMatrix();
-});
-camera.fov = innerWidth < 760 ? 58 : 42;
-camera.updateProjectionMatrix();
+  sizePicture();
+}
+addEventListener("resize", resize);
 
-renderer.info.autoReset = false;
+// Takes up the page's renderer: the first, or one made after a lost context,
+// which has lost what was drawn once: the light all round, and both maps.
+function startDrawing() {
+  lightAllRound();
+  setting.refreshShadows();
+  picture = createRoomPicture(renderer, camera);
+  picture.show(scene);
+  resize();
+  renderer.setAnimationLoop(frame);
+}
+
 const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
 let last = performance.now(),
   elapsed = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
   const dt = Math.min((now - last) / 1000, 0.05);
   last = now;
   if (document.hidden) return;
@@ -304,20 +301,21 @@ function frame(now) {
     dot.setAttribute("cy", cy);
     dots[level === "ground" ? "loft" : "ground"].setAttribute("cx", "-20");
   }
-  ao.enabled = state.indoors > 0.5;
-  renderer.info.reset();
-  composer.render(dt);
+  sizePicture();
+  picture.draw(1.02);
 }
 
 setView(new URLSearchParams(location.search).get("view") || "street");
 syncHint();
+startDrawing();
 $("#loading").hidden = true;
-requestAnimationFrame(frame);
 
 window.__pubStudy = {
   scene,
   camera,
-  renderer,
+  get renderer() {
+    return renderer;
+  },
   controls,
   pub,
   setView,
@@ -330,10 +328,8 @@ window.__pubStudy = {
     position: () => ({ ...walker.position, level }),
   },
   diagnostics: () => ({
-    drawCalls: renderer.info.render.calls,
-    triangles: renderer.info.render.triangles,
+    ...picture.diagnostics(),
     geometries: renderer.info.memory.geometries,
     textures: renderer.info.memory.textures,
-    programs: renderer.info.programs.length,
   }),
 };

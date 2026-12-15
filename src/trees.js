@@ -1,7 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createPaper } from "./paper.js";
-import { glslShading } from "./scenery-shading.js";
+import { tslShading } from "./render/shading.js";
 
 const TAU = Math.PI * 2;
 const LEAF_AXIS = new T.Vector3(0, 0, 1);
@@ -123,8 +123,8 @@ function leafTexture() {
 // Specimens share materials, but retain separate bounds so offscreen trees
 // can be culled in the village view and its water reflections.
 // groundHeight(x, z) seats each trunk on the terrain under it, and `shading`
-// makes the leaves move and the crowns leafy (src/scenery-shading.js).
-export function createTrees(placements, groundHeight = () => 0, shading = glslShading) {
+// makes the leaves move and the crowns leafy (src/render/shading.js).
+export function createTrees(placements, groundHeight = () => 0, shading = tslShading) {
   const group = new T.Group();
   group.name = "Willowmere trees";
   group.userData.dynamic = true; // Keep the leaf wind shader out of world baking.
@@ -163,17 +163,11 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
     roughness: 0.83,
     side: T.DoubleSide,
   });
-  const stillDepth = new T.MeshDepthMaterial({
-    side: T.DoubleSide,
-    // A shadow map keeps depth alone (src/game/shadow-pass.js).
-    colorWrite: false,
-  });
-  const leafMaterial = shading.leafWind(stillLeaf, time),
-    depthMaterial = shading.leafWind(stillDepth, time);
+  const leafMaterial = shading.leafWind(stillLeaf, time);
   // Distant crowns in first person: a few lumpy shells where the leaf
   // clusters are, in the canopy's colours, casting ordinary shadows. The
   // regions' shade shells inside their crowns have a material of their own;
-  // both shaders break the shells into leaves (see crown-material.js).
+  // both break the shells into leaves (src/render/shading.js).
   const crownMaterial = shading.crown(),
     shadeMaterial = shading.shade();
   const crownGeometry = new T.IcosahedronGeometry(1, 1);
@@ -764,7 +758,6 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
     }
     mesh.castShadow = wind;
     mesh.receiveShadow = true;
-    if (wind) mesh.customDepthMaterial = depthMaterial;
     // The coarse blade encloses the detailed one; bound both, plus wind sway.
     mesh.geometry = coarseBlade;
     mesh.computeBoundingSphere();
@@ -908,10 +901,7 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
        * time, strength) shakes the leaves around a point.
        */
       grounded(shake) {
-        return {
-          leaf: shading.groundedLeafWind(stillLeaf.clone(), time, shake),
-          depth: shading.groundedLeafWind(stillDepth.clone(), time, shake),
-        };
+        return { leaf: shading.groundedLeafWind(stillLeaf.clone(), time, shake) };
       },
     },
     blades: { fine: blade, coarse: coarseBlade },

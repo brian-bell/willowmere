@@ -13,7 +13,7 @@ import "./interior.css";
 // A page draws the rooms with its own renderer. It supplies `createPicture`,
 // which takes the rooms' camera and returns:
 //
-//   shading       the room's effects for that renderer (src/room-shading.js).
+//   shading       the room's effects for that renderer (src/render/room-shading.js).
 //   environment   the soft light all round every room, as a texture.
 //   show(scene)   the room to draw from now on.
 //   resize({ width, height, pixelRatio, samples, ao, aoScale, aoSamples, bloom })

@@ -1,9 +1,8 @@
 // The water's shaders as TSL node materials, for WebGPURenderer: the solver's
-// two passes and the surface, the same model and looks as the GLSL in
-// src/water-shaders.js. docs/water.md says what each part is for.
+// two passes and the surface. docs/water.md says what each part is for.
 //
 // A screen or picture coordinate here starts at the top left on both backends,
-// so wherever the GLSL adds an offset upward, these take it away.
+// so an offset upward on the screen is taken away from it.
 
 import {
   Color,

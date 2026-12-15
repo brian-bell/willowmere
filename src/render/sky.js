@@ -1,6 +1,9 @@
-// The eye-level sky as a TSL node material, for WebGPURenderer: the same
-// painting as the GLSL in src/sky.js, which says what each part is for, from
-// the same palette and cloud noise.
+// Eye-level sky: a painted gradient with sun glow, drifting clouds, a ring of
+// distant hazy hills that settles the island into a valley, and faint stars at
+// blue hour. Everything is computed from the view direction, so the dome has no
+// position: it draws at the far plane behind the scene, only on pixels nothing
+// else covered, and works for any perspective camera, including water's
+// mirrored reflection captures. The village overview never sees the horizon.
 
 import { BackSide, Color, NodeMaterial } from "three/webgpu";
 import {
@@ -34,7 +37,74 @@ import {
   vec3,
   vec4,
 } from "three/tsl";
-import { cloudNoise, palette, skyDome } from "../sky.js";
+
+// Each colour by day and at blue hour.
+const palette = {
+  zenith: ["#5d8fc4", "#1d2a52"],
+  mid: ["#93bad8", "#3d5185"],
+  horizon: ["#e6e2c8", "#9c98b8"],
+  glow: ["#ffd79a", "#f2a582"],
+  cloud: ["#fffaf0", "#d9a6a8"],
+  cloudShade: ["#c7cfd8", "#3e4670"],
+  farHills: ["#9db4c6", "#4a5880"],
+  midHills: ["#86a98f", "#36455f"],
+  nearHills: ["#6b9160", "#26343e"],
+};
+
+// Tileable value-noise fbm, baked once so the shader samples instead of hashing.
+function cloudNoise(T, size = 256) {
+  let seed = 4271;
+  const rand = () =>
+    (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const field = new Float32Array(size * size);
+  for (let octave = 0, amplitude = 0.5; octave < 5; octave++, amplitude /= 2) {
+    const period = 8 << octave,
+      lattice = Array.from({ length: period * period }, rand),
+      at = (i, j) => lattice[(j % period) * period + (i % period)];
+    for (let y = 0; y < size; y++)
+      for (let x = 0; x < size; x++) {
+        const u = (x / size) * period,
+          v = (y / size) * period,
+          i = Math.floor(u),
+          j = Math.floor(v),
+          fu = (u - i) ** 2 * (3 - 2 * (u - i)),
+          fv = (v - j) ** 2 * (3 - 2 * (v - j)),
+          top = at(i, j) + (at(i + 1, j) - at(i, j)) * fu,
+          bottom = at(i, j + 1) + (at(i + 1, j + 1) - at(i, j + 1)) * fu;
+        field[y * size + x] += amplitude * (top + (bottom - top) * fv);
+      }
+  }
+  let min = Infinity,
+    max = -Infinity;
+  for (const value of field) {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  const data = new Uint8Array(size * size);
+  for (let i = 0; i < data.length; i++)
+    data[i] = Math.round(((field[i] - min) / (max - min)) * 255);
+  const texture = new T.DataTexture(data, size, size, T.RedFormat);
+  texture.wrapS = texture.wrapT = T.RepeatWrapping;
+  texture.minFilter = T.LinearMipmapLinearFilter;
+  texture.magFilter = T.LinearFilter;
+  texture.generateMipmaps = true;
+  texture.needsUpdate = true;
+  return texture;
+}
+
+/** The dome, drawn with `material`, which must ignore where it stands. */
+function skyDome(T, material) {
+  const mesh = new T.Mesh(new T.SphereGeometry(1, 48, 24), material);
+  mesh.name = "sky";
+  mesh.frustumCulled = false;
+  mesh.matrixAutoUpdate = false;
+  mesh.userData.dynamic = true;
+  // After the opaque scene, so covered pixels skip the shader, and before the
+  // water surfaces (renderOrder 1e6), so refraction and reflections include it.
+  mesh.renderOrder = 1e5;
+  mesh.raycast = () => {};
+  return mesh;
+}
 
 const hash = /*@__PURE__*/ Fn(([point]) => {
   const p = fract(point.mul(vec2(123.34, 456.21))).toVar();
@@ -56,7 +126,11 @@ const copses = (a) => {
 };
 const layer = (elevation, top, w) => smoothstep(top.sub(w), top.add(w), elevation).oneMinus();
 
-/** The sky dome for `T` (three/webgpu); the same interface as createSky in src/sky.js. */
+/**
+ * The sky dome for `T` (three/webgpu), its glow on `sun`'s side.
+ * `update(dusk, time, fog)` sets how far into blue hour it is, the clouds'
+ * clock and the colour of the fog below the horizon.
+ */
 export function createSky(T, sun) {
   const dusk = uniform(0),
     time = uniform(0),

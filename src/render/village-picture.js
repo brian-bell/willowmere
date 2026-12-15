@@ -1,6 +1,5 @@
 // How WebGPURenderer draws the village (src/game.js, which says what a picture
-// does), on either of its backends. src/village-picture.js draws it for the live
-// game.
+// does), on WebGPU or on its WebGL 2 backend where a browser has no WebGPU.
 
 import { Vector2 } from "three/webgpu";
 import { toast } from "../game/toast.js";
@@ -56,8 +55,6 @@ export async function createVillagePicture({ canvas, scene, cameras }) {
     pipeline = createDrawing();
 
   function createDrawing() {
-    document.querySelector("#backend").textContent =
-      backendOf(renderer) === "webgpu" ? "WebGPU" : "WebGL 2";
     const drawing = createPipeline(renderer, scene, camera);
     drawing.setBloom(bloom);
     drawing.setSamples(samples);

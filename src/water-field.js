@@ -1,6 +1,6 @@
 // The still shape of a body of water: how deep it is, how it flows and where its
 // shore runs. The brook's bed, the reeds' roots and the fluid all read it, so it
-// stands apart from the water that draws (src/water.js).
+// stands apart from the water that draws (src/render/water.js).
 
 // Resting bathymetry and a prescribed channel current. The GPU evolves perturbations
 // on this steady flow; this is a shallow-water model, not a volumetric Navier–Stokes solve.

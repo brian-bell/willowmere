@@ -656,7 +656,6 @@ function treeBuilder(T, world, stand, leafMaterials) {
       leafMesh.setMatrixAt(i, dummy.matrix);
       leafMesh.setColorAt(i, record.color);
     });
-    leafMesh.customDepthMaterial = leafMaterials.depth;
     leafMesh.userData.fine = fine;
     leafMesh.userData.coarse = coarse;
     leafMesh.name = `${name}: leaves`;

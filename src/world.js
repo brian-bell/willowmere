@@ -1,6 +1,5 @@
 import { bakeScenery, createChunks, createDetail } from "./bake.js";
 import { weldInSlices } from "./geometry-weld.js";
-import { glslShading } from "./scenery-shading.js";
 import { WORLD, inVillage, terrainHeight } from "./world-layout.js";
 import { allowsPlanting, regionDeck, regionWater, regions } from "./regions/index.js";
 import { MILLPOND } from "./regions/millpond-layout.js";
@@ -14,7 +13,6 @@ import { buildBuildings } from "./village/buildings.js";
 import { buildFountain } from "./village/fountain.js";
 import { buildFurniture } from "./village/furniture.js";
 import { buildLamps } from "./village/lamps.js";
-import { createLampLight as glslLampLight } from "./village/lamp-light.js";
 import { buildPlants } from "./village/plants.js";
 import { buildAccents } from "./village/accents.js";
 import { buildRosewoodYard } from "./village/rosewood-yard.js";
@@ -22,17 +20,12 @@ import { buildRears } from "./village/rears.js";
 
 // The world: the village (built by the modules in src/village/), the water,
 // the collision layout shared with the regions, the chunk bake, and what the
-// game and streamed regions read and register with. The two renderers draw the
-// water, the wind and the lamps' light each in their own way: `createWater(scene)`
-// makes the water (src/water.js or src/render/water.js), `shading` the moving
-// materials (src/scenery-shading.js or src/render/shading.js), and
-// `createLampLight` what shades by the lamps (src/village/lamp-light.js or
-// src/render/lamps.js).
-export function createWorld(
-  T,
-  scene,
-  { createWater, shading = glslShading, createLampLight = glslLampLight },
-) {
+// game and streamed regions read and register with. The page's picture hands
+// over what draws by the renderer's own shaders: `createWater(scene)` makes the
+// water (src/render/water.js), `shading` the moving materials
+// (src/render/shading.js), and `createLampLight` what shades by the lamps
+// (src/render/lamps.js).
+export function createWorld(T, scene, { createWater, shading, createLampLight }) {
   const initialChildren = new Set(scene.children);
   const water = createWater(scene);
   const colliders = [],
@@ -167,9 +160,6 @@ export function createWorld(
   // What a click lands on: the walking surface, or water where it covers it.
   const surfaceHeight = (x, z) =>
     Math.max(getGroundHeight(x, z), regionWater(x, z) ?? -Infinity);
-  const scenery = scene.children.filter(
-    (child) => !initialChildren.has(child) && child !== water.group,
-  );
   const { plantable } = WORLD;
   const isPlantable = (x, z) =>
     x > plantable.minX &&
@@ -185,8 +175,6 @@ export function createWorld(
     Math.hypot(x, z) > 2.5;
   return {
     water,
-    /** What this built, less the water, for comparing two pages' worlds. */
-    scenery,
     // Shared by the village's meadow grass and the open country's.
     grassBlade: { geometry: blades.geometry, material: blades.material },
     addStreamed,
@@ -252,8 +240,8 @@ export function createWorld(
     placeLanterns,
     lightLanterns,
     /**
-     * Gives an object's lit materials the lamps' light. Whatever joins the
-     * scene needs it before it first compiles (src/village/lamp-light.js).
+     * Gives the scene the lamps' light, which reaches whatever joins it later
+     * (src/render/lamps.js).
      */
     lightByLamps,
     /** Lamps a region streamed in, at the glass's height; the light pool visits them too. */

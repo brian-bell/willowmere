@@ -5,7 +5,7 @@ const shown = (object) => !object || (object.visible && shown(object.parent));
 /**
  * The meshes in `scene` that may cast, so that around a shadow map's update
  * those whose shadow misses the view can sit it out (src/game/caster-reach.js
- * says which). Both renderers' passes keep one.
+ * says which). The sun's shadow pass keeps one (src/render/shadows.js).
  */
 export function createCasters(scene) {
   const sphere = new Sphere(),

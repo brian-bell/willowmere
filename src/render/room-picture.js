@@ -1,6 +1,6 @@
 // How WebGPURenderer draws the rooms (src/interior.js, which says what a picture
 // does): the scene, contact shade where things meet, its glow, and the
-// tone-mapped picture. src/interior-picture.js draws them for the live game.
+// tone-mapped picture.
 
 import {
   NodeMaterial,
@@ -21,7 +21,7 @@ import { rebindShadows } from "./shadows.js";
 import { compileWhole } from "./whole.js";
 
 // How far a thing shades what it meets, in metres: the reach that darkens the
-// rooms as much, on the whole, as the live game's shade does.
+// rooms as much, on the whole, as the earlier WebGLRenderer's shade did.
 const REACH = 0.6;
 
 /** GTAO drawn at `size` of the picture's size, the size of the shapes it reads. */

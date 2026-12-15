@@ -367,7 +367,7 @@ function flourDust(shading, uniforms) {
   return points;
 }
 
-/** `shading` draws the sky, the sun's shafts and the dust (src/room-shading.js). */
+/** `shading` draws the sky, the sun's shafts and the dust (src/render/room-shading.js). */
 export function createWindmillSetting(scene, materials, shading) {
   const skyColors = { top: { value: new T.Color() }, bottom: { value: new T.Color() } };
   const sky = new T.Mesh(

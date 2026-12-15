@@ -26,7 +26,7 @@ export const glowAt = (dusk) => lerp(0.25, 2.0, dusk);
 
 /**
  * Lights `scene`. `createSky(sun)` makes the sky that the page's renderer can
- * paint (src/sky.js or src/render/sky.js).
+ * paint (src/render/sky.js).
  */
 export function createDaylight(scene, createSky) {
   scene.background = new THREE.Color(SKY);

@@ -1,6 +1,6 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { glslShading } from "./scenery-shading.js";
+import { tslShading } from "./render/shading.js";
 
 const TAU = Math.PI * 2;
 
@@ -29,7 +29,7 @@ function seedTexture() {
 
 // Curved ribbons and rounded seed heads share a breeze, including their shadows.
 // Short stretches of each bank are batched separately for reflection culling.
-export function createReeds(placements, bedHeight, shading = glslShading) {
+export function createReeds(placements, bedHeight, shading = tslShading) {
   const reeds = createReedBuilder(bedHeight, { shading });
   for (const placement of placements) reeds.add(placement);
   reeds.merge();
@@ -44,11 +44,11 @@ export function createReeds(placements, bedHeight, shading = glslShading) {
  * segments along each blade, around and along each stem, and round each
  * seed head: the village's reeds, seen close, keep the defaults. `cell`, in
  * metres, batches the plants by square instead of the village's bands.
- * `shading` makes them sway (src/scenery-shading.js).
+ * `shading` makes them sway (src/render/shading.js).
  */
 export function createReedBuilder(
   bedHeight,
-  { blade = 16, stem = [9, 6], head = 10, cell = null, shading = glslShading } = {},
+  { blade = 16, stem = [9, 6], head = 10, cell = null, shading = tslShading } = {},
 ) {
   const group = new T.Group();
   group.name = "Riverbank reeds";
@@ -71,14 +71,6 @@ export function createReedBuilder(
       bumpMap: grain.clone(),
       bumpScale: 0.004,
       roughness: 1,
-    }),
-    time,
-  );
-  const depthMaterial = shading.reedWind(
-    new T.MeshDepthMaterial({
-      side: T.DoubleSide,
-      // A shadow map keeps depth alone (src/game/shadow-pass.js).
-      colorWrite: false,
     }),
     time,
   );
@@ -247,7 +239,6 @@ export function createReedBuilder(
       mesh.name = `${i ? "Cattail heads" : "Reed leaves and stems"} · ${key}`;
       mesh.castShadow = true;
       mesh.receiveShadow = true;
-      mesh.customDepthMaterial = depthMaterial;
       mesh.matrixAutoUpdate = false;
       group.add(mesh);
     }

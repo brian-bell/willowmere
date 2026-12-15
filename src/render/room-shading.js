@@ -1,5 +1,8 @@
-// The rooms' own effects as TSL node materials: the same looks, by the same
-// names, as the GLSL in src/room-shading.js, which says what each one is.
+// How the rooms' own effects are drawn: their fires, skies, shafts of light,
+// soft shadows and dust, as TSL node materials. Every room's builder asks for
+// each of these by name.
+//
+// A uniform is an object whose `value` the room moves on.
 
 import { BackSide } from "three/webgpu";
 import {
@@ -42,6 +45,10 @@ const fbm = /*@__PURE__*/ Fn(([p]) =>
   noise(p).mul(0.55).add(noise(p.mul(2.1)).mul(0.3)).add(noise(p.mul(4.3)).mul(0.15)),
 );
 
+/**
+ * The inside of a sky dome: `bottom` at its horizon, turning to `top` between
+ * the heights `from` and `to` of a unit sphere.
+ */
 function gradientSky({ top, bottom }, from, to) {
   const height = varying(normalize(positionGeometry).y);
   return film(
@@ -50,6 +57,7 @@ function gradientSky({ top, bottom }, from, to) {
   );
 }
 
+/** The fire across the mouth of the bakery's oven, on one upright sheet. */
 function ovenFlame(time) {
   const paint = Fn(() => {
     const now = clock(time),
@@ -68,6 +76,7 @@ function ovenFlame(time) {
   return film(paint(), GLOWING_SHEET);
 }
 
+/** One of the crossed sheets of a log's flame: a noise-torn teardrop that rises. */
 function hearthFlame(time, seed) {
   const paint = Fn(() => {
     const p = uv(),
@@ -89,6 +98,7 @@ function hearthFlame(time, seed) {
   return film(paint(), GLOWING_SHEET);
 }
 
+/** The shade a whole room casts on the ground it stands over, fading all round. */
 function groundShade() {
   const paint = Fn(() => {
     const p = uv().sub(0.5).mul(2),
@@ -100,17 +110,23 @@ function groundShade() {
   return film(paint());
 }
 
+/** A soft round shadow under something that moves, in place of a moving caster. */
 function contactShadow() {
   const r = length(uv().sub(0.5)).mul(2);
   return film(vec4(0.08, 0.06, 0.04, smoothstep(0.2, 1, r).oneMinus().mul(0.42)));
 }
 
+/** Light slanting in through a window, on flat sheets that run down along `uv.y`. */
 function windowRays(strength) {
   const across = max(abs(uv().x.sub(0.5)).mul(2).oneMinus(), 0),
     end = smoothstep(0, 0.12, uv().y).mul(smoothstep(0.6, 1, uv().y).oneMinus());
   return film(vec4(1, 0.79, 0.43, across.mul(across).mul(end).mul(clock(strength))), GLOWING_SHEET);
 }
 
+/**
+ * The same light through a tall tower, where the eye stands among the shafts: a
+ * sheet fades as it turns edge on and as the eye comes up to it.
+ */
 function sunShafts(strength) {
   const paint = Fn(() => {
     const face = uv(),
@@ -125,6 +141,10 @@ function sunShafts(strength) {
   return film(paint(), GLOWING_SHEET);
 }
 
+/**
+ * Flour hanging in the air at `geometry`'s points, each wandering and glinting by
+ * its own `seed` (a phase and a pace). `scale` is the view's height in pixels.
+ */
 function flourDust(geometry, { time, strength, scale }) {
   const seed = attribute("seed", "vec2"),
     phase = seed.x,

@@ -49,15 +49,15 @@ import { regions } from "./regions/index.js";
 import { WORLD, regionAt } from "./world-layout.js";
 
 /**
- * Plays the game on the page, with the three.js its renderer comes from: handed
- * on from an import here, it would bring the other renderer along.
- * `createPicture({ canvas, scene, cameras })` resolves to how this page draws
- * the village (src/village-picture.js, or src/render/village-picture.js at
- * /next.html). What it holds:
+ * Plays the game on the page, with the three.js its renderer comes from
+ * (three/webgpu). The builders take the whole of it, so the whole of "three",
+ * imported here, would bring WebGLRenderer along.
+ * `createPicture({ canvas, scene, cameras })` resolves to how the page draws the
+ * village (src/render/village-picture.js). What it holds:
  *
  * - `shading`, `createSky(T, sun)`, `createWater(scene, { sun })`,
  *   `createLampLight(T, lamps)` and `createShadowPass(sun, scene)` make what
- *   each renderer draws in its own way.
+ *   draws by the renderer's own shaders.
  * - `renderer`, read anew each time, since another may take its place, and the
  *   `target` its frames are drawn into where the water needs it.
  * - `setCamera(camera)`, one of `cameras`; `setPixelRatio(ratio)`;
@@ -165,7 +165,6 @@ export async function startGame(THREE, createPicture) {
   // Everything beyond the village streams in after the first outdoor frames.
   const streamer = createStreamer(scene, {
     compile: picture.compile,
-    prepare: world.lightByLamps,
     finish: world.weld,
   });
   // Lit windows and lamp glass brighten at blue hour, streamed regions' too.
@@ -722,12 +721,11 @@ export async function startGame(THREE, createPicture) {
     }
   }
   updateUI();
-  // What is here by now, and what joins later. The streamer compiles its pieces
-  // before they join, so it gives them the lamps' light itself.
+  // What is here by now, and what joins later.
   function join(object) {
-    world.lightByLamps(object);
     sunShadow.prepare(object);
   }
+  world.lightByLamps(scene);
   join(scene);
   scene.addEventListener("childadded", ({ child }) => join(child));
   const loop = createLoop({ step, draw }),

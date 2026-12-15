@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import * as THREE from "three";
-import { boundsToPixels, clipBoxBounds, mergeRects } from "../src/water-bounds.js";
+import { boundsToPixels, clipBoxBounds } from "../src/water-bounds.js";
 
 // A stretch of water 2 m wide and 40 m long, as long as the brook.
 const BOX = new THREE.Box3(new THREE.Vector3(-1, -0.2, -20), new THREE.Vector3(1, 0.2, 20));
@@ -113,41 +113,4 @@ test("pixel rectangles grow by the reach and stop at the screen's edges", { tag:
   // Nothing on screen, even after growing by the reach.
   expect(pixels(1.2, -0.5, 1.5, 0.5, 0.1)).toBe(false);
   expect(pixels(-0.5, -3, 0.5, -1.2, 0.1)).toBe(false);
-});
-
-test("rectangles join when one covering both is no larger than the two", { tag: "@logic" }, () => {
-  const rect = (x0, y0, x1, y1) => ({ x0, y0, x1, y1 });
-  const covered = (kept, r) =>
-    kept.some((k) => k.x0 <= r.x0 && k.y0 <= r.y0 && k.x1 >= r.x1 && k.y1 >= r.y1);
-
-  // A long strip and a far pool: covering both would be mostly empty.
-  const apart = [rect(0, 0, 100, 10), rect(500, 500, 510, 510)];
-  expect(mergeRects(apart, 2)).toBe(2);
-  expect(apart[0]).toEqual(rect(0, 0, 100, 10));
-
-  // Two overlapping fountains' basins.
-  const overlapping = [rect(0, 0, 100, 100), rect(50, 0, 150, 100)];
-  expect(mergeRects(overlapping, 2)).toBe(1);
-  expect(overlapping[0]).toEqual(rect(0, 0, 150, 100));
-
-  // A chain: joining the first two is what brings the third into reach.
-  const original = [
-    rect(0, 0, 100, 100),
-    rect(300, 0, 400, 100),
-    rect(90, 0, 310, 100),
-    rect(2000, 2000, 2010, 2010),
-  ];
-  const chain = original.map((r) => ({ ...r })),
-    objects = new Set(chain),
-    count = mergeRects(chain, 4);
-  expect(count).toBe(2);
-  for (const r of original) expect(covered(chain.slice(0, count), r)).toBe(true);
-  // The pool keeps every object, so the next frame's rectangles stay distinct.
-  expect(new Set(chain)).toEqual(objects);
-  expect(new Set(chain).size).toBe(4);
-
-  // Only the rectangles in use take part.
-  const unused = [rect(0, 0, 10, 10), rect(0, 0, 10, 10)];
-  expect(mergeRects(unused, 1)).toBe(1);
-  expect(mergeRects(unused, 0)).toBe(0);
 });

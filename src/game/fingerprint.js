@@ -1,6 +1,6 @@
 // What an object looks like, as a line of text: its transform, and hashes of
 // its geometry, material and instances. Refactors that must not change the
-// world, and the two renderers' pages, compare these.
+// world compare these.
 
 // FNV-1a over the bytes of typed arrays (or plain number lists).
 function hash(...arrays) {
@@ -30,8 +30,9 @@ function geometryPrint(geometry) {
   ].join(":");
 }
 
-// What a material looks like, whichever renderer draws it.
-const looks = (material) => [
+const ownPrint = (material) => [
+  material.id,
+  material.type,
   material.name,
   material.color?.getHexString(),
   material.emissive?.getHexString(),
@@ -43,26 +44,18 @@ const looks = (material) => [
   material.vertexColors,
   material.side,
   material.depthWrite,
-];
-const ownPrint = (material) => [
-  material.id,
-  material.type,
-  ...looks(material),
   material.map?.id,
   material.customProgramCacheKey?.(),
 ];
-const scenicLook = (material) => {
-  const { map } = material;
-  return [...looks(material), map && [map.image.width, map.image.height, ...map.repeat]];
-};
 
-function materialPrint(material, print) {
+function materialPrint(material) {
   if (!material) return "-";
-  return [].concat(material).map((each) => print(each).join(":")).join("+");
+  return [].concat(material).map((each) => ownPrint(each).join(":")).join("+");
 }
 
-function linePrint(o, print) {
-  // A renderer that cannot size points draws squares in their places.
+/** One object, down to its own and its material's number and shader key. */
+export function fingerprint(o) {
+  // Points drawn as squares in their places print as the points (src/render/shading.js).
   const { points } = o.userData;
   const instances = o.isInstancedMesh
     ? hash(
@@ -71,6 +64,7 @@ function linePrint(o, print) {
       )
     : "-";
   return [
+    o.id,
     points ? "Points" : o.type,
     o.name,
     o.visible,
@@ -82,25 +76,8 @@ function linePrint(o, print) {
     o.children.length,
     hash(o.matrixWorld.elements),
     geometryPrint(points ?? o.geometry),
-    materialPrint(o.material, print),
+    materialPrint(o.material),
     o.isInstancedMesh ? o.count : "",
     instances,
   ].join("|");
-}
-
-/** One object, down to its own and its material's number and shader key. */
-export const fingerprint = (o) => `${o.id}|${linePrint(o, ownPrint)}`;
-
-/**
- * Every object under `roots`, in traversal order, by its looks alone: two pages
- * that show the same world print the same lines, whatever their materials'
- * shaders are written in.
- */
-export function scenicPrint(roots) {
-  const lines = [];
-  for (const root of roots) {
-    root.updateWorldMatrix(true, true);
-    root.traverse((o) => lines.push(linePrint(o, scenicLook)));
-  }
-  return lines;
 }

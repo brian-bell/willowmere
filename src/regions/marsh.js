@@ -651,7 +651,6 @@ function willowBuilder(T, world, side, trees, first = 0) {
       leafMesh.setMatrixAt(i, dummy.matrix);
       leafMesh.setColorAt(i, record.color);
     });
-    leafMesh.customDepthMaterial = leafMaterials.depth;
     leafMesh.userData.fine = fine;
     leafMesh.userData.coarse = coarse;
     leafMesh.name = `${name}: leaves`;

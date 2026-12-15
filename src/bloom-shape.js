@@ -1,8 +1,7 @@
 // @ts-check
-// The shape of the village's glow and the rooms', which both renderers draw
-// alike: the game's (src/bloom.js) and WebGPURenderer's (src/render/bloom.js).
-// It has the response of UnrealBloomPass (strength, radius, threshold), but
-// every pass runs at a quarter of the picture's resolution or below.
+// The shape of the village's glow and the rooms', which src/render/bloom.js
+// draws. It has the response of UnrealBloomPass (strength, radius, threshold),
+// but every pass runs at a quarter of the picture's resolution or below.
 
 /** How strong the glow is, how far it spreads, and how bright a pixel must be to give any. */
 export const BLOOM = { strength: 0.19, radius: 0.65, threshold: 1.15 };

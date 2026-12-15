@@ -8,8 +8,8 @@ keepAwake();
 // Measures a walkable room, the bakery unless BENCHMARK_ROOM names another,
 // against a running dev or preview server. BENCHMARK_POSE stands the visitor
 // somewhere other than the door, as JSON for placeInterior. BENCHMARK_PAGE is
-// the page, / unless it says otherwise: /next.html draws the rooms with the new
-// renderer, and /next.html?backend=webgl with its WebGL 2 backend.
+// the page, / unless it says otherwise: /?backend=webgl draws the rooms with the
+// renderer's WebGL 2 backend.
 // Usage: node scripts/benchmark-interior.mjs <label> [--ablate]
 const url = process.env.BENCHMARK_URL || "http://127.0.0.1:5173";
 const chrome = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
@@ -127,7 +127,7 @@ try {
           { quality, tune },
         );
         await page.waitForTimeout(800);
-        // The new renderer sizes its targets in the next frame it draws.
+        // The renderer sizes its targets in the next frame it draws.
         const render = await page.evaluate(() => {
           window.__benchmarkSamples = [];
           window.__benchmarkRecording = true;

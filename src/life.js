@@ -1,19 +1,19 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createCat } from "./cats.js";
 import { PosedSkeleton } from "./posed-skeleton.js";
-import { glslShading } from "./scenery-shading.js";
+import { tslShading } from "./render/shading.js";
 import { animatePerson, coarseShape, createPeople } from "./people/index.js";
 
 /**
  * Hand-built inhabitants and wildlife. Coordinates are in the village's X/Z
  * plane; groundHeight(x, z) lifts everyone onto the terrain under them.
  * `water`, if given, leaves them out of its reflections zoomed far out, and
- * `shading` draws the motes over the flowers (src/scenery-shading.js).
+ * `shading` draws the motes over the flowers (src/render/shading.js).
  */
 export function createLife(
   THREE,
   scene,
-  { groundHeight = () => 0, water = null, shading = glslShading } = {},
+  { groundHeight = () => 0, water = null, shading = tslShading } = {},
 ) {
   // Everything that walks, flies or wags, whose cast shadows the overview
   // drops when zoomed far out (each keeps its soft contact shadow), as the

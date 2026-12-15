@@ -1,6 +1,8 @@
-// The lamps' light for WebGPURenderer, as one light of the scene's own. Like
-// src/village/lamp-light.js, which says why, it first asks how far away each
-// lamp stands over the ground and shades only those in reach.
+// How the lamps' lights reach the ground: one light of the scene's own that
+// loops over the lamps. Three's own lights would each be shaded in full at
+// every pixel, in their reach or not, which made blue hour's frames from above
+// almost half as long again (docs/performance.md). This one first asks how far
+// away each lamp stands over the ground and shades only those in reach.
 
 import { AnalyticLightNode, Light, Vector3 } from "three/webgpu";
 import {
@@ -73,8 +75,8 @@ LampPool.registerNode(LampPoolNode);
 
 /**
  * Lights the scene with `lamps`, equal PointLights that fall off with the
- * square of the distance and that the renderer itself must not see. Like
- * createLampLight in src/village/lamp-light.js, with one light for all.
+ * square of the distance and that the renderer itself must not see, with one
+ * light for all.
  */
 export function createLampLight(T, lamps) {
   const pool = new LampPool(lamps);

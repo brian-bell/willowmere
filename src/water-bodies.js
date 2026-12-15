@@ -1,7 +1,6 @@
-// The village's waters, whichever renderer draws them: which bodies there are,
+// The village's waters apart from how they are drawn: which bodies there are,
 // how finely each quality simulates them, their clock, what falls into them, and
-// which of them a frame sees. src/water.js draws them with WebGLRenderer and
-// src/render/water.js with WebGPURenderer.
+// which of them a frame sees. src/render/water.js draws them.
 
 import * as T from "three";
 import { sampleWaterField } from "./water-field.js";

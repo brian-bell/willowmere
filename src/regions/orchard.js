@@ -459,7 +459,6 @@ function treeBuilder(T, world, kind, trees, harvest) {
       leafMesh.setMatrixAt(i, dummy.matrix);
       leafMesh.setColorAt(i, leaf.color);
     });
-    leafMesh.customDepthMaterial = harvest.leafMaterials.depth;
     leafMesh.userData.fine = fine;
     leafMesh.userData.coarse = coarse;
     leafMesh.name = `${name} trees' leaves`;

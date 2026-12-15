@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { millSails } from "../windmill/sails.js";
 import { millWheel } from "../mill/wheel.js";
-import { fingerprint, scenicPrint } from "./fingerprint.js";
+import { fingerprint } from "./fingerprint.js";
 
 // window.__willowmere: the hooks Playwright tests and the benchmark scripts
 // drive and read. Normal play never calls them. `tune` applies the
@@ -190,11 +190,10 @@ export function createDebugApi(g) {
       g.scene.traverse((o) => lines.push(fingerprint(o)));
       return lines;
     },
-    /** The village's own scenery alone, printed alike whichever renderer draws it. */
-    getSceneryFingerprint: () => scenicPrint(g.world.scenery),
     /**
-     * The objects shaded in a way only the game's renderer follows: by a
-     * ShaderMaterial's own GLSL, or by a hook into three's (onBeforeCompile).
+     * The objects shaded in a way WebGPURenderer does not follow, which draw
+     * plain: by a ShaderMaterial's own GLSL, or by a hook into three's
+     * (onBeforeCompile).
      */
     getShaderHooks: () => {
       const hooked = new Set();

@@ -19,7 +19,7 @@
 //   enter(), leave(), place(pose), setNight(on), diagnostics()
 //
 // Its builder takes the visit's progress (`state`, `save`) and `shading`, which
-// draws its fires, skies and dust for the page's renderer (src/room-shading.js).
+// draws its fires, skies and dust for the page's renderer (src/render/room-shading.js).
 //
 // `door` is the village landmark that opens it, by the id the landmark has in
 // the world, and `invitation` what that door says.

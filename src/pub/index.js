@@ -49,7 +49,7 @@ function createSmoke(stacks) {
   };
 }
 
-/** The whole inn, its fire drawn by `shading` (src/room-shading.js). */
+/** The whole inn, its fire drawn by `shading` (src/render/room-shading.js). */
 export function createPub({ shading }) {
   const materials = createPubMaterials(),
     group = new T.Group(),
