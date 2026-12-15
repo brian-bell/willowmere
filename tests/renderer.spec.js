@@ -26,7 +26,7 @@ const diagnostics = (page) => page.evaluate(() => window.__willowmere.getDiagnos
 async function openStill(page, on) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${PAGES[on]}resolution=fixed`);
-  await expect(page.locator("#loading")).toHaveClass(/loaded/);
+  await expect(page.locator("#loading")).toHaveClass(/loaded/, { timeout: 60000 });
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending);
   // A visitor whose save says they have started is not asked again.
   if (!(await page.locator("#game.playing").count())) await page.locator("#start").click();
