@@ -39,6 +39,8 @@ export function createShadowPass(sun, scene) {
     live: true,
     /** How many have been drawn. */
     maps: 0,
+    /** How many draws the last one took. */
+    draws: 0,
     /** Takes what joins the scene, whole; one left out always casts, in Three's own way. */
     prepare(root) {
       root.traverse((object) => {
@@ -65,7 +67,9 @@ export function createShadowPass(sun, scene) {
       shape.before();
       try {
         renderer.setRenderTarget(target);
+        const start = renderer.info.render.calls;
         renderer.render(scene, camera);
+        this.draws = renderer.info.render.calls - start;
         this.maps++;
       } finally {
         shape.after();

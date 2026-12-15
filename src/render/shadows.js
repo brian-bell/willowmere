@@ -14,7 +14,7 @@ class FrameShadowNode extends ShadowNode {
   }
 
   renderShadow(frame) {
-    this.around(() => super.renderShadow(frame));
+    this.around(() => super.renderShadow(frame), frame.renderer);
   }
 }
 
@@ -59,11 +59,13 @@ export function createFrameShadow(sun, scene) {
     shaping,
     newcomers = [];
   shadow.autoUpdate = false;
-  shadow.shadowNode = new FrameShadowNode(sun, (drawMap) => {
+  shadow.shadowNode = new FrameShadowNode(sun, (drawMap, { info }) => {
     readyNewcomers(drawMap);
     casters.hold(reachesView);
     shaping.before();
+    const start = info.render.drawCalls;
     drawMap();
+    pass.draws = info.render.drawCalls - start;
     shaping.after();
     casters.release();
     pass.maps++;
@@ -86,6 +88,8 @@ export function createFrameShadow(sun, scene) {
     live: true,
     /** How many have been drawn. */
     maps: 0,
+    /** How many draws the last one took, newcomers drawn whole before it aside. */
+    draws: 0,
     /** Takes what joins the scene, whole; one left out always casts. */
     prepare(root) {
       root.traverse((object) => object.geometry && casters.add(object));

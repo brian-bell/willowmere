@@ -265,9 +265,10 @@ test("the sun's map is drawn again only when something in it may have changed", 
 test("what stands behind the eye sits the sun's map out", async ({ page }) => {
   await openStill(page, "webgl");
   await page.locator("#view-toggle").click();
-  // What the map draws at the grove's edge, looking one way or the other: the
-  // draws of a frame that turns the eye a hair, and so draws the map, less
-  // those of the frame before it, which does not. With motion off the
+  // What the map draws at the grove's edge, looking one way or the other: its
+  // own draws in a frame that turns the eye a hair, which draws it once. Not the
+  // frame's draws less those of the frame before: the reflections follow the eye
+  // too, and draw a pool in some frames and not others. With motion off the
   // village's people stand still meanwhile, and their shadows with them.
   const casters = (heading) =>
     page.evaluate(async (heading) => {
@@ -276,13 +277,10 @@ test("what stands behind the eye sits the sun's map out", async ({ page }) => {
       moveTo(-14, 12, heading);
       for (let i = 0; i < 4; i++) await frame();
       const before = getDiagnostics().shadow.maps;
-      await frame();
-      const still = getDiagnostics();
       moveTo(-14, 12, heading + 0.001);
       await frame();
-      const turned = getDiagnostics();
-      if (still.shadow.maps !== before || turned.shadow.maps !== before + 1) return NaN;
-      return turned.drawCalls - still.drawCalls;
+      const { shadow } = getDiagnostics();
+      return shadow.maps === before + 1 ? shadow.draws : NaN;
     }, heading);
   const outward = await casters(0),
     overTheVillage = await casters(Math.PI / 2);
