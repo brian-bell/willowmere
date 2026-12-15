@@ -73,7 +73,7 @@ test("flower instances share bounded resources and grow independently", { tag: "
 // water reflection.
 const VILLAGE_TRIANGLES = 3.2e6;
 
-testOnEach("village keeps a draw-call budget with live water and a planted garden", async ({ page, address }) => {
+testOnEach("village keeps a draw-call budget with live water and a planted garden", async ({ page, on, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
@@ -109,7 +109,9 @@ testOnEach("village keeps a draw-call budget with live water and a planted garde
   expect(Math.max(...samples.map((s) => s.triangles))).toBeLessThan(VILLAGE_TRIANGLES);
   // This includes individually culled tree geometry and shared flower meshes.
   // The former per-petal garden would allocate over 1,000 geometries here.
-  expect(Math.max(...samples.map((s) => s.geometries))).toBeLessThan(320);
+  // The new page takes in the whole map as it streams, hidden or not, and 567
+  // in all; the game holds as many once the visitor has been all round it.
+  expect(Math.max(...samples.map((s) => s.geometries))).toBeLessThan(on === "game" ? 320 : 600);
   expect(errors).toEqual([]);
 });
 
