@@ -11,12 +11,24 @@ import { createWorld } from "./world.js";
 const scene = new T.Scene();
 scene.background = new T.Color("#abc2a1");
 scene.fog = new T.FogExp2("#abc2a1", 0.003);
+const canvas = document.createElement("canvas");
+document.body.prepend(canvas);
 // Only the pipeline's full-screen pass reaches the canvas.
-const renderer = await createRenderer({ antialias: false, depth: false });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-renderer.setSize(innerWidth, innerHeight);
-renderer.toneMappingExposure = 1.05;
-document.body.prepend(renderer.domElement);
+let renderer = await createRenderer(
+    { canvas, antialias: false, depth: false },
+    {
+      onRemade(next) {
+        renderer = next;
+        world.water.restore();
+        startDrawing();
+      },
+      onGone(error) {
+        console.error("The graphics did not come back", error);
+      },
+    },
+  ),
+  pipeline,
+  pixelRatio = Math.min(devicePixelRatio, 1.75);
 const camera = new T.PerspectiveCamera(42, innerWidth / innerHeight, 0.1, 150);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.enableDamping = true;
@@ -47,10 +59,8 @@ const world = createWorld(T, scene, {
     createWater: (scene) => createWaterSystem(scene, { sun }),
     shading: tslShading,
   }),
-  lampPool = createLampPool(world.lanterns),
-  pipeline = createPipeline(renderer, scene, camera);
+  lampPool = createLampPool(world.lanterns);
 scene.add(lampPool.light);
-pipeline.setBloom(false);
 const views = {
   river: { position: [17.0, 6.5, 14.5], target: [12, 0, 8.4] },
   fountain: { position: [2.5, 3.7, 7.0], target: [-1, 0.65, 2.5] },
@@ -85,16 +95,11 @@ $("#light").onchange = (e) => {
 };
 $("#quality").onchange = (e) => {
   world.water.setQuality(e.target.value);
-  renderer.setPixelRatio(
-    Math.min(
-      devicePixelRatio,
-      e.target.value === "high"
-        ? 1.75
-        : e.target.value === "balanced"
-          ? 1.25
-          : 1,
-    ),
+  pixelRatio = Math.min(
+    devicePixelRatio,
+    e.target.value === "high" ? 1.75 : e.target.value === "balanced" ? 1.25 : 1,
   );
+  renderer.setPixelRatio(pixelRatio);
 };
 function updatePause() {
   $("#pause").setAttribute("aria-pressed", String(paused));
@@ -149,7 +154,7 @@ addEventListener("resize", () => {
   camera.aspect = innerWidth / innerHeight;
   camera.updateProjectionMatrix();
 });
-renderer.setAnimationLoop((now) => {
+function frame(now) {
   const dt = Math.min((now - last) / 1000, 0.045);
   last = now;
   if (document.hidden) return;
@@ -160,7 +165,17 @@ renderer.setAnimationLoop((now) => {
   controls.update();
   world.water.render(renderer, camera, { dt, dusk });
   pipeline.render();
-});
+}
+/** Takes up the page's renderer: the first, or one made after a lost context. */
+function startDrawing() {
+  renderer.setPixelRatio(pixelRatio);
+  renderer.setSize(innerWidth, innerHeight);
+  renderer.toneMappingExposure = 1.05;
+  pipeline = createPipeline(renderer, scene, camera);
+  pipeline.setBloom(false);
+  renderer.setAnimationLoop(frame);
+}
+startDrawing();
 window.__waterStudy = {
   diagnostics: () => world.water.diagnostics(),
   inspect: (id) => world.water.inspect(renderer, id),
