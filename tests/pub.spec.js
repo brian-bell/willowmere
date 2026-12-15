@@ -13,6 +13,7 @@ import {
 import { HERON_DOOR, heronColliders } from "../src/regions/heron-layout.js";
 import { marketColliders } from "../src/regions/market-layout.js";
 import { WORLD } from "../src/world-layout.js";
+import { BACKENDS, skipWithoutWebGPU } from "./backends.js";
 import { testOnEach } from "./pages.js";
 
 // Flood-fills the walkable floor from the street with the study's own walker
@@ -109,73 +110,84 @@ test("the stair's flight climbs smoothly and hands over storeys halfway", { tag:
   expect(previous).toBe(0);
 });
 
-test("the study opens every view and cutaway within its budget, without errors", async ({ page }) => {
-  test.setTimeout(300000);
-  const errors = [];
-  page.on("pageerror", (error) => errors.push(String(error)));
-  page.on("console", (message) => {
-    if (message.type() === "error") errors.push(message.text());
-  });
-  await page.goto("/pub-study.html");
+/** Opens the study on `backend`, one of the renderer's two, once it is ready to draw. */
+async function openStudy(page, backend) {
+  await page.goto(`/pub-study.html?${BACKENDS[backend]}`);
   await page.waitForFunction(() => window.__pubStudy);
-  const settle = () =>
-    page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
-  const counts = {};
-  for (const view of await page.locator("#view option").evaluateAll((o) => o.map((e) => e.value))) {
-    await page.selectOption("#view", view);
-    await settle();
-    counts[view] = await page.evaluate(() => window.__pubStudy.diagnostics());
-    expect(counts[view].drawCalls, view).toBeLessThan(450);
-    expect(counts[view].triangles, view).toBeLessThan(1.8e6);
-  }
-  // Each cutaway takes real work away from the same whole-building view.
-  await page.selectOption("#cutaway", "roof");
-  await settle();
-  const roofLifted = await page.evaluate(() => window.__pubStudy.diagnostics());
-  await page.selectOption("#cutaway", "loft");
-  await settle();
-  const loftLifted = await page.evaluate(() => window.__pubStudy.diagnostics());
-  expect(loftLifted.triangles).toBeLessThan(roofLifted.triangles);
-  // The lamps are a fixed set: blue hour changes their strength, and compiles
-  // nothing new. Compare the same view both ways once it has drawn.
-  await page.selectOption("#view", "room");
-  await settle();
-  const programs = (await page.evaluate(() => window.__pubStudy.diagnostics())).programs;
-  await page.click("#light");
-  await settle();
-  expect((await page.evaluate(() => window.__pubStudy.diagnostics())).programs).toBe(programs);
-  expect(errors).toEqual([]);
-});
+  expect(await page.evaluate(() => window.__pubStudy.renderer.backend.isWebGPUBackend === true)).toBe(
+    backend === "webgpu",
+  );
+}
 
-test("walking in by the door, up the stairs and out onto the balcony", async ({ page }) => {
-  test.setTimeout(300000);
-  await page.goto("/pub-study.html");
-  await page.waitForFunction(() => window.__pubStudy);
-  await page.click("#walk");
-  const at = () => page.evaluate(() => window.__pubStudy.walk.position());
-  const place = (pose) => page.evaluate((p) => window.__pubStudy.walk.place(p), pose);
-  // From the street through the open front door, with real key presses.
-  await place({ x: 0, z: 6.2, yaw: 0, pitch: 0 });
-  await page.keyboard.down("KeyW");
-  await expect.poll(async () => (await at()).z, { timeout: 120000 }).toBeLessThan(3);
-  await page.keyboard.up("KeyW");
-  expect((await at()).level).toBe("ground");
-  // Up the flight from its foot.
-  const { minX, maxX, bottomZ, topZ } = PUB.stair;
-  await place({ x: (minX + maxX) / 2, z: bottomZ + 0.1, yaw: 0, pitch: 0 });
-  await page.keyboard.down("KeyW");
-  await expect.poll(async () => (await at()).z, { timeout: 120000 }).toBeLessThan(topZ);
-  await page.keyboard.up("KeyW");
-  expect((await at()).level).toBe("loft");
-  const eye = await page.evaluate(() => window.__pubStudy.camera.position.y);
-  expect(eye).toBeCloseTo(PUB.loft + PUB.eye, 1);
-  // Out through the loft's door onto the balcony.
-  await place({ x: 0, z: 2.8, yaw: Math.PI, pitch: 0 });
-  await page.keyboard.down("KeyW");
-  await expect.poll(async () => (await at()).z, { timeout: 120000 }).toBeGreaterThan(4.6);
-  await page.keyboard.up("KeyW");
-  expect((await at()).z).toBeLessThan(PUB.gallery.front);
-});
+for (const backend of Object.keys(BACKENDS)) {
+  test(`the study opens every view and cutaway within its budget, without errors, on ${backend}`, async ({ page }) => {
+    test.setTimeout(300000);
+    await skipWithoutWebGPU(page, backend);
+    const errors = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await openStudy(page, backend);
+    const settle = () =>
+      page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const counts = {};
+    for (const view of await page.locator("#view option").evaluateAll((o) => o.map((e) => e.value))) {
+      await page.selectOption("#view", view);
+      await settle();
+      counts[view] = await page.evaluate(() => window.__pubStudy.diagnostics());
+      expect(counts[view].drawCalls, view).toBeLessThan(450);
+      expect(counts[view].triangles, view).toBeLessThan(1.8e6);
+    }
+    // Each cutaway takes real work away from the same whole-building view.
+    await page.selectOption("#cutaway", "roof");
+    await settle();
+    const roofLifted = await page.evaluate(() => window.__pubStudy.diagnostics());
+    await page.selectOption("#cutaway", "loft");
+    await settle();
+    const loftLifted = await page.evaluate(() => window.__pubStudy.diagnostics());
+    expect(loftLifted.triangles).toBeLessThan(roofLifted.triangles);
+    // The lamps are a fixed set: blue hour changes their strength, and compiles
+    // nothing new. Compare the same view both ways once it has drawn.
+    await page.selectOption("#view", "room");
+    await settle();
+    const programs = (await page.evaluate(() => window.__pubStudy.diagnostics())).programs;
+    await page.click("#light");
+    await settle();
+    expect((await page.evaluate(() => window.__pubStudy.diagnostics())).programs).toBe(programs);
+    expect(errors).toEqual([]);
+  });
+
+  test(`walking in by the door, up the stairs and out onto the balcony, on ${backend}`, async ({ page }) => {
+    test.setTimeout(300000);
+    await skipWithoutWebGPU(page, backend);
+    await openStudy(page, backend);
+    await page.click("#walk");
+    const at = () => page.evaluate(() => window.__pubStudy.walk.position());
+    const place = (pose) => page.evaluate((p) => window.__pubStudy.walk.place(p), pose);
+    // From the street through the open front door, with real key presses.
+    await place({ x: 0, z: 6.2, yaw: 0, pitch: 0 });
+    await page.keyboard.down("KeyW");
+    await expect.poll(async () => (await at()).z, { timeout: 120000 }).toBeLessThan(3);
+    await page.keyboard.up("KeyW");
+    expect((await at()).level).toBe("ground");
+    // Up the flight from its foot.
+    const { minX, maxX, bottomZ, topZ } = PUB.stair;
+    await place({ x: (minX + maxX) / 2, z: bottomZ + 0.1, yaw: 0, pitch: 0 });
+    await page.keyboard.down("KeyW");
+    await expect.poll(async () => (await at()).z, { timeout: 120000 }).toBeLessThan(topZ);
+    await page.keyboard.up("KeyW");
+    expect((await at()).level).toBe("loft");
+    const eye = await page.evaluate(() => window.__pubStudy.camera.position.y);
+    expect(eye).toBeCloseTo(PUB.loft + PUB.eye, 1);
+    // Out through the loft's door onto the balcony.
+    await place({ x: 0, z: 2.8, yaw: Math.PI, pitch: 0 });
+    await page.keyboard.down("KeyW");
+    await expect.poll(async () => (await at()).z, { timeout: 120000 }).toBeGreaterThan(4.6);
+    await page.keyboard.up("KeyW");
+    expect((await at()).z).toBeLessThan(PUB.gallery.front);
+  });
+}
 
 test("the inn's site keeps clear of the market and inside the map", { tag: "@logic" }, () => {
   const overlaps = (a, b) => {

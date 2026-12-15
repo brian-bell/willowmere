@@ -1,6 +1,5 @@
 import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
-import { STORAGE } from "../src/game/save.js";
 import { BACKENDS, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { showCameraControls } from "./camera-controls.js";
 import { PAGES, frames, testOnEach, watchCompiling } from "./pages.js";
@@ -167,16 +166,29 @@ for (const backend of Object.keys(BACKENDS)) {
   });
 }
 
+// A browser without WebGPU draws with WebGL 2 from the start, at the plain
+// address. Three's own fallback would get there too, with a warning.
+test("a browser without WebGPU plays the game on WebGL 2 with a clean console", async ({ page }) => {
+  const complaints = watchConsole(page);
+  await page.addInitScript(() => delete Navigator.prototype.gpu);
+  await openStill(page, "webgpu");
+  expect((await diagnostics(page)).backend).toBe("webgl");
+  expect(complaints).toEqual([]);
+});
+
 // A save made on the game while WebGLRenderer drew it, by a visitor who met
-// Mabel, gathered three wildflowers, planted and watered a seed, and walked down
-// to the river in first person at blue hour. It loads as it was saved.
+// Mabel, gathered three wildflowers and planted and watered a seed, in first
+// person. It loads as it was saved, and what is done next is saved over it. A
+// save keeps no place, so the game opens where a visit starts, as it did then.
 testOnEach("a save from before the game drew with WebGPURenderer loads as it was", async ({
   page,
   address,
 }) => {
   const saved = readFileSync(new URL("saves/before-webgpu.json", import.meta.url), "utf8"),
     complaints = watchConsole(page);
-  await page.addInitScript(([key, saved]) => localStorage.setItem(key, saved), [STORAGE, saved]);
+  // Under the key that game saved to, whatever the game reads today.
+  await page.goto("/package.json");
+  await page.evaluate((saved) => localStorage.setItem("willowmere.save.v1", saved), saved);
   await page.goto(`${address}resolution=fixed`);
   await expect(page.locator("#loading")).toHaveClass(/loaded/, { timeout: 60000 });
   expect(await page.evaluate(() => window.__willowmere.getState())).toEqual(JSON.parse(saved));
@@ -187,18 +199,27 @@ testOnEach("a save from before the game drew with WebGPURenderer loads as it was
   await expect(page.locator("#coin-count")).toHaveText("200");
   await expect(page.locator("#inventory-flower")).toHaveText("3");
   await expect(page.locator("#inventory-seed")).toHaveText("4");
+  await showCameraControls(page);
+  await page.locator("#view-toggle").click();
+  await page.reload();
+  await expect(page.locator("#loading")).toHaveClass(/loaded/, { timeout: 60000 });
+  expect(await page.evaluate(() => window.__willowmere.getState())).toEqual({
+    ...JSON.parse(saved),
+    viewMode: "overview",
+  });
+  expect((await page.evaluate(() => window.__willowmere.getView())).mode).toBe("overview");
   expect(complaints).toEqual([]);
 });
 
 // The engine plan: the regions' hooks and shader materials move to the
 // material library, since WebGPURenderer draws such a material plain.
-test("the whole map, the regions' included, draws through the renderer's own materials", async ({ page }) => {
-  await openStill(page, "webgl");
+testOnEach("the whole map, the regions' included, draws through the renderer's own materials", async ({ page, on }) => {
+  await openStill(page, on);
   expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toEqual([]);
 });
 
-test("the sun's map is drawn again only when something in it may have changed", async ({ page }) => {
-  await openStill(page, "webgl");
+testOnEach("the sun's map is drawn again only when something in it may have changed", async ({ page, on }) => {
+  await openStill(page, on);
   await page.locator("#view-toggle").click();
   /** How many maps ten frames draw, the visitor turning to `heading` first if given. */
   const maps = (heading) =>
@@ -221,8 +242,8 @@ test("the sun's map is drawn again only when something in it may have changed", 
   expect(await maps()).toBe(0);
 });
 
-test("what stands behind the eye sits the sun's map out", async ({ page }) => {
-  await openStill(page, "webgl");
+testOnEach("what stands behind the eye sits the sun's map out", async ({ page, on }) => {
+  await openStill(page, on);
   await page.locator("#view-toggle").click();
   // What the map draws at the grove's edge, looking one way or the other: its
   // own draws in a frame that turns the eye a hair, which draws it once. Not the
@@ -254,8 +275,8 @@ for (const [plant, pose, clip] of [
   ["reeds", [8.2, 8.2, 1.2], { x: 180, y: 470, width: 160, height: 190 }],
   ["grass", [14, 14, 0], { x: 40, y: 670, width: 500, height: 290 }],
 ])
-  test(`the wind bends the ${plant}, and nothing else does`, async ({ page }) => {
-    await openStill(page, "webgl");
+  testOnEach(`the wind bends the ${plant}, and nothing else does`, async ({ page, on }) => {
+    await openStill(page, on);
     await page.locator("#view-toggle").click();
     // Nothing else in this part of the picture can move.
     await page.evaluate((pose) => window.__willowmere.moveTo(...pose), pose);
