@@ -40,7 +40,7 @@ async function createStage(backend, width, height = width) {
       }
       pipeline.setCamera(camera);
       water.update(dt);
-      water.render(renderer, camera, { dt, sun });
+      water.render(renderer, camera, { dt });
       pipeline.render();
     },
     inspect: async (id) => water.inspect(renderer, id),

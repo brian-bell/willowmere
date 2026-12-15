@@ -6,8 +6,8 @@
 // A job is { x, z, step(deadline) }. `step` works until performance.now()
 // passes `deadline`, then returns nothing to be called again next slice, or
 // the finished objects (an object, an array, or an empty array) when done.
-// `compile(objects, camera)` sees each of them, and its promise settles once
-// they can draw without stopping a frame to compile.
+// `compile(objects)` sees each of them, and its promise settles once they can
+// draw without stopping a frame to compile.
 //
 // A region's builder loads with import() and hands over its jobs later:
 // `load(label, promise)` counts the promise as pending until its jobs are
@@ -38,7 +38,7 @@ export function createStreamer(scene, { compile, budget = 4, finish = null }) {
     }
     return best;
   }
-  function place(job, objects, camera) {
+  function place(job, objects) {
     if (!objects.length) {
       finished++;
       job.added?.(objects);
@@ -53,7 +53,7 @@ export function createStreamer(scene, { compile, budget = 4, finish = null }) {
         job.added?.(objects);
       });
     };
-    compile(objects, camera).then(join, join);
+    compile(objects).then(join, join);
   }
   return {
     add(...jobs) {
@@ -84,7 +84,7 @@ export function createStreamer(scene, { compile, budget = 4, finish = null }) {
      * Adds one compiled piece to the scene, then runs jobs for up to `budget`
      * milliseconds, nearest (x, z) first.
      */
-    update(x, z, camera) {
+    update(x, z) {
       // What joining costs comes out of this frame's budget.
       const deadline = performance.now() + budget;
       ready.shift()?.();
@@ -95,7 +95,7 @@ export function createStreamer(scene, { compile, budget = 4, finish = null }) {
             if (left[0].next().done) left.shift();
           } else {
             finishing.shift();
-            place(job, objects, camera);
+            place(job, objects);
           }
           continue;
         }

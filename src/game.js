@@ -1,6 +1,5 @@
 // The outdoor game, wired together: its subsystems are the factories in
-// src/engine/ and src/game/. Both pages play this one game and bring only how
-// their renderer draws it, so whatever they share is here.
+// src/engine/ and src/game/, and the page brings how its renderer draws it.
 
 import "./style.css";
 import { applyIcons } from "./icons.js";
@@ -58,12 +57,11 @@ import { WORLD, regionAt } from "./world-layout.js";
  * - `shading`, `createSky(T, sun)`, `createWater(scene, { sun })`,
  *   `createLampLight(T, lamps)` and `createShadowPass(sun, scene)` make what
  *   draws by the renderer's own shaders.
- * - `renderer`, read anew each time, since another may take its place, and the
- *   `target` its frames are drawn into where the water needs it.
+ * - `renderer`, read anew each time, since another may take its place.
  * - `setCamera(camera)`, one of `cameras`; `setPixelRatio(ratio)`;
  *   `setSize(width, height)`; `setBloom(on)`; `setSamples(count)`.
- * - `compile(objects, camera)` resolves once `objects`, which are to join the
- *   scene, draw without stopping a frame to compile.
+ * - `compile(objects)` resolves once `objects`, which are to join the scene,
+ *   draw from either of `cameras` without stopping a frame to compile.
  * - `render(exposure)` draws the scene and shows it. It may answer false while
  *   it makes what the first frames draw, which they leave out meanwhile; the
  *   loading view stays until it does not.
@@ -693,12 +691,11 @@ export async function startGame(THREE, createPicture) {
     world.trees.setGroundDetail(fineDetail);
     life.setCastShadows(fineDetail);
     deer.setCastShadows(fineDetail);
-    streamer.update(p.x, p.z, camera);
+    streamer.update(p.x, p.z);
     sunShadow.fit({ firstPerson, yaw: p.yaw, targetYaw: overview.targetYaw });
     scene.updateMatrixWorld();
-    const { renderer, target } = picture;
-    if (overrides.water ?? true)
-      world.water.render(renderer, camera, { dt, dusk: daylight.dusk, sun, target });
+    const { renderer } = picture;
+    if (overrides.water ?? true) world.water.render(renderer, camera, { dt, dusk: daylight.dusk });
     // Shrubs cast with their coarse leaves.
     sunShadow.draw(renderer, { moving: motion, camera, shape: world.bushes.shadowLevel });
     const whole = picture.render(daylight.exposure) !== false;
@@ -746,8 +743,7 @@ export async function startGame(THREE, createPicture) {
       return doors.interior?.restore();
     },
   });
-  // Once the village draws, on either page, so that whoever waits for the hooks
-  // can play.
+  // Once the village draws, so that whoever waits for the hooks can play.
   window.__willowmere = createDebugApi({
     scene,
     picture,
