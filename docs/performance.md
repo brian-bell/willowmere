@@ -303,6 +303,29 @@ These tests assert rendering work and behaviour instead of a machine-dependent F
 
 Measurements recorded as each change landed, newest first, each against the `main` it was merged into. Several were taken while other benchmarks shared the GPU and say so; use them for the shape of each change and for its draw and triangle deltas, and use [Where the time goes](#where-the-time-goes-2026-10-30) for the combined baseline. Entries counted in the cloud container ran on SwiftShader, so they give draw calls and triangles but no timings.
 
+### The whole outdoor game on WebGPURenderer (2026-12-15)
+
+`/next.html` is the whole game on WebGPU or its WebGL 2 backend: the 11 regions, the people and animals, the lanterns, photo mode, both times of day and the sound, from the game's save. Both pages run `src/game.js`; [the code map](architecture.md#the-new-renderer) describes it. The game's page draws as it did.
+
+`npm run benchmark` on an Apple M5, Chrome 159, 1600 × 1000 at device scale 1, uncapped, on the development server, two rounds a run. The first pass ran the game before this change, the game, WebGPU and WebGL 2 in that order, and the second pass in reverse; the two numbers are the two passes. Other work loaded the computer throughout, more in the second pass, so compare the columns rather than the milliseconds.
+
+| View | The game before, ms | The game, ms | New, WebGPU, ms | New, WebGL 2, ms | Draws | Triangles |
+| --- | --- | --- | --- | --- | --- | --- |
+| High, from above | 10.19, 16.10 | 9.92, 11.85 | 6.56, 9.31 | 9.69, 11.63 | 756 | 2.63M |
+| Performance, from above | 9.78, 10.41 | 8.84, 9.37 | 7.29, 9.67 | 8.36, 10.38 | 684 | 2.48M |
+| High, the marsh | 8.43, 9.79 | 7.36, 8.36 | 8.05, 7.76 | 8.17, 8.34 | 372 | 1.66M |
+| High, the orchard in first person | 11.07, 12.35 | 11.45, 11.80 | 12.06, 10.32 | 10.86, 14.33 | 1,057 | 3.02M |
+| High, the market in first person | 9.85, 10.78 | 9.90, 11.71 | 10.77, 8.84 | 9.55, 12.23 | 1,041 | 2.47M |
+| High, from above, blue hour | 10.40, 13.58 | 9.96, 14.67 | 9.39, 9.41 | 10.87, 10.03 | 751 | 2.63M |
+| High, the market in first person, blue hour | 10.47, 11.56 | 10.23, 16.03 | 10.41, 11.51 | 10.14, 9.08 | 1,045 | 2.48M |
+
+Draws and triangles are the game's, as means over the first pass; the new page's are within 5% of them in all 24 of the benchmark's views.
+
+- **Level with the game.** Over all 24 views, by the geometric mean of both passes, the game takes what it took before this change (a ratio of 1.00; 0.93 in the first pass and 1.06 in the second), WebGPU 8% less than the game (+3% and −16%), and WebGL 2 the same (+10% and −9%). With the people, the regions and the water in, the WebGL 2 backend no longer costs more than the game, as it did on the [scenery alone](#the-scenery-on-webgpurenderer-2026-12-14).
+- **Streaming.** With vsync, from the end of the loading view until every region had joined, five fresh browsers on each page: the map was in after a median 3.3 s in the game, 3.8 s on WebGPU and 3.9 s on WebGL 2. No frame took longer than two refreshes (33 ms) in the game or on WebGPU. On WebGL 2 one or two frames a visit took three (50 ms), and in one visit a single frame took four (67 ms). The loading view went after a median 1.8 s in the game, 2.1 s on WebGPU and 2.2 s on WebGL 2. The streamer keeps the game's 4 ms of each frame on both pages, and the new page compiles a piece with `compileAsync` before it joins.
+- **Geometries.** Through the benchmark, which visits every region, the game held at most 577 geometries and the new page 589. The new page takes in each region as it streams, hidden or not; the game takes in each thing once it is first seen ([draw budgets](#regression-budgets)).
+- **What differs to the eye.** Over eight views by day and at blue hour, five of them in first person, the new page is on average 0.9 to 1.9 levels of 255 from the game on WebGPU and 0.6 to 1.2 on WebGL 2, nearly all of it where edges are smoothed.
+
 ### The eight rooms on WebGPURenderer (2026-12-14)
 
 `/next.html` opens all eight rooms, on WebGPU and on its WebGL 2 backend, with the rooms' fires, skies, shafts and dust in TSL and Three's `GTAONode` for the contact shade; [the code map](architecture.md#the-new-renderer) describes it. The game keeps `WebGLRenderer`, and its rooms look as they did but for the painted textures below.
