@@ -187,6 +187,9 @@ testOnEach("far trees in first person draw crowns that still cast shadows", asyn
   });
   await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
+  // A tree that streams in joins at full leaf and takes its level with the
+  // next frame, so the whole map is in first.
+  await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, { timeout: 120000 });
   // From the bench on the hill, looking back over the village.
   await page.evaluate(() => window.__willowmere.moveTo(-21, -27.6, 0.65));
   for (let i = 0; i < 3; i++) await page.evaluate(() => new Promise(requestAnimationFrame));
