@@ -1,5 +1,9 @@
 import { chromium } from "@playwright/test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { keepAwake } from "./keep-awake.mjs";
+
+// An idle Mac naps mid-run, and a nap shows up as one long frame.
+keepAwake();
 
 // Measures a walkable room, the bakery unless BENCHMARK_ROOM names another,
 // against a running dev or preview server. BENCHMARK_POSE stands the visitor

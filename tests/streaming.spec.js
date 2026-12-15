@@ -128,7 +128,7 @@ testOnEach("the open country streams in, and the player walks across chunk borde
   await page.addInitScript(() => {
     const frames = (window.__frames = []);
     const tick = (now) => {
-      frames.push([now, !!document.querySelector("#loading.loaded")]);
+      frames.push([now, !!document.querySelector("#loading.loaded"), Date.now()]);
       requestAnimationFrame(tick);
     };
     requestAnimationFrame(tick);
@@ -145,14 +145,39 @@ testOnEach("the open country streams in, and the player walks across chunk borde
   test.skip(typical > 20, `frames take ${Math.round(typical)} ms here, too slow to time hitches`);
   // Gaps between frames from index `from` on. A frame that misses one
   // display refresh (33 ms at 60 Hz) is load; missing two in a row is a stall.
+  // A gap in which the wall clock ran on while performance.now() stood still
+  // is the computer asleep, not the page: it reads as 0 here and is noted.
+  const SLEPT = 100;
   const gapsSince = (from) =>
-    page.evaluate((from) => {
-      const frames = window.__frames,
-        gaps = [];
-      for (let i = Math.max(from, 1); i < frames.length; i++)
-        gaps.push(Math.round((frames[i][0] - frames[i - 1][0]) * 10) / 10);
-      return gaps;
-    }, from);
+    page.evaluate(
+      ([from, SLEPT]) => {
+        const frames = window.__frames,
+          gaps = [];
+        for (let i = Math.max(from, 1); i < frames.length; i++) {
+          const gap = frames[i][0] - frames[i - 1][0],
+            wall = frames[i][2] - frames[i - 1][2];
+          gaps.push(wall - gap > SLEPT ? 0 : Math.round(gap * 10) / 10);
+        }
+        return gaps;
+      },
+      [from, SLEPT],
+    );
+  const slept = (from) =>
+    page.evaluate(
+      ([from, SLEPT]) =>
+        window.__frames.filter(
+          (f, i) => i >= Math.max(from, 1) && f[2] - window.__frames[i - 1][2] - (f[0] - window.__frames[i - 1][0]) > SLEPT,
+        ).length,
+      [from, SLEPT],
+    );
+  const noteSleep = async (from) => {
+    const naps = await slept(from);
+    if (naps)
+      test.info().annotations.push({
+        type: "slept",
+        description: `The computer slept ${naps} time(s) here; those gaps are not counted. Keep it awake (caffeinate -s -i).`,
+      });
+  };
   const STALL = 45;
   // The patches stream in from the frame in which the loading view lifts.
   await expect
@@ -161,6 +186,7 @@ testOnEach("the open country streams in, and the player walks across chunk borde
   const loaded = await page.evaluate(
     () => window.__frames.findIndex(([, loaded]) => loaded) + 2,
   );
+  await noteSleep(loaded);
   expect(Math.max(...(await gapsSince(loaded)))).toBeLessThan(STALL);
   // Starting and the first zoom-out stall once on their own, as they did
   // before the map grew (see docs/performance.md), so timing resumes for the
@@ -188,5 +214,6 @@ testOnEach("the open country streams in, and the player walks across chunk borde
       timeout: 30000,
     })
     .toBeLessThan(-26);
+  await noteSleep(walking);
   expect(Math.max(...(await gapsSince(walking)))).toBeLessThan(STALL);
 });

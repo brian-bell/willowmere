@@ -1,5 +1,9 @@
 import { chromium } from "@playwright/test";
 import { existsSync } from "node:fs";
+import { keepAwake } from "./keep-awake.mjs";
+
+// An idle Mac naps mid-run, and a nap shows up as one long frame.
+keepAwake();
 
 // Finds the longest gaps between animation frames while the game starts,
 // zooms out, and walks from the village green west into the open country,
