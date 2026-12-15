@@ -1,4 +1,4 @@
-// The village's living and weathered materials as TSL node materials: the same
+// The world's living and weathered materials as TSL node materials: the same
 // looks as the GLSL in src/scenery-shading.js, for WebGPURenderer. The renderer
 // turns the world's plain materials into node materials by itself; only those
 // with something of their own to draw are here.
@@ -7,10 +7,13 @@
 // nothing needs a depth material of its own.
 
 import {
+  AdditiveBlending,
+  DoubleSide,
   InstancedBufferAttribute,
   InstancedBufferGeometry,
   Mesh,
   MeshStandardNodeMaterial,
+  NodeMaterial,
   PlaneGeometry,
   PointsNodeMaterial,
 } from "three/webgpu";
@@ -23,8 +26,11 @@ import {
   bitAnd,
   cameraProjectionMatrix,
   cameraViewMatrix,
+  clamp,
   cos,
+  distance,
   dot,
+  exp,
   float,
   floor,
   fract,
@@ -41,6 +47,7 @@ import {
   positionGeometry,
   positionLocal,
   positionView,
+  positionViewDirection,
   positionWorld,
   referenceAttribute,
   renderGroup,
@@ -49,9 +56,11 @@ import {
   sin,
   smoothstep,
   sqrt,
+  step,
   struct,
   uint,
   uniform,
+  uv,
   vec2,
   vec3,
   vec4,
@@ -79,13 +88,17 @@ function swaying(material, position) {
 // world directions is simply added to it.
 const instance = referenceAttribute("instanceMatrix", "mat4");
 
-/** Each leaf rides the breeze, sheltered near the ground, and flutters at its tip. */
-function leafWind(material, time) {
-  const position = Fn(() => {
+/**
+ * Each leaf rides the breeze, sheltered near the ground, and flutters at its
+ * tip. `ground` is how high the ground lies under its tree, and `push` moves it
+ * besides, by where it hangs, its own phase and the clock.
+ */
+const leafSway = (time, ground = 0, push = () => vec3(0)) =>
+  Fn(() => {
     const now = clock(time),
       anchor = instance.element(3).xyz.toVar(),
       phase = anchor.x.mul(0.83).add(anchor.z.mul(0.67)).toVar(),
-      shelter = smoothstep(0.5, 3, anchor.y).toVar(),
+      shelter = smoothstep(0.5, 3, anchor.y.sub(ground)).toVar(),
       breeze = vec3(
         sin(now.mul(1.15).add(phase)).mul(0.028),
         sin(now.mul(1.7).add(phase.mul(1.3))).mul(0.009),
@@ -95,9 +108,31 @@ function leafWind(material, time) {
         .mul(0.065)
         .mul(positionGeometry.z)
         .mul(positionGeometry.z);
-    return positionLocal.add(breeze.add(instance.element(1).xyz.mul(flutter)).mul(shelter));
+    return positionLocal
+      .add(breeze.add(instance.element(1).xyz.mul(flutter)).mul(shelter))
+      .add(push(anchor, phase, now));
   })();
-  return swaying(material, position);
+
+const leafWind = (material, time) => swaying(material, leafSway(time));
+
+/** A shove, at `shake`'s x and z, rattles the leaves near it and dies away. */
+function groundedLeafWind(material, time, shake) {
+  const shove = uniform(shake).setGroup(renderGroup);
+  return swaying(
+    material,
+    leafSway(time, attribute("groundLift", "float"), (anchor, phase, now) => {
+      const since = now.sub(shove.z).toVar(),
+        strength = shove.w
+          .mul(step(0, since))
+          .mul(exp(since.mul(-2.6)))
+          .mul(smoothstep(1.3, 2.3, distance(anchor.xz, shove.xy)).oneMinus());
+      return vec3(
+        sin(since.mul(31).add(phase.mul(5))),
+        sin(since.mul(23).add(phase.mul(3))).mul(0.5),
+        cos(since.mul(27).add(phase.mul(4))),
+      ).mul(strength);
+    }),
+  );
 }
 
 /** Reeds bend from the root and their blades shiver, by each vertex's `reedWind`. */
@@ -151,6 +186,101 @@ function wetStone(material) {
   stone.colorNode = materialColor.mul(mix(0.62, 1, dry));
   stone.roughnessNode = mix(0.34, materialRoughness, dry);
   return stone;
+}
+
+/** A material that lays `paint`, a colour and its alpha, over what is behind it. */
+export function film(paint, looks) {
+  const material = new NodeMaterial();
+  material.transparent = true;
+  material.depthWrite = false;
+  // These glow or shade by themselves, whatever the air between.
+  material.fog = false;
+  Object.assign(material, looks);
+  material.fragmentNode = paint;
+  return material;
+}
+export const GLOW = { blending: AdditiveBlending },
+  GLOWING_SHEET = { ...GLOW, side: DoubleSide };
+
+const hash = /*@__PURE__*/ Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
+export const noise = /*@__PURE__*/ Fn(([p]) => {
+  const i = floor(p).toVar(),
+    part = fract(p).toVar(),
+    f = part.mul(part).mul(part.mul(-2).add(3)).toVar();
+  return mix(
+    mix(hash(i), hash(i.add(vec2(1, 0))), f.x),
+    mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), f.x),
+    f.y,
+  );
+});
+
+/** The water falling over a weir; src/scenery-shading.js says what it is told. */
+function cascade(material, time, { nose, foot, tail }) {
+  const sheet = new MeshStandardNodeMaterial().copy(material),
+    now = clock(time),
+    across = attribute("across", "float"),
+    ax = uv().x,
+    dz = uv().y;
+  // The foam heaves a little where the water lands.
+  sheet.positionNode = positionLocal.add(
+    vec3(
+      0,
+      smoothstep(foot - 0.1, foot + 0.1, dz)
+        .mul(smoothstep(foot, tail, dz).oneMinus())
+        .mul(0.012)
+        .mul(sin(ax.mul(9).add(now.mul(6))))
+        .mul(sin(dz.mul(11).sub(now.mul(4.3)))),
+      0,
+    ),
+  );
+  // Over the crest: a clear, glassy tongue of the pond's water.
+  // Down the face: streaks that quicken and whiten as the water falls.
+  const fall = smoothstep(nose - 0.03, foot, dz).toVar(),
+    lane = ax.mul(23).add(sin(ax.mul(6.5)).mul(2)).toVar(),
+    streak = mix(
+      noise(vec2(lane, dz.mul(5).sub(now.mul(fall.mul(6).add(1.2))))),
+      noise(vec2(lane.mul(2.3), dz.mul(9).sub(now.mul(8)))),
+      0.4,
+    ).toVar(),
+    // At the foot and below: churned foam that thins and drifts away.
+    pool = smoothstep(foot - 0.06, foot + 0.04, dz).toVar(),
+    beyond = clamp(dz.sub(foot).div(tail - foot), 0, 1).toVar(),
+    drift = vec2(ax.mul(4), dz.sub(now.mul(0.42)).mul(4.5)).toVar(),
+    foam = noise(drift).mul(0.6).add(noise(drift.mul(2.7).add(3.1)).mul(0.4)),
+    cover = smoothstep(beyond.mul(0.6).add(0.25), beyond.mul(0.6).add(0.45), foam)
+      .mul(smoothstep(0.55, 1, beyond).oneMinus())
+      .toVar(),
+    white = mix(
+      smoothstep(0.25, 0.95, fall).mul(streak.mul(0.55).add(0.45)),
+      mix(1, cover, smoothstep(0, 0.25, beyond)),
+      pool,
+    ).toVar(),
+    alpha = mix(
+      mix(streak.mul(0.12).add(0.28), streak.mul(0.3).add(0.62), fall),
+      mix(1, cover, smoothstep(0, 0.2, beyond)).mul(0.92),
+      pool,
+    );
+  sheet.colorNode = mix(
+    vec3(0.42, 0.55, 0.52).mul(streak.mul(0.3).add(0.85)),
+    vec3(0.94, 0.97, 0.96),
+    white,
+  );
+  sheet.opacityNode = alpha
+    .mul(smoothstep(0, 0.06, dz.add(0.06)))
+    .mul(smoothstep(0, 0.012, across))
+    .mul(smoothstep(0.985, 1, across).oneMinus());
+  sheet.roughnessNode = mix(0.06, 0.7, white);
+  return sheet;
+}
+
+/** Sunlight slanting through leaves, on an open tube along its way. */
+function lightShafts(strength) {
+  const facing = abs(dot(normalViewGeometry, positionViewDirection)),
+    end = smoothstep(0, 0.25, uv().y).mul(smoothstep(0.55, 0.95, uv().y).oneMinus());
+  return film(
+    vec4(vec3(1, 0.86, 0.58).mul(facing).mul(facing).mul(end).mul(clock(strength)), 1),
+    GLOWING_SHEET,
+  );
 }
 
 const crownHash = /*@__PURE__*/ Fn(([point]) => {
@@ -266,9 +396,12 @@ function points(geometry, material) {
 
 export const tslShading = {
   leafWind,
+  groundedLeafWind,
   reedWind,
   grassWind,
   wetStone,
+  cascade,
+  lightShafts,
   crown: () => leafy(2.4, false),
   shade: () => leafy(3.6, true),
   points,

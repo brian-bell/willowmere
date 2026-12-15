@@ -14,6 +14,7 @@ import { buildBuildings } from "./village/buildings.js";
 import { buildFountain } from "./village/fountain.js";
 import { buildFurniture } from "./village/furniture.js";
 import { buildLamps } from "./village/lamps.js";
+import { createLampLight as glslLampLight } from "./village/lamp-light.js";
 import { buildPlants } from "./village/plants.js";
 import { buildAccents } from "./village/accents.js";
 import { buildRosewoodYard } from "./village/rosewood-yard.js";
@@ -22,10 +23,16 @@ import { buildRears } from "./village/rears.js";
 // The world: the village (built by the modules in src/village/), the water,
 // the collision layout shared with the regions, the chunk bake, and what the
 // game and streamed regions read and register with. The two renderers draw the
-// water and the wind each in their own way: `createWater(scene)` makes the
-// water (src/water.js or src/render/water.js) and `shading` the moving materials
-// (src/scenery-shading.js or src/render/shading.js).
-export function createWorld(T, scene, { createWater, shading = glslShading }) {
+// water, the wind and the lamps' light each in their own way: `createWater(scene)`
+// makes the water (src/water.js or src/render/water.js), `shading` the moving
+// materials (src/scenery-shading.js or src/render/shading.js), and
+// `createLampLight` what shades by the lamps (src/village/lamp-light.js or
+// src/render/lamps.js).
+export function createWorld(
+  T,
+  scene,
+  { createWater, shading = glslShading, createLampLight = glslLampLight },
+) {
   const initialChildren = new Set(scene.children);
   const water = createWater(scene);
   const colliders = [],
@@ -89,7 +96,8 @@ export function createWorld(T, scene, { createWater, shading = glslShading }) {
   const { flowerMats } = buildBuildings(kit, { contact });
   buildFountain(kit);
   const { fence } = buildFurniture(kit);
-  const { lamps, lampsByDistance, lanterns, placeLanterns, lightLanterns, lightByLamps } = buildLamps(kit);
+  const { lamps, lampsByDistance, lanterns, placeLanterns, lightLanterns, lightByLamps } =
+    buildLamps(kit, createLampLight);
   const { trees, bushes, blades, inRoad, isBlocked, reeds } = buildPlants(kit, {
     contact,
     dum,
@@ -257,5 +265,7 @@ export function createWorld(T, scene, { createWater, shading = glslShading }) {
     glowMaterials,
     // Shared with streamed regions, so their paths and lamps match the village's.
     materials: { path, glass },
+    /** What draws a region's falling water and slanting light. */
+    shading,
   };
 }

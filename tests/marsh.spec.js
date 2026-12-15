@@ -18,6 +18,7 @@ import { WORLD, regionAt } from "../src/world-layout.js";
 import { collides, createNavigation } from "../src/game/navigation.js";
 import { BIRDS, WATCH, birdToSeek, watchBirds } from "../src/game/marsh.js";
 import { defaultState, loadState } from "../src/game/save.js";
+import { testOnEach } from "./pages.js";
 
 test("the brook runs on into the mere, whose banks hide its water's edge", { tag: "@logic" }, () => {
   // Where it leaves the village, the brook keeps the village brook's shape.
@@ -139,7 +140,7 @@ test("the hide shows a bird at a time, some only at blue hour", { tag: "@logic" 
   expect(loaded).toMatchObject({ coins: 9, birds: {}, watched: 0 });
 });
 
-test("the marsh streams in, and its hide shows the player a bird", async ({ page }) => {
+testOnEach("the marsh streams in, and its hide shows the player a bird", async ({ page, address }) => {
   test.setTimeout(1800000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -157,7 +158,7 @@ test("the marsh streams in, and its hide shows the player a bird", async ({ page
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Standing at the hide puts the marsh's jobs first in the streamer's queue;
   // the rest of the map can keep streaming in behind them.

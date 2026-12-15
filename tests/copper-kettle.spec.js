@@ -179,11 +179,11 @@ testOnEach("Finn's loaf is on the counter once Hazel has had it", async ({ page,
   await expect(page.locator("#bakery-note span")).toHaveText(LOAF_NOTE.title);
 });
 
-test("the thumbstick walks you round the tea room on a touch screen", async ({ browser }) => {
+testOnEach("the thumbstick walks you round the tea room on a touch screen", async ({ browser, address }) => {
   test.setTimeout(240000);
   const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
   const page = await context.newPage();
-  await openRoom(page, "/?touch=1&");
+  await openRoom(page, `${address}touch=1&`);
   await expect(page.locator("html")).toHaveClass(/touch/);
   const before = (await inside(page)).position;
   // Hold the lower left of the screen and lean forward.
@@ -203,7 +203,7 @@ test("the thumbstick walks you round the tea room on a touch screen", async ({ b
   await context.close();
 });
 
-test("the door on the lane opens the room, and lets you back out where you came in", async ({ page }) => {
+testOnEach("the door on the lane opens the room, and lets you back out where you came in", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -213,7 +213,7 @@ test("the door on the lane opens the room, and lets you back out where you came 
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [] }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {
     timeout: 600000,

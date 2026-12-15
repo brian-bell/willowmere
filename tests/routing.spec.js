@@ -1,13 +1,12 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
+import { testOnEach } from "./pages.js";
 
 const BRIDGE = { minX: 9.1, maxX: 14.9, minZ: 1.25, maxZ: 4.75 };
 
-test("click-to-move routes across the brook to the far bank", async ({
-  page,
-}) => {
+testOnEach("click-to-move routes across the brook to the far bank", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
 
@@ -66,8 +65,8 @@ test("click-to-move routes across the brook to the far bank", async ({
   expect(errors).toEqual([]);
 });
 
-test("unreachable and blocked clicks return no route", async ({ page }) => {
-  await page.goto("/?resolution=fixed");
+testOnEach("unreachable and blocked clicks return no route", async ({ page, address }) => {
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   const routes = await page.evaluate(() => {
     const game = window.__willowmere,
@@ -81,8 +80,8 @@ test("unreachable and blocked clicks return no route", async ({ page }) => {
   expect(routes).toEqual({ water: 0, outside: 0 });
 });
 
-test("the open country and the pocket south of the mill are reachable", async ({ page }) => {
-  await page.goto("/?resolution=fixed");
+testOnEach("the open country and the pocket south of the mill are reachable", async ({ page, address }) => {
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   const routes = await page.evaluate(() => {
     const game = window.__willowmere,
@@ -112,8 +111,8 @@ const lampsAre = (page, dark) =>
     dark,
   );
 
-test("lamps share a fixed pool of point lights", async ({ page }) => {
-  await page.goto("/?resolution=fixed");
+testOnEach("lamps share a fixed pool of point lights", async ({ page, address }) => {
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   const lanterns = () =>
@@ -141,24 +140,31 @@ test("lamps share a fixed pool of point lights", async ({ page }) => {
 
 // A lit material that compiles again stalls a frame. What streams in compiles
 // shaders of its own at any hour, so blue hour counts against the same visit by day.
-test("blue hour, begun while the map streams in, compiles no lit shader the day does without", async ({
-  page,
-}) => {
+testOnEach("blue hour, begun while the map streams in, compiles no lit shader the day does without", async ({ page, address }) => {
   await page.addInitScript(() => {
     localStorage.clear();
-    const { shaderSource } = WebGL2RenderingContext.prototype;
     window.__litShaders = new Set();
-    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+    const note = (source) => {
       // Three.js labels a program with the name of the first material to need it, and
       // materials that share one stream in in any order.
-      if (source.includes("RE_Direct")) window.__litShaders.add(source.replace(/^#define SHADER_NAME .*$/m, ""));
+      if (source.includes("directDiffuse")) window.__litShaders.add(source.replace(/^#define SHADER_NAME .*$/m, ""));
+    };
+    const { shaderSource } = WebGL2RenderingContext.prototype;
+    WebGL2RenderingContext.prototype.shaderSource = function (shader, source) {
+      note(source);
       return shaderSource.call(this, shader, source);
+    };
+    if (!window.GPUDevice) return;
+    const { createShaderModule } = GPUDevice.prototype;
+    GPUDevice.prototype.createShaderModule = function (module) {
+      note(module.code);
+      return createShaderModule.call(this, module);
     };
   });
   const programs = () => page.evaluate(() => window.__willowmere.getDiagnostics().programs);
   /** Visits by day, or from blue hour's start, until the map is in; returns the lit shaders compiled. */
   const visit = async (dusk) => {
-    await page.goto("/?resolution=fixed");
+    await page.goto(`${address}resolution=fixed`);
     await page.waitForFunction(() => window.__willowmere);
     await page.locator("#start").click();
     if (dusk) {
@@ -183,8 +189,8 @@ test("blue hour, begun while the map streams in, compiles no lit shader the day 
   expect(await programs()).toBe(compiled);
 });
 
-test("a lantern lights the ground in its reach at blue hour, and only there", async ({ page }) => {
-  await page.goto("/?resolution=fixed");
+testOnEach("a lantern lights the ground in its reach at blue hour, and only there", async ({ page, address }) => {
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   // The lamp west of the fountain. Its lantern reaches 4 m from 2.4 m up. How
@@ -199,20 +205,14 @@ test("a lantern lights the ground in its reach at blue hour, and only there", as
           requestAnimationFrame(() => {
             const game = window.__willowmere,
               canvas = document.querySelector("#scene"),
-              gl = canvas.getContext("webgl2"),
-              scale = canvas.width / canvas.clientWidth,
-              patch = new Uint8Array(4 * 9 * 9);
+              picture = new OffscreenCanvas(canvas.width, canvas.height).getContext("2d"),
+              scale = canvas.width / canvas.clientWidth;
+            picture.drawImage(canvas, 0, 0);
             const brightness = (x, z) => {
-              const point = game.project(x, z);
-              gl.readPixels(
-                Math.round(point.x * scale) - 4,
-                canvas.height - Math.round(point.y * scale) - 4,
-                9,
-                9,
-                gl.RGBA,
-                gl.UNSIGNED_BYTE,
-                patch,
-              );
+              const point = game.project(x, z),
+                left = Math.round(point.x * scale) - 4,
+                top = Math.round(point.y * scale) - 4,
+                patch = picture.getImageData(left, top, 9, 9).data;
               let sum = 0;
               for (let i = 0; i < patch.length; i += 4) sum += patch[i] + patch[i + 1] + patch[i + 2];
               return sum / (3 * 81);

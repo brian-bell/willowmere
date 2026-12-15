@@ -210,7 +210,7 @@ function buildDeer(T, material, look) {
   for (const g of new Set(parts.map((p) => p.geometry))) g.dispose();
   const mesh = new T.SkinnedMesh(geometry, material);
   mesh.add(root);
-  mesh.castShadow = true;
+  mesh.castShadow = mesh.userData.castsShadow = true;
   mesh.receiveShadow = true;
   mesh.updateMatrixWorld(true);
   mesh.bind(new PosedSkeleton(bones));

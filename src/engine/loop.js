@@ -2,7 +2,7 @@
 // The game's clock. Rules run in steps of one fixed length, however long each
 // frame took, so the same inputs give the same outcome at any frame rate; the
 // frame then draws the moment between the last two steps that it stands for.
-// No three.js or DOM: src/main.js feeds it three's Timer, and tests feed it
+// No three.js or DOM: src/game.js feeds it three's Timer, and tests feed it
 // any frame lengths they like.
 
 /** Steps each second. */

@@ -1,7 +1,7 @@
 // @ts-check
 // The region registry: every region beyond the village, in one list. The map's
 // layout (src/world-layout.js), the world (src/world.js), the open country's
-// grass (src/regions/outskirts.js) and the game (src/main.js) read regions
+// grass (src/regions/outskirts.js) and the game (src/game.js) read regions
 // from here, so a new region is a layout module, a builder and one line below.
 //
 // A region's entry lives in its layout module (e.g. millpond-layout.js), which
@@ -30,7 +30,7 @@
 //   planting(x, z) where flowers may be planted; `grass` when missing.
 //   stream(T, world, game)  loads the builder with import() once the village
 //                 is on screen and resolves to { jobs, ...api } for the
-//                 streamer; main.js hands the rest to the region's game logic
+//                 streamer; game.js hands the rest to the region's game logic
 //                 (activities.regionLoaded). `game` carries what a builder may
 //                 add to beyond the world: `life`, for its residents;
 //                 `dusk()`, how far into blue hour the day is (0 to 1);

@@ -164,7 +164,7 @@ testOnEach("the mill opens, its stones turn, and its fittings answer", async ({ 
   expect(errors).toEqual([]);
 });
 
-test("the door on the green opens the mill, and the sluice stills the wheel outside", async ({ page }) => {
+testOnEach("the door on the green opens the mill, and the sluice stills the wheel outside", async ({ page, address }) => {
   test.setTimeout(900000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(String(error)));
@@ -174,7 +174,7 @@ test("the door on the green opens the mill, and the sluice stills the wheel outs
       JSON.stringify({ started: true, quests: { mabel: false, flower: false, plant: false }, plants: [] }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // On the step, just in front of the mill's door (src/village/buildings.js).
   await page.evaluate(() => window.__willowmere.moveTo(17, -7 + 2.2 + 0.9, Math.PI));

@@ -33,7 +33,7 @@ const GROUND_STEP = 0.4;
 // Fruit a shake brings down, of the fruit hanging on a tree.
 const DROP = 3;
 
-// The sun's direction across the ground (main.js's sun stands at -16, 32, 15).
+// The sun's direction across the ground (src/game/daylight.js's sun stands at -16, 32, 15).
 const SUN = { x: -16 / Math.hypot(16, 15), z: 15 / Math.hypot(16, 15) };
 
 const smooth = (a, b, x) => {

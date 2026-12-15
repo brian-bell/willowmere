@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { testOnEach } from "./pages.js";
 
 const VILLAGE_CHUNKS = ["-1,-1", "-1,0", "-1,1", "0,-1", "0,0", "0,1", "1,-1", "1,0", "1,1"];
 
@@ -23,10 +24,10 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
-test("the village bakes, instances and glows per chunk", async ({ page }) => {
+testOnEach("the village bakes, instances and glows per chunk", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   const chunks = await page.evaluate(() => window.__willowmere.getChunks());
   // The village's 3 × 3 chunks, plus the open country's around them.
@@ -61,10 +62,8 @@ test("the village bakes, instances and glows per chunk", async ({ page }) => {
   expect(errors).toEqual([]);
 });
 
-test("chunks out of view and out of the sun's shadow pause their animations", async ({
-  page,
-}) => {
-  await page.goto("/?resolution=fixed");
+testOnEach("chunks out of view and out of the sun's shadow pause their animations", async ({ page, address }) => {
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   const animating = () =>
     page.evaluate(() =>
@@ -103,8 +102,8 @@ test("chunks out of view and out of the sun's shadow pause their animations", as
   );
 });
 
-test("planted flowers keep ids across saves", async ({ page }) => {
-  await page.goto("/?resolution=fixed");
+testOnEach("planted flowers keep ids across saves", async ({ page, address }) => {
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   const before = await page.evaluate(() => window.__willowmere.getState().plants);
   expect(before.map((p) => p.id)).toEqual([0, 1, 2]);

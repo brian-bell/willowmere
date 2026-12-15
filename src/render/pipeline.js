@@ -4,7 +4,7 @@
 import { RenderPipeline } from "three/webgpu";
 import { pass } from "three/tsl";
 import { bloom } from "three/addons/tsl/display/BloomNode.js";
-import { compileWhole } from "./whole.js";
+import { compileJoining, compileWhole } from "./whole.js";
 
 // The live page's bloom (src/bloom.js) scales its levels by their own sum as
 // well as by its strength; this one does not, so its strength takes both in.
@@ -20,9 +20,15 @@ export function createPipeline(renderer, scene, camera) {
     withGlow = scenePass.add(glow);
   pipeline.outputNode = withGlow;
   return {
-    /** Compiles what draws each object of the scene from each of `cameras`. */
-    async compile(cameras) {
-      for (const each of cameras) await compileWhole(renderer, scenePass, each);
+    /**
+     * Compiles what draws each object of the scene from each of `cameras`, or
+     * each of `objects`, which are to join it.
+     */
+    async compile(cameras, objects) {
+      for (const each of cameras)
+        await (objects
+          ? compileJoining(renderer, scenePass, each, objects)
+          : compileWhole(renderer, scenePass, each));
     },
     /** The camera the next frames are drawn from. */
     setCamera(next) {
@@ -35,9 +41,20 @@ export function createPipeline(renderer, scene, camera) {
       pipeline.outputNode = output;
       pipeline.needsUpdate = true;
     },
-    get bloom() {
-      return pipeline.outputNode === withGlow;
+    /** Another number of samples, for measuring what they cost: 0 or 4. */
+    setSamples(count) {
+      scenePass.options.samples = scenePass.renderTarget.samples = count;
     },
     render: () => pipeline.render(),
+    diagnostics() {
+      const { width, height, samples } = scenePass.renderTarget;
+      return {
+        width,
+        height,
+        samples,
+        format: "RGBA16F",
+        bloom: pipeline.outputNode === withGlow,
+      };
+    },
   };
 }

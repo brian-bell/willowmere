@@ -8,23 +8,18 @@ import { fingerprint, scenicPrint } from "./fingerprint.js";
 // benchmark's render overrides (see docs/performance.md).
 
 /**
- * `g` gathers what the hooks read, with getters for anything main.js
+ * `g` gathers what the hooks read, with getters for anything the game
  * reassigns (the camera, the rooms).
  */
 export function createDebugApi(g) {
   // Applies the benchmark overrides, or the defaults for anything not overridden.
   function applyTune() {
     const q = g.quality(),
-      { overrides, sunShadow, composer, world } = g;
+      { overrides, sunShadow, picture, world } = g;
     const shadowUpdate = overrides.shadowUpdate ?? true;
     sunShadow.setLive(shadowUpdate);
-    g.bloom.enabled = overrides.bloom ?? q !== "performance";
-    const samples = overrides.samples ?? 4;
-    for (const target of [composer.renderTarget1, composer.renderTarget2])
-      if (target.samples !== samples) {
-        target.samples = samples;
-        target.dispose();
-      }
+    picture.setBloom(overrides.bloom ?? q !== "performance");
+    picture.setSamples(overrides.samples ?? 4);
     const foliage = overrides.foliage ?? true;
     world.trees.setFoliageShown(foliage);
     world.bushes.group.visible = foliage;
@@ -159,6 +154,8 @@ export function createDebugApi(g) {
     tuneInterior: (settings) => g.interior?.tune(settings),
     placeInterior: (pose) => g.interior?.place(pose),
     getWater: () => g.world.water.diagnostics(),
+    /** What the body `id`'s water holds now, read back from the GPU. */
+    inspectWater: (id) => g.world.water.inspect(g.picture.renderer, id),
     getChunks: () => {
       const animating = new Set(g.world.animatedChunks()),
         sphere = new THREE.Sphere();
@@ -195,6 +192,19 @@ export function createDebugApi(g) {
     },
     /** The village's own scenery alone, printed alike whichever renderer draws it. */
     getSceneryFingerprint: () => scenicPrint(g.world.scenery),
+    /**
+     * The objects shaded in a way only the game's renderer follows: by a
+     * ShaderMaterial's own GLSL, or by a hook into three's (onBeforeCompile).
+     */
+    getShaderHooks: () => {
+      const hooked = new Set();
+      g.scene.traverse((o) => {
+        for (const m of [o.material, o.customDepthMaterial, o.customDistanceMaterial].flat())
+          if (m && (m.isShaderMaterial || m.onBeforeCompile !== THREE.Material.prototype.onBeforeCompile))
+            hooked.add(o.name || o.type);
+      });
+      return [...hooked];
+    },
     getGlowMaterials: () => g.glowMaterials.size,
     getStreaming: () => ({
       pending: g.streamer.pending,
@@ -203,17 +213,14 @@ export function createDebugApi(g) {
       regions: g.streamer.loaded,
     }),
     getDiagnostics: () => {
-      const { scene, renderer, world, composer, overrides, camera } = g,
+      const { scene, world, overrides, camera } = g,
+        { render, ...drawn } = g.picture.diagnostics(),
         resolution = g.scaler.state;
       return {
+        ...drawn,
         objects: scene.children.length,
-        drawCalls: renderer.info.render.calls,
-        triangles: renderer.info.render.triangles,
-        geometries: renderer.info.memory.geometries,
-        textures: renderer.info.memory.textures,
         colliders: g.colliders.length,
         flowers: g.activities.flowerGroups.size,
-        programs: renderer.info.programs.length,
         lanterns: {
           pool: world.lanterns.length,
           lamps: world.lamps.length,
@@ -225,7 +232,7 @@ export function createDebugApi(g) {
         },
         resolution: {
           adaptive: resolution.adaptive,
-          pixelRatio: renderer.getPixelRatio(),
+          pixelRatio: render.pixelRatio,
           ceiling: resolution.ceiling,
           floor: resolution.floor,
           p95: resolution.p95,
@@ -237,13 +244,7 @@ export function createDebugApi(g) {
         fog: [scene.fog.near, scene.fog.far],
         far: camera.far,
         render: {
-          pixelRatio: renderer.getPixelRatio(),
-          width: composer.renderTarget1.width,
-          height: composer.renderTarget1.height,
-          samples: composer.renderTarget1.samples,
-          format:
-            composer.renderTarget1.texture.type === THREE.HalfFloatType ? "RGBA16F" : "R11F_G11F_B10F",
-          bloom: g.bloom.enabled,
+          ...render,
           shadowUpdate: g.sunShadow.diagnostics().live,
           water: overrides.water ?? true,
           foliage: world.bushes.group.visible,

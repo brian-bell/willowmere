@@ -20,7 +20,7 @@
 // beyond the children's skinned one.
 import { createPaper } from "../paper.js";
 import { sliced } from "./sliced.js";
-import { createKit } from "./kit.js";
+import { createKit, pavedMesh } from "./kit.js";
 import { SCHOOL as S, SCHOOL_PATH, PITCH, FENCE_RUNS, swingFeet } from "./school-layout.js";
 import { SCHOOL_RESIDENTS, SCHOOL_GOAL_LINES } from "../content/school.js";
 import { createKids } from "./school-kids.js";
@@ -308,29 +308,7 @@ function gravel(T, material) {
       a1 = heading - Math.PI / 2 + ((s + 1) / 10) * Math.PI;
     push([x, Y.path, z], [x + Math.sin(a1) * half, Y.path, z + Math.cos(a1) * half], [x + Math.sin(a0) * half, Y.path, z + Math.cos(a0) * half]);
   }
-  // Every triangle faces up, whichever way it was wound.
-  for (let i = 0; i < positions.length; i += 9) {
-    const ax = positions[i + 3] - positions[i],
-      az = positions[i + 5] - positions[i + 2],
-      bx = positions[i + 6] - positions[i],
-      bz = positions[i + 8] - positions[i + 2];
-    if (az * bx - ax * bz < 0)
-      for (let k = 0; k < 3; k++) {
-        const t = positions[i + 3 + k];
-        positions[i + 3 + k] = positions[i + 6 + k];
-        positions[i + 6 + k] = t;
-      }
-  }
-  const geometry = new T.BufferGeometry();
-  geometry.setAttribute("position", new T.Float32BufferAttribute(positions, 3));
-  geometry.computeVertexNormals();
-  geometry.computeBoundingSphere();
-  const mesh = new T.Mesh(geometry, material);
-  mesh.name = "School path";
-  mesh.castShadow = false;
-  mesh.receiveShadow = true;
-  mesh.matrixAutoUpdate = false;
-  return mesh;
+  return pavedMesh(T, "School path", positions, material);
 }
 
 // --- Buildings ---------------------------------------------------------------

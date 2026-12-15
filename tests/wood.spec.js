@@ -17,6 +17,7 @@ import { collides, createNavigation } from "../src/game/navigation.js";
 import { FLOWERS, PRESS, flowerToSeek, pressFlower } from "../src/game/wood.js";
 import { defaultState, loadState } from "../src/game/save.js";
 import { journalEntries } from "../src/content/journal.js";
+import { testOnEach } from "./pages.js";
 
 test("the wood's floor rolls gently and meets the lawn at every edge", { tag: "@logic" }, () => {
   const { minX, maxX, minZ, maxZ } = WOOD.ground;
@@ -148,7 +149,7 @@ test("each woodland flower presses once, some only at their hour", { tag: "@logi
   expect(loadState(storage).state).toMatchObject({ coins: 9, pressed: {} });
 });
 
-test("the wood streams in, and a woodland flower presses into the journal", async ({ page }) => {
+testOnEach("the wood streams in, and a woodland flower presses into the journal", async ({ page, address }) => {
   test.setTimeout(1800000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -166,7 +167,7 @@ test("the wood streams in, and a woodland flower presses into the journal", asyn
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Standing by the primroses puts the wood's jobs first in the streamer's
   // queue; the rest of the map can keep streaming in behind them.

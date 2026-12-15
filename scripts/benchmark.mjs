@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 // browser tests stopped.
 // Usage: node scripts/benchmark.mjs <label> [--ablate]
 //   BENCHMARK_URL     server (default http://127.0.0.1:5173)
-//   BENCHMARK_PAGE    page (default /); /next.html is the village on the new
+//   BENCHMARK_PAGE    page (default /); /next.html is the game on the new
 //                     renderer, and /next.html?backend=webgl its WebGL 2 backend
 //   BENCHMARK_SCALE   device scale factor (default 1)
 //   BENCHMARK_UNCAP=1 launch Chrome without the frame-rate limit and vsync
@@ -122,12 +122,6 @@ if (ablate) {
     },
   );
 }
-// The new renderer's page has the village alone, and no tuning hook.
-const newRenderer = address.pathname === "/next.html",
-  measured = newRenderer
-    ? configs.filter(({ view }) => view === "default" || view === "first-person")
-    : configs;
-if (newRenderer && ablate) throw Error("--ablate needs the game's own page.");
 
 const browser = await chromium.launch({
   executablePath:
@@ -160,7 +154,7 @@ try {
   });
   await page.goto(address.href);
   await page.waitForFunction(() => !!window.__willowmere);
-  if (!newRenderer) await page.locator("#start").click();
+  await page.locator("#start").click();
   // The view and zoom controls below fold behind this on desktop.
   await page.locator("#camera-toggle").click();
   await page.waitForTimeout(2500);
@@ -258,7 +252,7 @@ try {
   const raw = {};
   // Interleave rounds so drift from thermals spreads across configurations.
   for (let round = 0; round < rounds; round++)
-    for (const { name, quality, tune, view, day = "day" } of measured) {
+    for (const { name, quality, tune, view, day = "day" } of configs) {
       await page.locator("#settings").click();
       await page.locator("#quality").selectOption(quality);
       await page.locator("#settings-dialog .close-modal").click();

@@ -27,6 +27,7 @@ import { FOSSILS, FOSSIL_PETALS, agnesTopic, lendHammer, splitStone } from "../s
 import { FOSSIL_LINES, FOSSIL_PROMPTS, AGNES_TIPS } from "../src/content/quarry.js";
 import { defaultState, loadState } from "../src/game/save.js";
 import { journalEntries } from "../src/content/journal.js";
+import { testOnEach } from "./pages.js";
 
 test("the ridge meets the lawn at every edge, and the quarry steps down it in sheer lifts", { tag: "@logic" }, () => {
   const { minX, maxX, minZ, maxZ } = Q.ground;
@@ -224,9 +225,7 @@ test("Agnes lends her hammer, and each fossil is found once", { tag: "@logic" },
   expect(loadState(storage).state).toMatchObject({ coins: 9, fossils: {}, hammer: false });
 });
 
-test("the quarry streams in, Agnes lends her hammer, and fossils turn up on the floor and the bench", async ({
-  page,
-}) => {
+testOnEach("the quarry streams in, Agnes lends her hammer, and fossils turn up on the floor and the bench", async ({ page, address }) => {
   test.setTimeout(1800000);
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
@@ -244,7 +243,7 @@ test("the quarry streams in, Agnes lends her hammer, and fossils turn up on the 
       }),
     );
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Beside Agnes's banker, which puts the quarry's jobs first in the
   // streamer's queue.

@@ -2,7 +2,6 @@ import * as THREE from "three";
 import { WORLD, terrainField, terrainHeight, terrainMaxIn } from "../world-layout.js";
 import { CAMERA_HEADING } from "./overview-camera.js";
 import { casterReachesView, viewWedge } from "./caster-reach.js";
-import { createShadowPass } from "./shadow-pass.js";
 
 // Eye-level views resolve finer shadow texels than the village overview.
 export const SHADOW_MAP_SIZES = {
@@ -16,14 +15,14 @@ export const SHADOW_MAP_SIZES = {
 // fixed sizes and whole-texel steps, so shadow edges hold still while the view
 // follows or pans and change only in small steps while it zooms.
 //
-// `pass` draws the map; the live renderer's is the default (shadow-pass.js),
-// and src/render/shadows.js has the new renderer's.
+// `pass` draws the map: the live renderer's (shadow-pass.js) or the new
+// renderer's (src/render/shadows.js).
 export function createSunShadow({
   scene,
   sun,
   overviewCamera,
   firstPersonCamera,
-  pass = createShadowPass(sun, scene),
+  pass,
 }) {
   const shadowCamera = sun.shadow.camera;
   // The soil rim's base and the tallest canopy on the highest ground bound every
@@ -284,6 +283,8 @@ export function createSunShadow({
     diagnostics: () => ({
       mapSize: sun.shadow.mapSize.x,
       live: pass.live,
+      maps: pass.maps,
+      draws: pass.draws,
       // The village's light-space extent, which shadow sizes are fractions of.
       reference: villageShadow.getSize(new THREE.Vector2()).toArray(),
       bounds: [shadowCamera.left, shadowCamera.right, shadowCamera.bottom, shadowCamera.top],

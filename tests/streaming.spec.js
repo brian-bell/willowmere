@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { showCameraControls } from "./camera-controls.js";
 import { regions, allowsGrass } from "../src/regions/index.js";
 import { patchBounds, GRASS_DENSITY } from "../src/regions/outskirts.js";
+import { testOnEach } from "./pages.js";
 
 // How many blades the open country's patch at (cx, cz) should hold: its
 // scatter, times the share of its ground where the regions let grass grow,
@@ -24,16 +25,14 @@ function expectedBlades(cx, cz) {
 const streaming = (page) =>
   page.evaluate(() => window.__willowmere.getStreaming());
 
-test("the open country streams in around the village after startup", async ({
-  page,
-}) => {
+testOnEach("the open country streams in around the village after startup", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
   page.on("console", (message) => {
     if (message.type() === "error") errors.push(message.text());
   });
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await expect
     .poll(async () => streaming(page), { timeout: 600000 })
@@ -83,11 +82,9 @@ test("the open country streams in around the village after startup", async ({
   expect(errors).toEqual([]);
 });
 
-test("first person hides distant grass and draws only as far as its fog", async ({
-  page,
-}) => {
+testOnEach("first person hides distant grass and draws only as far as its fog", async ({ page, address }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   await expect
     .poll(async () => (await streaming(page)).pending, { timeout: 600000 })
@@ -126,9 +123,7 @@ test("first person hides distant grass and draws only as far as its fog", async 
   expect(back.shown).toBe(16);
 });
 
-test("the open country streams in, and the player walks across chunk borders, without stalling a frame", async ({
-  page,
-}) => {
+testOnEach("the open country streams in, and the player walks across chunk borders, without stalling a frame", async ({ page, address }) => {
   // Time every animation frame from the first, noting when play began.
   await page.addInitScript(() => {
     const frames = (window.__frames = []);
@@ -138,7 +133,7 @@ test("the open country streams in, and the player walks across chunk borders, wi
     };
     requestAnimationFrame(tick);
   });
-  await page.goto("/?resolution=fixed");
+  await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere?.getWater().frame > 2);
   // Frame gaps only mean something where frames are fast; software WebGL
   // (as in cloud containers) takes seconds per frame and could not walk there.

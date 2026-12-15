@@ -1,8 +1,8 @@
 import { test } from "@playwright/test";
 import { skipWithoutWebGPU } from "./backends.js";
 
-// The pages that draw the rooms: the game, and /next.html on each of the new
-// renderer's backends (docs/architecture.md, "The new renderer").
+// The pages that play the game: the game's own, and /next.html on each of the
+// new renderer's backends (docs/architecture.md, "The new renderer").
 export const PAGES = {
   game: "/?",
   webgpu: "/next.html?",
@@ -10,14 +10,17 @@ export const PAGES = {
 };
 
 /**
- * The same test on every page that draws the rooms. `body` takes Playwright's
- * `page`, the page's name, `on`, and its `address` before the query.
+ * The same test on every page that plays the game. `body` takes Playwright's
+ * `page` and `browser`, the page's name, `on`, and its `address` before the
+ * query; `details` are the test's own, such as a tag.
  */
-export function testOnEach(title, body) {
+export function testOnEach(title, ...rest) {
+  const body = rest.pop(),
+    [details = {}] = rest;
   for (const [on, address] of Object.entries(PAGES))
-    test(`${title}, on ${on === "game" ? "the game's page" : `the new page with ${on}`}`, async ({ page }) => {
+    test(`${title}, on ${on === "game" ? "the game's page" : `the new page with ${on}`}`, details, async ({ page, browser }) => {
       await skipWithoutWebGPU(page, on);
-      await body({ page, on, address });
+      await body({ page, browser, on, address });
     });
 }
 

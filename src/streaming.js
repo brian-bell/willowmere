@@ -3,25 +3,21 @@
 // joins the scene only once its shaders have compiled, so streaming never
 // stalls a frame on a first draw. See docs/performance.md.
 //
-// Shaders compile for `target`, the render target the scene is drawn into
-// (the composer's), since the program for the screen differs in colour space
-// and tone mapping and would go unused.
-//
 // A job is { x, z, step(deadline) }. `step` works until performance.now()
 // passes `deadline`, then returns nothing to be called again next slice, or
 // the finished objects (an object, an array, or an empty array) when done.
-// `prepare(object)` sees each of them before it compiles.
+// `prepare(object)` sees each of them before `compile(objects, camera)`, whose
+// promise settles once they can draw without stopping a frame to compile.
 //
 // A region's builder loads with import() and hands over its jobs later:
 // `load(label, promise)` counts the promise as pending until its jobs are
 // queued, so `pending` reaches 0 only once every builder has loaded and
 // every job has joined the scene.
-export function createStreamer(renderer, scene, { budget = 4, target = null, prepare = null, finish = null, variants = null } = {}) {
+export function createStreamer(scene, { compile, budget = 4, prepare = null, finish = null }) {
   const queue = [],
     // Compiled pieces join the scene one per frame, so their first draws and
     // buffer uploads spread out even when their shaders finish together.
-    ready = [],
-    parallel = renderer.extensions.has("KHR_parallel_shader_compile");
+    ready = [];
   // Built pieces whose meshes are still being finished (welded), one at a time.
   const finishing = [];
   let current = null,
@@ -58,25 +54,7 @@ export function createStreamer(renderer, scene, { budget = 4, target = null, pre
         job.added?.(objects);
       });
     };
-    // Shared materials are usually compiled already, and resolve at once.
-    // Without parallel compiling, compileAsync would block anyway (and warn),
-    // so compile directly. compileAsync starts each compile before it
-    // returns, so the target only needs setting around the calls.
-    const previous = renderer.getRenderTarget();
-    renderer.setRenderTarget(target);
-    if (!parallel) {
-      for (const object of objects) renderer.compile(object, camera, scene);
-      renderer.setRenderTarget(previous);
-      Promise.resolve().then(join);
-      return;
-    }
-    const compiled = objects.map((object) =>
-      renderer.compileAsync(object, camera, scene),
-    );
-    // Programs other passes draw the piece with.
-    if (variants) compiled.push(...variants(objects, camera));
-    renderer.setRenderTarget(previous);
-    Promise.all(compiled).then(join, join);
+    compile(objects, camera).then(join, join);
   }
   return {
     add(...jobs) {

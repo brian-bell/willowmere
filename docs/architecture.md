@@ -4,8 +4,8 @@ Where Willowmere's code lives, how the world beyond the village plugs in, and ho
 
 ## Entry points
 
-- `index.html` loads `src/main.js`, the game. `/?interior=bakery` starts inside the bakery, `/?interior=rosewood` inside Rosewood, your cottage, `/?interior=heron` inside The Drowsy Heron, `/?interior=windmill` at the foot of the old windmill, `/?interior=post-office` inside the post office, `/?interior=thistledown` inside Thistledown, the village's bed & breakfast, `/?interior=copper-kettle` inside the Copper Kettle, the market lane's tea room, `/?interior=mill` inside Willow Mill, the water mill on the green.
-- `next.html` loads `src/next.js`, the village's scenery, its water and the eight rooms on [the new renderer](#the-new-renderer). It is part of the production build, and nothing links to it yet. `?interior=` opens a room there too, and its settings list them all.
+- `index.html` loads `src/main.js`, which starts the game (`src/game.js`). `/?interior=bakery` starts inside the bakery, `/?interior=rosewood` inside Rosewood, your cottage, `/?interior=heron` inside The Drowsy Heron, `/?interior=windmill` at the foot of the old windmill, `/?interior=post-office` inside the post office, `/?interior=thistledown` inside Thistledown, the village's bed & breakfast, `/?interior=copper-kettle` inside the Copper Kettle, the market lane's tea room, `/?interior=mill` inside Willow Mill, the water mill on the green.
+- `next.html` loads `src/next.js`, which starts the same game on [the new renderer](#the-new-renderer), from the same save. `vite.config.js` makes the page from `index.html`, so write what is on the page there, once. It is part of the production build, and nothing links to it yet.
 - `water-study.html` loads `src/water-study.js`, a close-up view of the village water with diagnostics, on the new renderer. It is part of the production build.
 - `tree-study.html` is a close-up page (its script is inline) for the tree models, on the new renderer. It is part of the production build.
 - `pub-study.html` loads `src/pub-study.js`, the design study for The Drowsy Heron, the inn on the market square. It is part of the production build. See [The Drowsy Heron](#the-drowsy-heron).
@@ -15,7 +15,7 @@ All art and audio are generated in code. `vite.config.js` splits Three.js into i
 
 ## The outdoor game
 
-`src/main.js` wires the outdoor game together: renderer, scene and lights, what each action and change of state does, the transitions into the walkable rooms, and the order of a step and of a picture. It runs on [the engine](#the-engine), and each subsystem it coordinates is a factory in `src/game/`:
+`src/game.js` wires the outdoor game together: scene and lights, what each action and change of state does, the transitions into the walkable rooms, and the order of a step and of a picture. Each page hands it Three and the *picture* that draws the village there ([the new renderer](#the-new-renderer)). It runs on [the engine](#the-engine), and each subsystem it coordinates is a factory in `src/game/`:
 
 | Module | Owns |
 | --- | --- |
@@ -38,7 +38,7 @@ All art and audio are generated in code. `vite.config.js` splits Three.js into i
 | `browser.js` | the page as an app on phones and tablets: full screen, the Home Screen note, and resizing after a turn |
 | `debug-api.js`, `fingerprint.js` | `window.__willowmere`, which tests and benchmarks use, and the line it prints for each object in the scene |
 
-Game text lives in `src/content/` (journal, landmarks, neighbours, and one file per region with residents). Keep new logic out of `main.js`: add it to the module it belongs to, or a new one, and keep pure decisions free of three.js and the DOM so `@logic` tests can run them in Node.
+Game text lives in `src/content/` (journal, landmarks, neighbours, and one file per region with residents). Keep new logic out of `game.js`: add it to the module it belongs to, or a new one, and keep pure decisions free of three.js and the DOM so `@logic` tests can run them in Node.
 
 ### The engine
 
@@ -61,7 +61,7 @@ Something that moves in steps keeps its last two: call `mark()` at the start of 
 
 Input waits in a queue with the time it happened, and the step that covers that time takes it up, so a slow frame's steps each see the keys as they were. Presses (E, J, a tool) act at once. The head turns in the frame that brought the pointer's move; the next step then takes it up. Game code asks `actions` for an action and never for a key: to add one, name it in `KEYS`, say which states accept it in `states.js`, and answer it with `actions.on(name, …)`.
 
-A change of state goes through `states` (`knock`, `enter`, `leave`, `setView`, `open`, `close` and so on), which refuses one that cannot happen from where the visit stands. `main.js` listens with `states.on` to let go of every held key when the state changes.
+A change of state goes through `states` (`knock`, `enter`, `leave`, `setView`, `open`, `close` and so on), which refuses one that cannot happen from where the visit stands. `game.js` listens with `states.on` to let go of every held key when the state changes.
 
 ### Touch mode
 
@@ -71,14 +71,14 @@ In touch mode `touch-controls.js` reads the canvas instead of the engine's point
 
 ## The new renderer
 
-The game is moving from `WebGLRenderer` to Three's `WebGPURenderer`, which draws with WebGPU where the browser has it and with its own WebGL 2 backend elsewhere. Until everything has moved, the two pages stand side by side: `index.html` is the whole game on the old renderer, and `next.html` the village's scenery, its water and the eight rooms on the new one. People, the regions beyond the village, sound and touch controls are not on the new page yet. Both build the same world and the same rooms with the same builders, so a change shows on both, and `tests/next.spec.js` and `tests/next-rooms.spec.js` hold the new page to the game's objects and the game's picture. The two share the visit's progress.
+The game is moving from `WebGLRenderer` to Three's `WebGPURenderer`, which draws with WebGPU where the browser has it and with its own WebGL 2 backend elsewhere. Until the new one takes over, the two pages stand side by side: `index.html` is the whole game on the old renderer, and `next.html` the whole game on the new one. Both run `src/game.js`, so a change to the game shows on both, and both read and write one save, under the key `willowmere.save.v1`. The game's browser tests play on either page ([tests](#tests-and-the-debug-api)), and `tests/next.spec.js` and `tests/next-rooms.spec.js` hold the new page to the game's objects and the game's picture.
 
 | Module | Owns |
 | --- | --- |
-| `src/next.js` | wires the new page together from the engine, the world and the modules of `src/game/` that the game uses |
+| `src/render/village-picture.js` | the village's *picture*: what `src/game.js` asks of the page that draws it, which it describes at its top. `src/village-picture.js` is the old renderer's |
 | `src/render/renderer.js` | making the renderer, and [making it again](#when-the-browser-takes-the-graphics-away) when the browser has taken the graphics away. `?backend=webgl` in the address forces the WebGL 2 backend, and `?inspector` opens Three's Inspector on a development server; the build leaves the Inspector out |
 | `src/render/pipeline.js` | a frame's way to the screen: the scene at four samples, its bloom, then tone mapping; and compiling the scene ahead of its first frame |
-| `src/render/whole.js` | showing all of a scene for a moment, to compile it or draw its first shadow map |
+| `src/render/whole.js` | showing all of a scene, or of what is to join it, for a moment, to compile it or draw its first shadow map |
 | `src/render/shadows.js` | in which frames the sun's map is drawn, and what casts in it |
 | `src/render/shading.js` | the village's own materials, in TSL |
 | `src/render/sky.js` | first person's sky, in TSL |
@@ -88,33 +88,30 @@ The game is moving from `WebGLRenderer` to Three's `WebGPURenderer`, which draws
 | `src/render/room-picture.js` | a room's way to the screen: the room, the contact shade of `ao()`, its bloom, then tone mapping |
 | `src/render/room-shading.js` | the rooms' own effects, in TSL |
 
-**Materials.** Three turns the world's plain materials into node materials by itself. The few that need a shader of the village's own go through `shading`, a set of functions that each take a plain material and give back the one to draw with: wind in the leaves, the reeds and the grass, wet stone, tree crowns, and points. `createWorld` takes the set from its page: `glslShading` in `src/scenery-shading.js` for the game, `tslShading` in `src/render/shading.js` for the new page. A builder asks `shading` for the effect and never writes shader text itself. Change a look in both; `tests/next.spec.js` draws each by both renderers and compares the pictures. `groundedLeafWind`, for trees on raised ground, has no TSL twin yet, since only the regions use it. Grass leans in the wind on the new page alone.
+**Materials.** Three turns the world's plain materials into node materials by itself. The few that need a shader of the village's own go through `shading`, a set of functions that each take a plain material and give back the one to draw with: wind in the leaves, the reeds and the grass, wet stone, tree crowns, and points. `createWorld` takes the set from its page: `glslShading` in `src/scenery-shading.js` for the game, `tslShading` in `src/render/shading.js` for the new page. A builder asks `shading` for the effect and never writes shader text itself. Change a look in both; `tests/next.spec.js` draws each by both renderers and compares the pictures. A region's builder finds the set at `world.shading`. Grass leans in the wind on the new page alone.
 
 **Rooms.** `src/interior.js` walks the visitor round a room on either page and leaves the drawing to the page's *picture*, which it describes at its top: `src/interior-picture.js` for the game, `src/render/room-picture.js` for the new page. A room's builder gets `shading` from its picture and asks it for fires, skies, shafts of light, soft shadows and dust, from `glslRoomShading` in `src/room-shading.js` or `tslRoomShading` in `src/render/room-shading.js`. As with the village's materials, change a look in both. The shade where things meet is the one effect that is not a twin: the game darkens what stands behind an edge, and Three's GTAO the crease itself, set to darken a room as much on the whole. A room's lights are plain lights, each with its cached shadow map. The WebGL 2 backend multisamples by the number a quality asks for, WebGPU by four or not at all.
 
-**Shadows.** A material's moving vertices and its mask apply in the shadow map too, so nothing has a depth material of its own there. `createSunShadow` in `src/game/shadows.js` fits the map for both pages; the new page hands it `createFrameShadow`, which has the map drawn within the frame, and only when something in it may have changed: every frame while the world moves, and otherwise when the view does.
+**Shadows.** A material's moving vertices and its mask apply in the shadow map too, so nothing has a depth material of its own there. `createSunShadow` in `src/game/shadows.js` fits the map for both pages; the new page hands it `createFrameShadow`, which has the map drawn within the frame, and only when something in it may have changed: every frame while the wind blows, and with decorative motion off when the view or a caster has moved.
 
-**Which renderer a page downloads.** A page takes Three's classes from `three` or from `three/webgpu`, and both give the same ones from a shared core. `vite.config.js` keeps the core, the old renderer and the new one in a file each, so a page fetches only the renderer it draws with (`tests/build.spec.js`). A module that both pages load must not import what only one renderer has, such as `WebGLRenderer` or `ShaderChunk`, nor make a `ShaderMaterial`, which the new one cannot draw. Nor may it hand Three's whole namespace to a function that a room's chunk shares with the village (`src/cats.js`, for one): Rollup then keeps all of `three` for both pages, the old renderer included. Import what the function needs where it stands.
+**Which renderer a page downloads.** A page takes Three's classes from `three` or from `three/webgpu`, and both give the same ones from a shared core. `vite.config.js` keeps the core, the old renderer and the new one in a file each, so a page fetches only the renderer it draws with (`tests/build.spec.js`). A module that both pages load must not import what only one renderer has, such as `WebGLRenderer` or `ShaderChunk`, nor make a `ShaderMaterial`, which the new one cannot draw. Nor may it import Three's whole namespace and hand that on: Rollup then keeps all of `three` for both pages, the old renderer included. Import what a function needs where it stands, or take the namespace from the page, as `src/game.js` does.
 
-**Compiling ahead.** A shader compiled in the frame that first needs it stops that frame, and on a first visit a view's worth of them stops the page for seconds. So the page compiles everything before its first frame, behind the loading screen, and `tests/next.spec.js` checks that nothing compiles later. `pipeline.compile(cameras)` covers all that is in the scene by then, hidden or not, from each kind of camera; add what draws with a new material before that call. The first shadow map takes in every caster for the same reason. What draws elsewhere compiles its own:
+**Compiling ahead.** A shader compiled in the frame that first needs it stops that frame, and on a first visit a view's worth of them stops the page for seconds. So the page compiles everything before its first frame, behind the loading screen, and `tests/next.spec.js` walks all over the map to check that nothing compiles later. `pipeline.compile(cameras)` covers all that is in the scene by then, hidden or not, from each kind of camera; add what draws with a new material before that call, or through the streamer, which compiles a piece before it joins. Shadow casters cannot compile ahead, so the next shadow map draws whatever is new to the scene once by itself, hidden or not; mark a mesh that casts only close up with `userData.castsShadow`, as `src/deer.js` does. What draws elsewhere compiles its own:
 
 - A scene of its own, such as a room, has a pipeline of its own: await its `compile` before the first frame that shows it. The village goes on behind a room's door meanwhile. `tests/next-rooms.spec.js` checks that a room compiles nothing once it is open, by day or in the evening.
 - A pass that draws the scene into another target draws with what the scene compiled, as long as its target has the scene's format, samples, depth and stencil and its camera is of a kind the scene compiled for. Three compiles every material again for anything else. The water's reflections take four samples for this reason alone (`SAMPLES` in `src/render/pipeline.js`). A pass that cannot match needs `renderer.compileAsync(scene, camera)` with its target set and `renderer.depth` as the target has it.
 - A compute pass needs `renderer.compileComputeAsync`.
 - Await one such call before the next: in Three 0.187 they share their state, and two at once fail. While one runs it also leaves its target set, so a frame drawn meanwhile must set its own first.
+- Give each texture slot of a material a texture of its own, such as a bump map that is a `clone()` of the map, which shares its picture. Three 0.187 gives two slots that hold the same texture one sampler. It judges that while it writes the shader, from a reference that all materials share and that each frame drawn during a paused compile sets again. So such a material comes out as one shader or another, and the other compiles again later.
 
 ### When the browser takes the graphics away
 
-A computer that wakes, or a graphics driver that restarts, takes every texture, buffer and shader with it. The page is told, and gets empty graphics back a moment later. What was drawn once has to be drawn again, on either page, so that a room, the pub study, the new page's village or the water and tree studies look as they did without a reload (`tests/context-loss.spec.js`).
+A computer that wakes, or a graphics driver that restarts, takes every texture, buffer and shader with it. The page is told, and gets empty graphics back a moment later. What was drawn once has to be drawn again, on either page, so that the village, a room, the pub study or the water and tree studies look as they did without a reload (`tests/context-loss.spec.js`).
 
 - **The renderer.** `WebGLRenderer` starts over by itself. Three's `WebGPURenderer` stops for good, so `createRenderer` makes a new one on the same canvas and hands it to the page's `onRemade`. Never keep the renderer in a closure that outlives it.
 - **Shadow maps and surroundings.** Both renderers leave a map that is not redrawn every frame empty, and a room's surrounding light too. `interior.restore()` draws them again; whatever else is drawn once and kept needs a place there.
 - **The water.** On the new page and the water study `world.water.restore()` starts it over from still water, with new reflections and a new copy of the scene to refract.
 - **Painted textures.** A restart of the browser's graphics process also empties every ordinary 2D canvas, so a texture painted on one would come back black. Paint on `createPaper(width, height)` from `src/paper.js`, which keeps its pixels in the page's own memory.
-
-### Streaming on the new page
-
-Regions will stream into the new page through `src/streaming.js`, at the same 4 ms of each frame. Its compiling is written for `WebGLRenderer`, which takes several calls at once, so the new page needs to hand it a way of its own that keeps to the rules above.
 
 ## The world
 
@@ -235,16 +232,16 @@ It adds no save state: the sluice, like the windmill's brake, is let go on a rel
 
 `npm test` runs every Playwright spec in `tests/` against a Vite server it starts on port 5174. Tests tagged `@logic` import pure modules and never open a page; `npm run test:logic` runs only those, in parallel, in seconds. `npm run typecheck` runs TypeScript over the JavaScript files that start with `// @ts-check`: the pure modules, where JSDoc types such as `SaveState` (`src/game/save.js`) and `Region` (`src/regions/index.js`) catch a misspelled field before it ships. Other files are not checked; add the line when a module is pure. CI (`.github/workflows/ci.yml`) builds, type-checks, runs the logic tier, and runs the one `@smoke` test in `tests/smoke.spec.js`, which suits software WebGL. Playwright uses `CHROME_PATH` when set, installed Chrome on macOS, or Playwright's Chromium (`npx playwright install chromium`).
 
-Browser tests drive the game through `window.__willowmere` (`src/game/debug-api.js`). It reads state (`getState`, `getPlayer`, `getView`, `getDeer`, `getFishing`, `getOrchard`, `getMarket`, `getMarsh`, `getWood`, `getAllotments`, `getQuarry`, `getSchool`, `getChunks`, `getStreaming`, `getWater`, `getInterior`), moves the player (`moveTo`, `findPath`, `blocked`, and `placeInterior` indoors) and the school's ball (`placeSchoolBall`), reports rendering work (`getDiagnostics`), and overrides rendering for measurements (`tune`, `tuneInterior`, `setAdaptiveResolution`). `getSceneFingerprint()` hashes every object's transform, geometry, material and instances, so a refactor that must not change the world can compare it before and after, with frame-locked screenshots. `getSceneryFingerprint()` prints the village's scenery alone, the same way on both pages. The new page sets `window.__willowmere` too, with the few hooks its tests and the benchmark need (the end of `src/next.js`).
+Browser tests drive the game through `window.__willowmere` (`src/game/debug-api.js`). It reads state (`getState`, `getPlayer`, `getView`, `getDeer`, `getFishing`, `getOrchard`, `getMarket`, `getMarsh`, `getWood`, `getAllotments`, `getQuarry`, `getSchool`, `getChunks`, `getStreaming`, `getWater`, `getInterior`), moves the player (`moveTo`, `findPath`, `blocked`, and `placeInterior` indoors) and the school's ball (`placeSchoolBall`), reports rendering work (`getDiagnostics`), and overrides rendering for measurements (`tune`, `tuneInterior`, `setAdaptiveResolution`). `getSceneFingerprint()` hashes every object's transform, geometry, material and instances, so a refactor that must not change the world can compare it before and after, with frame-locked screenshots. `getSceneryFingerprint()` prints the village's scenery alone, the same way on both pages. Both pages have every hook. Write a test that plays the game with `testOnEach` (`tests/pages.js`), which runs it on the game's page and on the new one with each backend.
 
 | Spec | Covers |
 | --- | --- |
 | `smoke` | the village loads, draws and starts without errors (CI) |
 | `engine` | the engine (logic): the same inputs give the same positions at any frame rate, each change of state, what each key means in each state, the collider grid and the events |
 | `rooms`, `build` | the build gives each room a chunk of its own, and each page only the renderer it draws with (logic) |
-| `next` | [the new renderer](#the-new-renderer) on both backends: a clean console, the game's objects and picture (its water included), the village's and the rooms' materials, that nothing compiles after the first picture, when the sun's map is drawn and what casts in it, the wind, and the tree study |
+| `next` | what [the new renderer](#the-new-renderer) adds to the game's own tests, on both backends: a clean console, the game's objects and picture, the village's, the regions' and the rooms' materials, that nothing compiles once it is seen, one save for both pages, when the sun's map is drawn and what casts in it, the wind, and the tree study |
 | `next-rooms` | the eight rooms on the new page, on both backends: in and out of each, a clean console, the game's picture, and nothing compiled after a room opens |
-| `context-loss` | a room on each page, the pub study, the new page's village and its water, and the water and tree studies look the same after [the browser takes the graphics away](#when-the-browser-takes-the-graphics-away) |
+| `context-loss` | the village and a room on each page, the new page's water, the pub study, and the water and tree studies look the same after [the browser takes the graphics away](#when-the-browser-takes-the-graphics-away) |
 | `village` | the welcome quest, interactions, garden, journal, photo mode and saved progress |
 | `journal`, `save` | the journal's entries; saving, loading, old saves and blocked storage |
 | `camera`, `first-person`, `mobile` | the overview camera, first person, and the phone HUD and touch mode's gestures and thumbstick |

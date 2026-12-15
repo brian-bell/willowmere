@@ -34,7 +34,7 @@ function slowedFrames(seconds) {
   return frames;
 }
 
-/** A visit to the village on its region's colliders, stepped as src/main.js steps it. */
+/** A visit to the village on its region's colliders, stepped as src/game.js steps it. */
 function village({ view = "firstPerson", spawn = { x: -3, z: 5 }, goal = null } = {}) {
   const states = createStates({ started: true, view }),
     actions = createActions({ accepts: states.accepts }),

@@ -67,7 +67,8 @@ export function createReedBuilder(
     new T.MeshStandardMaterial({
       vertexColors: true,
       map: grain,
-      bumpMap: grain,
+      // Its own texture in each slot (docs/architecture.md, "Compiling ahead").
+      bumpMap: grain.clone(),
       bumpScale: 0.004,
       roughness: 1,
     }),

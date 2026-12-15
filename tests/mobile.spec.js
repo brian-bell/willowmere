@@ -1,4 +1,5 @@
 import { test, expect } from "@playwright/test";
+import { testOnEach } from "./pages.js";
 
 // Phones in both orientations, including a landscape browser with its toolbars showing.
 const PHONES = [
@@ -11,9 +12,9 @@ const PANELS = [".day-card", ".top-actions", ".bottom-left", ".quest-card", ".vi
 
 test.use({ hasTouch: true, isMobile: true, viewport: PHONES[2] });
 
-async function start(page) {
+async function start(page, address) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").tap();
   // Starting zooms in to the default height, in one frame when motion is
@@ -40,12 +41,12 @@ const clashes = (page) =>
     return found;
   }, PANELS);
 
-test("phone HUD panels stay clear of each other in both views", async ({ browser }) => {
+testOnEach("phone HUD panels stay clear of each other in both views", async ({ browser, address }) => {
   for (const size of PHONES) {
     // A fresh mobile context per size: resizing an emulated phone keeps its old layout width.
     const context = await browser.newContext({ hasTouch: true, isMobile: true, viewport: size });
     const page = await context.newPage();
-    await start(page);
+    await start(page, address);
     // Show the prompt with a long label, as if standing at the bakery door.
     await page.evaluate(() => {
       const prompt = document.querySelector("#interaction");
@@ -70,10 +71,10 @@ test("phone HUD panels stay clear of each other in both views", async ({ browser
   }
 });
 
-test("tapping a neighbor walks over, and the conversation's button is never covered", async ({ page }) => {
+testOnEach("tapping a neighbor walks over, and the conversation's button is never covered", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await start(page);
+  await start(page, address);
   // Mabel stands just west of the fountain; tap where she is drawn.
   const point = await page.evaluate(() => window.__willowmere.project(-5, 1));
   await page.touchscreen.tap(point.x, point.y - 10);
@@ -92,8 +93,8 @@ test("tapping a neighbor walks over, and the conversation's button is never cove
   expect(errors).toEqual([]);
 });
 
-test("the interaction prompt is a button, and a tap leaves photo mode", async ({ page }) => {
-  await start(page);
+testOnEach("the interaction prompt is a button, and a tap leaves photo mode", async ({ page, address }) => {
+  await start(page, address);
   // Tap the fountain to walk over and look; then tap the prompt instead of pressing E.
   const fountain = await page.evaluate(() => window.__willowmere.project(-1, 4.6));
   await page.touchscreen.tap(fountain.x, fountain.y);
@@ -140,8 +141,8 @@ async function fingers(page) {
 }
 const view = (page) => page.evaluate(() => window.__willowmere.getDiagnostics().camera);
 
-test("touch gestures move the village view: drag pans, pinch zooms, twist turns, two fingers tilt", async ({ page }) => {
-  await start(page);
+testOnEach("touch gestures move the village view: drag pans, pinch zooms, twist turns, two fingers tilt", async ({ page, address }) => {
+  await start(page, address);
   const { width, height } = page.viewportSize(),
     cx = width / 2,
     cy = height / 2;
@@ -195,8 +196,8 @@ test("touch gestures move the village view: drag pans, pinch zooms, twist turns,
   await expect(page.locator("#view-reset")).toBeHidden();
 });
 
-test("in first person a thumbstick walks and a drag elsewhere looks around", async ({ page }) => {
-  await start(page);
+testOnEach("in first person a thumbstick walks and a drag elsewhere looks around", async ({ page, address }) => {
+  await start(page, address);
   await page.evaluate(() => window.__willowmere.moveTo(-2.8, 6.2));
   await page.locator("#view-toggle").tap();
   const { width, height } = page.viewportSize();
@@ -221,11 +222,11 @@ test("in first person a thumbstick walks and a drag elsewhere looks around", asy
   await page.locator("#view-toggle").tap();
 });
 
-test("touch mode is for touch screens; ?touch=0 keeps the mouse controls", async ({ browser }) => {
+testOnEach("touch mode is for touch screens; ?touch=0 keeps the mouse controls", async ({ browser, address }) => {
   // This file's test.use makes contexts touch phones; a desktop says otherwise.
   const desktop = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: false, isMobile: false });
   const page = await desktop.newPage();
-  await page.goto("/");
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await expect(page.locator("html")).not.toHaveClass(/touch/);
   await expect(page.locator("#intro .desktop-only")).toBeVisible();
@@ -234,10 +235,10 @@ test("touch mode is for touch screens; ?touch=0 keeps the mouse controls", async
 
   const tablet = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true });
   const ipad = await tablet.newPage();
-  await ipad.goto("/?touch=0");
+  await ipad.goto(`${address}touch=0`);
   await ipad.waitForFunction(() => window.__willowmere);
   await expect(ipad.locator("html")).not.toHaveClass(/touch/);
-  await ipad.goto("/");
+  await ipad.goto(address);
   await ipad.waitForFunction(() => window.__willowmere);
   await expect(ipad.locator("html")).toHaveClass(/touch/);
   await expect(ipad.locator("#controls-mode")).toHaveValue("auto");

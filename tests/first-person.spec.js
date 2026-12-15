@@ -1,13 +1,14 @@
-import { test, expect } from "@playwright/test";
+import { expect } from "@playwright/test";
 import { showCameraControls } from "./camera-controls.js";
+import { testOnEach } from "./pages.js";
 
 const view = (page) => page.evaluate(() => window.__willowmere.getView());
 const position = (page) => page.evaluate(() => window.__willowmere.getPlayer());
 const skyVisible = (page) =>
   page.evaluate(() => window.__willowmere.getDiagnostics().render.sky);
 
-async function start(page) {
-  await page.goto("/");
+async function start(page, address) {
+  await page.goto(address);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await showCameraControls(page);
@@ -28,12 +29,10 @@ async function hold(page, key, duration) {
   await page.waitForTimeout(400);
 }
 
-test("first person looks, walks, collides, interacts and returns to village view", async ({
-  page,
-}) => {
+testOnEach("first person looks, walks, collides, interacts and returns to village view", async ({ page, address }) => {
   const errors = [];
   page.on("pageerror", (error) => errors.push(error.message));
-  await start(page);
+  await start(page, address);
   await expect(page.locator("#view-toggle")).toHaveAttribute(
     "aria-pressed",
     "true",
@@ -126,10 +125,8 @@ test("first person looks, walks, collides, interacts and returns to village view
   expect(errors).toEqual([]);
 });
 
-test("free look, menus, photo, reload and bakery visits preserve a usable camera", async ({
-  page,
-}) => {
-  await start(page);
+testOnEach("free look, menus, photo, reload and bakery visits preserve a usable camera", async ({ page, address }) => {
+  await start(page, address);
   await page.locator("#free-look").click();
   await page.waitForFunction(() => window.__willowmere.getView().pointerLocked);
   const yaw = (await view(page)).yaw;
@@ -177,9 +174,7 @@ test("free look, menus, photo, reload and bakery visits preserve a usable camera
   );
 });
 
-test("touch walking and looking work at eye level with reduced motion", async ({
-  browser,
-}) => {
+testOnEach("touch walking and looking work at eye level with reduced motion", async ({ browser, address }) => {
   const context = await browser.newContext({
     viewport: { width: 390, height: 844 },
     hasTouch: true,
@@ -187,7 +182,7 @@ test("touch walking and looking work at eye level with reduced motion", async ({
     reducedMotion: "reduce",
   });
   const page = await context.newPage();
-  await start(page);
+  await start(page, address);
   const before = await position(page);
   // Touch mode's thumbstick rests in the lower left; a thumb landing there
   // and leaning forward walks.

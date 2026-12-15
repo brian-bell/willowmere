@@ -3,13 +3,14 @@ import { distance, skipWithoutWebGPU } from "./backends.js";
 import { PAGES, blocks, frames } from "./pages.js";
 
 // A browser takes a page's graphics away when the computer wakes or its driver
-// restarts, and gives them back a moment later, empty. A room, the pub study, the
-// new page's village and the water and tree studies then look as they did
+// restarts, and gives them back a moment later, empty. The village and a room on
+// each page, the pub study and the water and tree studies then look as they did
 // before, without a reload (docs/architecture.md, "When the browser takes the
 // graphics away").
 
 const inRoom = () => window.__willowmere?.getInterior().active,
-  outside = () => document.querySelector("#loading").classList.contains("loaded"),
+  // The whole map, the regions' included, has streamed in.
+  outside = () => window.__willowmere && !window.__willowmere.getStreaming().pending,
   waterStudy = () => window.__waterStudy?.diagnostics().frame > 8,
   treeStudy = () => window.__treeStudy;
 // What lies over a page's canvas, which its picture leaves out. The tree study
@@ -30,6 +31,11 @@ const PLACES = {
   },
   "the pub study": { ready: () => window.__pubStudy, address: "/pub-study.html" },
   // Over the brook and the fountain, whose water copies the scene it stands in.
+  "the village in the game": {
+    ready: outside,
+    address: `${PAGES.game}resolution=fixed`,
+    over: [5, 8],
+  },
   "the village on the new page with webgpu": {
     on: "webgpu",
     ready: outside,
@@ -100,7 +106,7 @@ for (const [place, { on, ready, address, over, hide = OVERLAYS }] of Object.entr
       await cdp.send("Browser.crashGpuProcess");
       await page.waitForFunction(() => window.graphics.framesSince > 60);
       expect(await page.evaluate(() => window.graphics.lost)).toBe(1);
-      // The new page compiles its room again before it draws it.
+      // The new page compiles what it shows again before it draws it.
       await expect
         .poll(async () => distance(before, await look()).mean, { timeout: 30000 })
         .toBeLessThan(3);

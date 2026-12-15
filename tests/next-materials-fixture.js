@@ -3,6 +3,8 @@ import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { WebGPURenderer } from "three/webgpu";
 import { BloomOutputPass } from "../src/bloom.js";
+import { weirCascade } from "../src/regions/millpond-weir.js";
+import { MILLPOND } from "../src/regions/millpond-layout.js";
 import { tslShading } from "../src/render/shading.js";
 import { tslRoomShading } from "../src/render/room-shading.js";
 import { createReeds } from "../src/reeds.js";
@@ -10,7 +12,7 @@ import { glslRoomShading } from "../src/room-shading.js";
 import { glslShading } from "../src/scenery-shading.js";
 import { createTrees, crownShells } from "../src/trees.js";
 
-// What the village's and the rooms' own materials draw, each by itself on plain
+// What the village's, the regions' and the rooms' own materials draw, each by itself on plain
 // ground, by the game's renderer or by either backend of the new one. Served by Vite and
 // imported in a page by tests/next.spec.js.
 const SIZE = 256,
@@ -96,6 +98,37 @@ const specimens = {
     trees.materials.time.value = SECONDS;
     return { object: trees.group, eye: [0, 3, 6], target: [0, 3.4, 0] };
   },
+  // As the old wood and the marsh grow theirs, just after a shove.
+  "a shaken tree on raised ground": (shading) => {
+    const trees = createTrees([[0, 0, 1]], () => 0, shading),
+      { leaf, depth } = trees.materials.grounded(new THREE.Vector4(0.4, 0, SECONDS - 0.3, 1.5));
+    for (const mesh of trees.foliage) {
+      const lift = new Float32Array(mesh.instanceMatrix.count).fill(1.5);
+      mesh.geometry.setAttribute("groundLift", new THREE.InstancedBufferAttribute(lift, 1));
+      mesh.material = leaf;
+      mesh.customDepthMaterial = depth;
+    }
+    trees.materials.time.value = SECONDS;
+    return { object: trees.group, eye: [0, 3, 6], target: [0, 3.4, 0] };
+  },
+  "water over the weir": (shading) => {
+    const sheet = weirCascade(THREE, shading),
+      { brookX, weir } = MILLPOND;
+    sheet.userData.time.value = SECONDS;
+    const object = only(sheet);
+    object.position.set(-brookX, 0, -weir.downstream);
+    return { object, eye: [0.6, 1.5, 2.6], target: [0, 0.2, 0.5] };
+  },
+  "a shaft of light through leaves": (shading) => ({
+    object: only(
+      new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.5, 3, 14, 1, true).translate(0, 1.5, 0),
+        shading.lightShafts(uniform(0.6)),
+      ),
+    ),
+    eye: [0, 1.5, 3.5],
+    target: [0, 1.5, 0],
+  }),
   "a distant crown": (shading) => {
     const trees = createTrees([[0, 0, 1]], () => 0, shading);
     trees.setDetail(2);

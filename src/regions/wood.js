@@ -32,7 +32,7 @@ const TAU = Math.PI * 2;
 // Spacing of the ground mesh's vertices, in metres.
 const GROUND_STEP = 0.4;
 
-// The sun's direction across the ground (main.js's sun stands at -16, 32, 15).
+// The sun's direction across the ground (src/game/daylight.js's sun stands at -16, 32, 15).
 const SUN = new Float32Array([-16, 32, 15].map((v) => v / Math.hypot(16, 32, 15)));
 
 const smooth = (a, b, x) => {
@@ -204,7 +204,7 @@ export function woodJobs(T, world, { life, dusk = () => 0 } = {}) {
         }
       },
     ),
-    job("wood light shafts", W.clearing.x, W.clearing.z, () => shafts(T), ([mesh]) => {
+    job("wood light shafts", W.clearing.x, W.clearing.z, () => shafts(T, world.shading), ([mesh]) => {
       added([mesh], { far: true });
       const shine = mesh.userData.shine;
       world.animate(W.clearing.x, W.clearing.z, (dt, t, clock) => shine(clock, dusk()));
@@ -1249,7 +1249,7 @@ const SHAFTS = [
  * open tubes along the sun's direction, brightest where they face the eye
  * and fading at both ends. They fade out as blue hour falls.
  */
-function shafts(T) {
+function shafts(T, shading) {
   const length = 9,
     parts = SHAFTS.map(({ x, z, r }) => {
       const geometry = new T.CylinderGeometry(r * 0.7, r, length, 14, 1, true);
@@ -1266,17 +1266,8 @@ function shafts(T) {
     geometry = mergeGeometries(parts, false);
   for (const part of parts) part.dispose();
   geometry.computeBoundingSphere();
-  const material = new T.ShaderMaterial({
-    transparent: true,
-    depthWrite: false,
-    side: T.DoubleSide,
-    blending: T.AdditiveBlending,
-    uniforms: { strength: { value: 0.1 } },
-    vertexShader: `varying vec2 vUv;varying vec3 vNormal;varying vec3 vView;
-void main(){vUv=uv;vec4 mv=modelViewMatrix*vec4(position,1.);vView=-mv.xyz;vNormal=normalMatrix*normal;gl_Position=projectionMatrix*mv;}`,
-    fragmentShader: `varying vec2 vUv;varying vec3 vNormal;varying vec3 vView;uniform float strength;
-void main(){float facing=abs(dot(normalize(vNormal),normalize(vView)));float end=smoothstep(0.,.25,vUv.y)*(1.-smoothstep(.55,.95,vUv.y));gl_FragColor=vec4(vec3(1.,.86,.58)*facing*facing*end*strength,1.);}`,
-  });
+  const strength = { value: 0.1 },
+    material = shading.lightShafts(strength);
   const mesh = new T.Mesh(geometry, material);
   mesh.name = "Old wood light shafts";
   mesh.castShadow = false;
@@ -1288,7 +1279,7 @@ void main(){float facing=abs(dot(normalize(vNormal),normalize(vView)));float end
     // The material's flag, since the overview's zoom owns the mesh's.
     material.visible = level > 0.01;
     // A slow breathing, as leaves overhead move across the sun.
-    material.uniforms.strength.value = 0.1 * level * (0.85 + 0.15 * Math.sin(clock * 0.4));
+    strength.value = 0.1 * level * (0.85 + 0.15 * Math.sin(clock * 0.4));
   };
   return [mesh];
 }

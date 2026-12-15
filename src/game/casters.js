@@ -12,7 +12,8 @@ export function createCasters(scene) {
     // Every mesh, whether it casts now or not: figures and thin detail turn
     // their shadows on and off as the view zooms.
     meshes = new Set(),
-    held = [];
+    held = [],
+    known = [];
   scene.addEventListener("childremoved", ({ child }) =>
     child.traverse((object) => meshes.delete(object)),
   );
@@ -33,6 +34,26 @@ export function createCasters(scene) {
     release() {
       for (const object of held) object.castShadow = true;
       held.length = 0;
+    },
+    /** Whether a caster has come, gone, moved or changed shape since this was last asked. */
+    changed() {
+      let at = 0,
+        different = false;
+      const note = (value) => {
+        if (known[at] !== value) different = true;
+        known[at++] = value;
+      };
+      for (const object of meshes) {
+        if (!object.castShadow || !shown(object)) continue;
+        note(object.id);
+        note(object.geometry.id);
+        note(object.count ?? 1);
+        note(object.instanceMatrix?.version ?? 0);
+        for (const element of object.matrixWorld.elements) note(element);
+      }
+      if (known.length !== at) different = true;
+      known.length = at;
+      return different;
     },
   };
 }

@@ -116,7 +116,7 @@ export function marshJobs(T, world, { life, dusk = () => 0 } = {}) {
         ),
       ),
     ),
-    job("marsh reeds", 12, 29, reedBuilder(reeds), ([group]) => {
+    job("marsh reeds", 12, 29, reedBuilder(reeds, world.shading), ([group]) => {
       const meshes = [...group.children];
       for (const mesh of meshes) world.addStreamed(mesh);
       const update = group.userData.update;
@@ -731,7 +731,7 @@ function reedPlacements(range) {
 }
 
 /** A plant at a time; the merge runs in slices of its own. */
-function reedBuilder(placements) {
+function reedBuilder(placements, shading) {
   // Seen from further off than the village's, they make do with fewer segments.
   const reeds = createReedBuilder((x, z) => marshGround(x, z) - 0.02, {
     blade: 8,
@@ -739,6 +739,7 @@ function reedBuilder(placements) {
     head: 6,
     // Small batches, so those out of view, and their shadows, are culled.
     cell: 5,
+    shading,
   });
   let next = 0;
   return (deadline) => {

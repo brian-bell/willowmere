@@ -42,7 +42,7 @@ async function createStage(drawnBy, width, height = width) {
         setCamera: (next) => pipeline.setCamera(next),
       };
     }
-    // As src/main.js composes it, without the glow.
+    // As src/village-picture.js composes it, without the glow.
     const composer = new EffectComposer(
         renderer,
         new THREE.WebGLRenderTarget(width, height, { type: THREE.HalfFloatType, samples: 4 }),

@@ -14,10 +14,25 @@ class FrameShadowNode extends ShadowNode {
   }
 
   renderShadow(frame) {
-    this.around.before();
-    super.renderShadow(frame);
-    this.around.after();
+    this.around(() => super.renderShadow(frame), frame.renderer);
   }
+}
+
+/**
+ * Shows all of `root`, and has what casts only close to the view cast, which its
+ * owner marks with `userData.castsShadow`. Returns what puts it back.
+ */
+function castWhole(root) {
+  const restore = showWhole(root),
+    quiet = [];
+  root.traverse((object) => {
+    if (object.userData.castsShadow && !object.castShadow) quiet.push(object);
+  });
+  for (const object of quiet) object.castShadow = true;
+  return () => {
+    restore();
+    for (const object of quiet) object.castShadow = false;
+  };
 }
 
 let rebinds = 0;
@@ -42,53 +57,60 @@ export function createFrameShadow(sun, scene) {
   let shown = "",
     reachesView,
     shaping,
-    // The first map takes in every caster, so that no later one stops a frame
-    // to compile what it is the first to draw. The next frame draws its own.
-    first = true,
-    restore;
+    newcomers = [];
   shadow.autoUpdate = false;
-  shadow.shadowNode = new FrameShadowNode(sun, {
-    before() {
-      if (first) {
-        restore = showWhole(scene);
-        return;
-      }
-      casters.hold(reachesView);
-      shaping.before();
-    },
-    after() {
-      if (first) {
-        restore();
-        first = false;
-        shown = "";
-        return;
-      }
-      shaping.after();
-      casters.release();
-    },
+  shadow.shadowNode = new FrameShadowNode(sun, (drawMap, { info }) => {
+    readyNewcomers(drawMap);
+    casters.hold(reachesView);
+    shaping.before();
+    const start = info.render.drawCalls;
+    drawMap();
+    pass.draws = info.render.drawCalls - start;
+    shaping.after();
+    casters.release();
+    pass.maps++;
   });
-  return {
+  // What has joined since the last map is first drawn into this one by itself
+  // and whole, so that no later frame stops to compile what is the first to cast
+  // in it: three compiles the scene's own shaders ahead, but not its shadows'.
+  function readyNewcomers(drawMap) {
+    const here = newcomers.splice(0).filter(({ parent }) => parent === scene);
+    if (!here.length) return;
+    const { children } = scene,
+      restore = here.map(castWhole);
+    scene.children = here;
+    drawMap();
+    scene.children = children;
+    for (const each of restore) each();
+  }
+  const pass = {
     /** Whether the map follows what moves; otherwise it keeps what it last showed. */
     live: true,
+    /** How many have been drawn. */
+    maps: 0,
+    /** How many draws the last one took, newcomers drawn whole before it aside. */
+    draws: 0,
     /** Takes what joins the scene, whole; one left out always casts. */
     prepare(root) {
       root.traverse((object) => object.geometry && casters.add(object));
+      newcomers.push(...(root === scene ? scene.children : [root]));
     },
     resize: () => rebindShadows(scene),
     /**
      * Has the map drawn with the next frame if something in it may have changed:
-     * `moving` says whether anything moves by itself, and otherwise only a view
-     * from elsewhere changes it. Which leaves and small things cast follows from
-     * `camera`'s view too. Only casters whose world bounding sphere `reaches`
-     * accepts are drawn, between `shape.before()` and `shape.after()`.
+     * always while the wind is `moving` what casts, and otherwise once a caster
+     * has come, gone or moved, or `camera` has. Only casters whose world
+     * bounding sphere `reaches` accepts are drawn, between `shape.before()` and
+     * `shape.after()`.
      */
     draw(renderer, reaches, { moving, camera, shape }) {
       reachesView = reaches;
       shaping = shape;
       if (!this.live) return;
       const now = [...camera.matrixWorld.elements, ...camera.projectionMatrix.elements].join();
-      if (moving || now !== shown) shadow.needsUpdate = true;
+      if (moving || now !== shown || casters.changed()) shadow.needsUpdate = true;
       shown = now;
     },
   };
+  return pass;
 }

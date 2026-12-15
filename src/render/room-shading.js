@@ -1,7 +1,7 @@
 // The rooms' own effects as TSL node materials: the same looks, by the same
 // names, as the GLSL in src/room-shading.js, which says what each one is.
 
-import { AdditiveBlending, BackSide, DoubleSide, NodeMaterial } from "three/webgpu";
+import { BackSide } from "three/webgpu";
 import {
   Fn,
   abs,
@@ -13,7 +13,6 @@ import {
   dot,
   exp,
   float,
-  floor,
   fract,
   length,
   max,
@@ -37,33 +36,8 @@ import {
   vec4,
   viewportSize,
 } from "three/tsl";
-import { clock, squares, tslShading } from "./shading.js";
+import { GLOW, GLOWING_SHEET, clock, film, noise, squares, tslShading } from "./shading.js";
 
-/** A material that lays `paint`, a colour and its alpha, over what is behind it. */
-function film(paint, looks) {
-  const material = new NodeMaterial();
-  material.transparent = true;
-  material.depthWrite = false;
-  // These glow or shade by themselves, whatever the air between.
-  material.fog = false;
-  Object.assign(material, looks);
-  material.fragmentNode = paint;
-  return material;
-}
-const GLOW = { blending: AdditiveBlending },
-  GLOWING_SHEET = { ...GLOW, side: DoubleSide };
-
-const hash = /*@__PURE__*/ Fn(([p]) => fract(sin(dot(p, vec2(127.1, 311.7))).mul(43758.5453)));
-const noise = /*@__PURE__*/ Fn(([p]) => {
-  const i = floor(p).toVar(),
-    part = fract(p).toVar(),
-    f = part.mul(part).mul(part.mul(-2).add(3)).toVar();
-  return mix(
-    mix(hash(i), hash(i.add(vec2(1, 0))), f.x),
-    mix(hash(i.add(vec2(0, 1))), hash(i.add(vec2(1, 1))), f.x),
-    f.y,
-  );
-});
 const fbm = /*@__PURE__*/ Fn(([p]) =>
   noise(p).mul(0.55).add(noise(p.mul(2.1)).mul(0.3)).add(noise(p.mul(4.3)).mul(0.15)),
 );
