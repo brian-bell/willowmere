@@ -53,11 +53,22 @@ const nextFromIndex = {
   },
 };
 
+const PAGES = { village: "index.html", next: "next.html", waterStudy: "water-study.html", treeStudy: "tree-study.html", pubStudy: "pub-study.html" };
+
 export default defineConfig({
   plugins: [exportCoreDirectly, nextFromIndex],
+  // The dev server bundles what its entries import from node_modules when it
+  // starts. A package it meets only later, such as three's OutputPass, which
+  // only tests/water-probe.js imports, makes it bundle again and reload, and the
+  // page that asked for it gets a second copy of three. So the modules tests
+  // import into a page are entries too, named *-fixture.js or *-probe.js. The
+  // tests' other files import @playwright/test, which a page cannot load.
+  optimizeDeps: {
+    entries: [...Object.values(PAGES), "tests/*-fixture.js", "tests/*-probe.js"],
+  },
   build: {
     rollupOptions: {
-      input: { village: "index.html", next: "next.html", waterStudy: "water-study.html", treeStudy: "tree-study.html", pubStudy: "pub-study.html" },
+      input: PAGES,
       output: {
         manualChunks: (id) => THREE_CHUNKS[id.match(/\/three\/build\/([^/]+)$/)?.[1]],
         // Most rooms are a room.js in a folder of their own; the folder names the chunk.
