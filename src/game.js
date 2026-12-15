@@ -64,7 +64,9 @@ import { WORLD, regionAt } from "./world-layout.js";
  *   `setSize(width, height)`; `setBloom(on)`; `setSamples(count)`.
  * - `compile(objects, camera)` resolves once `objects`, which are to join the
  *   scene, draw without stopping a frame to compile.
- * - `render(exposure)` draws the scene and shows it.
+ * - `render(exposure)` draws the scene and shows it. It may answer false while
+ *   it makes what the first frames draw, which they leave out meanwhile; the
+ *   loading view stays until it does not.
  * - `loadRooms()` resolves to what draws the rooms (src/interior.js).
  * - `start({ frame, restore })` calls `frame(now)` for every frame from the
  *   time the village can be drawn without stopping, and `restore()` whenever
@@ -166,7 +168,6 @@ export async function startGame(THREE, createPicture) {
     prepare: world.lightByLamps,
     finish: world.weld,
   });
-  let openCountryRequested = false;
   // Lit windows and lamp glass brighten at blue hour, streamed regions' too.
   const glowMaterials = world.glowMaterials;
   streamer.add(deer.job);
@@ -613,6 +614,8 @@ export async function startGame(THREE, createPicture) {
   $("#quality").value = startQuality;
   $("#quality").dispatchEvent(new Event("change"));
   let frames = 0,
+    // Whether the village has been shown, from its third frame drawn whole.
+    shown = false,
     // How far the picture being drawn stands between the last two steps.
     between = 1;
   const viewFrustum = new THREE.Frustum(),
@@ -699,12 +702,12 @@ export async function startGame(THREE, createPicture) {
       world.water.render(renderer, camera, { dt, dusk: daylight.dusk, sun, target });
     // Shrubs cast with their coarse leaves.
     sunShadow.draw(renderer, { moving: motion, camera, shape: world.bushes.shadowLevel });
-    picture.render(daylight.exposure);
-    if (frames === 3) $("#loading").classList.add("loaded");
-    // Every region's builder, the open country's included, loads once the
-    // village is on screen.
-    if (frames >= 3 && !openCountryRequested) {
-      openCountryRequested = true;
+    const whole = picture.render(daylight.exposure) !== false;
+    if (frames >= 3 && whole && !shown) {
+      shown = true;
+      $("#loading").classList.add("loaded");
+      // Every region's builder, the open country's included, loads once the
+      // village is on screen.
       for (const region of regions)
         if (region.stream)
           streamer.load(

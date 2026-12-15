@@ -154,7 +154,7 @@ testOnEach("the open country streams in, and the player walks across chunk borde
       return gaps;
     }, from);
   const STALL = 45;
-  // The patches stream in on the loading view, from its third frame.
+  // The patches stream in from the frame in which the loading view lifts.
   await expect
     .poll(async () => (await streaming(page)).pending, { timeout: 30000 })
     .toBe(0);

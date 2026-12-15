@@ -76,3 +76,61 @@ function takingDepth(renderer, compile) {
   renderer.depth = depth;
   return compiled;
 }
+
+// Per backend, the pipeline maker it came with and whoever has its pipelines
+// made aside now.
+const asides = new WeakMap();
+
+/**
+ * Until `stop()`, has `renderer` make each pipeline a draw is the first to ask
+ * for as compileAsync does, side by side and without waiting, and leave out what
+ * draws with it until it is ready. Made within a frame, a pipeline stops the
+ * browser's drawing until it has compiled: a first visitor's first frames ask
+ * for some twenty that no compile ahead reaches, for the sun's map, the glow,
+ * the output and the water's solver, and the page stopped for over a second as
+ * its loading view went. Any number may be open at once, and each hears of all
+ * that is asked for while it is.
+ *
+ * `whole()` says whether all that was drawn since it was last asked drew: no
+ * pipeline was asked for, and none is still being made. `ready()` resolves once
+ * those asked for so far are made.
+ */
+export function makePipelinesAside(renderer) {
+  const { backend } = renderer;
+  let shared = asides.get(backend);
+  if (!shared) {
+    const make = backend.createRenderPipeline,
+      open = new Set();
+    asides.set(backend, (shared = { make, open }));
+    backend.createRenderPipeline = function (renderObject, promises) {
+      // compileAsync's own come with somewhere to put them.
+      if (promises) return make.call(this, renderObject, promises);
+      const made = [];
+      make.call(this, renderObject, made);
+      for (const hear of open) hear(made);
+    };
+  }
+  const making = new Set();
+  let asked = 0;
+  const hear = (made) => {
+    asked++;
+    for (const each of made) {
+      making.add(each);
+      each.then(() => making.delete(each));
+    }
+  };
+  shared.open.add(hear);
+  return {
+    whole() {
+      const whole = !asked && !making.size;
+      asked = 0;
+      return whole;
+    },
+    ready: () => Promise.all(making),
+    stop() {
+      if (!shared.open.delete(hear) || shared.open.size) return;
+      backend.createRenderPipeline = shared.make;
+      asides.delete(backend);
+    },
+  };
+}

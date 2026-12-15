@@ -5,7 +5,7 @@
 
 import { ShadowNode } from "three/webgpu";
 import { createCasters } from "../game/casters.js";
-import { showWhole } from "./whole.js";
+import { makePipelinesAside, showWhole } from "./whole.js";
 
 class FrameShadowNode extends ShadowNode {
   constructor(light, around) {
@@ -57,31 +57,43 @@ export function createFrameShadow(sun, scene) {
   let shown = "",
     reachesView,
     shaping,
-    newcomers = [];
+    newcomers = [],
+    // What is to join the scene once it can cast: [{ objects, done }].
+    joining = [];
   shadow.autoUpdate = false;
-  shadow.shadowNode = new FrameShadowNode(sun, (drawMap, { info }) => {
-    readyNewcomers(drawMap);
+  shadow.shadowNode = new FrameShadowNode(sun, (drawMap, renderer) => {
+    readyNewcomers(drawMap, renderer);
     casters.hold(reachesView);
     shaping.before();
-    const start = info.render.drawCalls;
+    const { render } = renderer.info,
+      start = render.drawCalls;
     drawMap();
-    pass.draws = info.render.drawCalls - start;
+    pass.draws = render.drawCalls - start;
     shaping.after();
     casters.release();
     pass.maps++;
   });
-  // What has joined since the last map is first drawn into this one by itself
-  // and whole, so that no later frame stops to compile what is the first to cast
-  // in it: three compiles the scene's own shaders ahead, but not its shadows'.
-  function readyNewcomers(drawMap) {
-    const here = newcomers.splice(0).filter(({ parent }) => parent === scene);
-    if (!here.length) return;
+  // What has joined since the last map, and what is to join, is first drawn
+  // into this one by itself and whole, so that no frame stops to compile what is
+  // the first to cast in it: three compiles the scene's own shaders ahead, but
+  // not its shadows'. Their pipelines are made aside (makePipelinesAside), and
+  // the map is drawn again once they are, for what sat this one out.
+  function readyNewcomers(drawMap, renderer) {
+    const here = newcomers.splice(0).filter(({ parent }) => parent === scene),
+      coming = joining.splice(0),
+      all = [...here, ...coming.flatMap(({ objects }) => objects)];
+    if (!all.length) return;
     const { children } = scene,
-      restore = here.map(castWhole);
-    scene.children = here;
+      restore = all.map(castWhole),
+      aside = makePipelinesAside(renderer);
+    scene.children = all;
     drawMap();
     scene.children = children;
+    aside.stop();
     for (const each of restore) each();
+    const ready = aside.ready();
+    for (const { done } of coming) ready.then(done);
+    if (!aside.whole()) ready.then(() => (shadow.needsUpdate = true));
   }
   const pass = {
     /** Whether the map follows what moves; otherwise it keeps what it last showed. */
@@ -94,6 +106,14 @@ export function createFrameShadow(sun, scene) {
     prepare(root) {
       root.traverse((object) => object.geometry && casters.add(object));
       newcomers.push(...(root === scene ? scene.children : [root]));
+    },
+    /**
+     * Resolves once `objects`, which are to join the scene, can first cast in
+     * the map without stopping a frame: with the next map, which this asks for.
+     */
+    compile(objects) {
+      shadow.needsUpdate = true;
+      return new Promise((done) => joining.push({ objects, done }));
     },
     resize: () => rebindShadows(scene),
     /**
