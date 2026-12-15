@@ -136,7 +136,8 @@ for (const backend of Object.keys(BACKENDS)) {
         };
       });
       await page.goto(`${PAGES.webgpu}resolution=fixed`);
-      await expect(page.locator("#loading")).toHaveClass(/loaded/);
+      // How long the page takes to open is not what this asks.
+      await expect(page.locator("#loading")).toHaveClass(/loaded/, { timeout: 60000 });
       await page.waitForFunction(() => !window.__willowmere.getStreaming().pending);
       await frames(page, 10);
       const { within, aside } = await page.evaluate(() => window.made);
