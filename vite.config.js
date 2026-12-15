@@ -62,9 +62,11 @@ export default defineConfig({
   // only tests/water-probe.js imports, makes it bundle again and reload, and the
   // page that asked for it gets a second copy of three. So the modules tests
   // import into a page are entries too, named *-fixture.js or *-probe.js. The
-  // tests' other files import @playwright/test, which a page cannot load.
+  // tests' other files import @playwright/test, which a page cannot load. The
+  // scan reads next.html as it is on disk, without its script, which
+  // nextFromIndex adds, so that script is an entry of its own.
   optimizeDeps: {
-    entries: [...Object.values(PAGES), "tests/*-fixture.js", "tests/*-probe.js"],
+    entries: [...Object.values(PAGES), "src/next.js", "tests/*-fixture.js", "tests/*-probe.js"],
   },
   build: {
     rollupOptions: {
