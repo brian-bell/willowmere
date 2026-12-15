@@ -1,5 +1,9 @@
 import { chromium } from "@playwright/test";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { keepAwake } from "./keep-awake.mjs";
+
+// An idle Mac naps mid-run, and a nap shows up as one long frame.
+keepAwake();
 
 // Measures the village against a running dev or preview server, with other
 // browser tests stopped.
