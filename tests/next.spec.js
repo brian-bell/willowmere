@@ -112,6 +112,40 @@ for (const backend of Object.keys(BACKENDS)) {
     expect(await compiled()).toEqual([]);
   });
 
+  // A first visitor's page stopped for over a second as its loading view lifted:
+  // its first frames made the pipelines for the sun's map, the glow, the output
+  // and the water's solver, and the browser draws nothing more until a pipeline
+  // made within a frame has compiled. Later, each streamed piece's shadow
+  // stopped a frame the same way. One made aside stops nothing.
+  if (backend === "webgpu")
+    test("WebGPU makes no pipeline within a frame, from the first frame until the map is in", async ({
+      page,
+    }) => {
+      await skipWithoutWebGPU(page, backend);
+      await page.addInitScript(() => {
+        window.made = { within: [], aside: 0 };
+        const { createRenderPipeline, createRenderPipelineAsync } = GPUDevice.prototype;
+        // The game's hooks are set as its frames are about to begin.
+        GPUDevice.prototype.createRenderPipeline = function (descriptor) {
+          if (window.__willowmere) window.made.within.push(descriptor.label);
+          return createRenderPipeline.call(this, descriptor);
+        };
+        GPUDevice.prototype.createRenderPipelineAsync = function (descriptor) {
+          if (window.__willowmere) window.made.aside++;
+          return createRenderPipelineAsync.call(this, descriptor);
+        };
+      });
+      await page.goto(`${PAGES.webgpu}resolution=fixed`);
+      await expect(page.locator("#loading")).toHaveClass(/loaded/);
+      await page.waitForFunction(() => !window.__willowmere.getStreaming().pending);
+      await frames(page, 10);
+      const { within, aside } = await page.evaluate(() => window.made);
+      expect(within).toEqual([]);
+      // Some twenty for the first frames and more for the streamed pieces when
+      // this was written; none would say that nothing is counted.
+      expect(aside).toBeGreaterThan(30);
+    });
+
   test(`${backend} draws the same picture as the game`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
     const shoot = async () => {
