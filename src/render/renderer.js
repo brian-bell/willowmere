@@ -1,4 +1,4 @@
-// The new game's renderer: WebGPU where the browser has it, and the same
+// The game's renderer: WebGPU where the browser has it, and the same
 // renderer's WebGL 2 backend everywhere else.
 
 import { ACESFilmicToneMapping, PCFShadowMap, WebGPURenderer } from "three/webgpu";
@@ -18,7 +18,10 @@ export async function createRenderer(options, { onRemade, onGone } = {}) {
   const query = new URLSearchParams(location.search);
   const renderer = new WebGPURenderer({
     powerPreference: "high-performance",
-    forceWebGL: query.get("backend") === "webgl",
+    // A browser without WebGPU at all goes straight to WebGL 2: Three's own
+    // fallback would get there too, but warns in the console on the way. That
+    // fallback still catches a browser whose WebGPU finds no graphics adapter.
+    forceWebGL: query.get("backend") === "webgl" || !navigator.gpu,
     ...options,
   });
   // The build drops this branch, and the Inspector with it.
