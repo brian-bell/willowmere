@@ -1,4 +1,7 @@
 import { test, expect } from "@playwright/test";
+import { HERON_DOOR } from "../src/regions/heron-layout.js";
+import { MARKET } from "../src/regions/market-layout.js";
+import { ORCHARD } from "../src/regions/orchard-layout.js";
 import { ROOMS } from "../src/rooms.js";
 import { distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { PAGES, average, blocks, frames, watchCompiling } from "./pages.js";
@@ -7,6 +10,18 @@ import { PAGES, average, blocks, frames, watchCompiling } from "./pages.js";
 // renderer, and look as they do in the game. Each room's own tests play it there.
 
 const BACKENDS = ["webgpu", "webgl"],
+  before = ({ x, z, d }, aside) => ({ x: x + aside, z: z + d / 2 + 0.6 }),
+  // Where a visitor stands at each room's door.
+  DOORSTEPS = {
+    bakery: { x: 0.6, z: -5 },
+    rosewood: { x: -7, z: -2.6 },
+    heron: HERON_DOOR,
+    windmill: { x: ORCHARD.windmill.x + 1.6, z: ORCHARD.windmill.z + 1.6 },
+    "post-office": before(MARKET.postOffice, 0.7),
+    thistledown: { x: -15, z: -0.1 },
+    "copper-kettle": before(MARKET.teaRoom, 0),
+    mill: { x: 17, z: -3.9 },
+  },
   // Where each room shows what its own materials and lights do.
   VIEWS = {
     bakery: { x: 0.5, z: 1.5, yaw: 0.9, pitch: -0.1 },
@@ -30,11 +45,13 @@ for (const backend of BACKENDS)
     const complaints = watchConsole(page),
       compiled = await watchCompiling(page);
     await page.goto(`${PAGES[backend]}resolution=fixed`);
-    await expect(page.locator("#loading")).toHaveClass(/loaded/);
-    const outside = await page.evaluate(() => window.__willowmere.getPlayer());
-    for (const [id, { name }] of Object.entries(ROOMS)) {
-      await page.locator("#settings").click();
-      await page.getByRole("button", { name, exact: true }).click();
+    await page.waitForFunction(() => window.__willowmere && !window.__willowmere.getStreaming().pending);
+    await page.locator("#start").click();
+    for (const [id, { invitation }] of Object.entries(ROOMS)) {
+      await page.evaluate(({ x, z }) => window.__willowmere.moveTo(x, z), DOORSTEPS[id]);
+      await expect(page.locator("#interaction")).toContainText(invitation);
+      const outside = await page.evaluate(() => window.__willowmere.getPlayer());
+      await page.keyboard.press("e");
       await page.waitForFunction((id) => {
         const { active, room } = window.__willowmere.getInterior();
         return active && room === id;
@@ -64,8 +81,8 @@ for (const backend of BACKENDS)
       await page.locator("#bakery-exit").click();
       await page.waitForFunction(() => !window.__willowmere.getInterior().active);
       await expect(page).not.toHaveURL(/interior=/);
+      expect(await page.evaluate(() => window.__willowmere.getPlayer()), id).toEqual(outside);
     }
-    expect(await page.evaluate(() => window.__willowmere.getPlayer())).toEqual(outside);
     expect(complaints).toEqual([]);
   });
 

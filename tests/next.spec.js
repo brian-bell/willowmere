@@ -254,7 +254,7 @@ test("the sun's map is drawn again only when something in it may have changed", 
   expect(await maps()).toBe(0);
   expect(await maps(-2.8)).toBeGreaterThan(0);
   expect(await maps()).toBe(0);
-  // Every frame draws it while the wind blows.
+  // Every frame draws it while things move.
   await setMotion(page, true);
   expect(await maps()).toBe(10);
   await setMotion(page, false);
@@ -282,9 +282,11 @@ test("what stands behind the eye sits the sun's map out", async ({ page }) => {
   expect(outward).toBeLessThan(overTheVillage / 3);
 });
 
+// The reeds on the bank, clear of the flowing river, and the grass below the
+// willows' swaying shadows.
 for (const [plant, pose, clip] of [
-  ["reeds", [8.2, 8.2, 1.2], { x: 480, y: 680, width: 280, height: 300 }],
-  ["grass", [14, 14, 0], { x: 40, y: 620, width: 500, height: 340 }],
+  ["reeds", [8.2, 8.2, 1.2], { x: 180, y: 470, width: 160, height: 190 }],
+  ["grass", [14, 14, 0], { x: 40, y: 670, width: 500, height: 290 }],
 ])
   test(`the wind bends the ${plant}, and nothing else does`, async ({ page }) => {
     await openStill(page, "webgl");

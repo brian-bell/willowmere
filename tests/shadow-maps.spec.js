@@ -95,29 +95,38 @@ testOnEach("first person draws only the casters it can see the shadows of", asyn
   page,
   address,
 }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${address}resolution=fixed`);
   await page.waitForFunction(() => window.__willowmere);
   await page.locator("#start").click();
   await page.waitForFunction(() => !window.__willowmere.getStreaming().pending, null, {
     timeout: 120000,
   });
+  // With motion on, both pages draw the sun's map with every frame; the new
+  // page draws a still one only once.
+  await page.locator("#settings").click();
+  await page.locator("#motion").setChecked(true);
+  await page.locator("#settings-dialog .close-modal").click();
   await page.locator("#camera-toggle").click();
   await page.locator("#view-toggle").click();
+  /** The middle draw-call count of the frames, among the next 30, that drew the sun's map. */
   const frames = () =>
     page.evaluate(
       () =>
         new Promise((resolve) => {
           const draws = [];
+          let seen = 0,
+            maps = window.__willowmere.getDiagnostics().shadow.maps;
           const frame = () => {
-            draws.push(window.__willowmere.getDiagnostics().drawCalls);
-            if (draws.length < 30) requestAnimationFrame(frame);
-            else resolve(draws.sort((a, b) => a - b)[15]);
+            const { drawCalls, shadow } = window.__willowmere.getDiagnostics();
+            if (shadow.maps > maps) draws.push(drawCalls);
+            maps = shadow.maps;
+            if (++seen < 30) requestAnimationFrame(frame);
+            else resolve(draws.sort((a, b) => a - b)[draws.length >> 1]);
           };
           requestAnimationFrame(frame);
         }),
     );
   await page.waitForTimeout(500);
-  // From the green, drawing every caster in the sun's box took about 500.
+  // From the green, drawing every caster in the sun's box took about 580.
   expect(await frames()).toBeLessThan(400);
 });
