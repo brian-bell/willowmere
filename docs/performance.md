@@ -319,6 +319,7 @@ The built page (`vite preview`) on an Apple M5, Chrome 159, 1600 × 1000 with vs
 | Pipelines asked for within a frame, from the first frame until the map was in | 22 | 0 |
 
 - **Sooner to play.** From the first frame, the loading view now stays 1.0–1.6 s while the 19 pipelines compile side by side, where it stayed 0.2 s. The page then moves at once, so a first visitor can play about 2 s sooner.
+- **A busier hour.** An hour later, with more work on the computer, three more visits on each build in turn: before, the stop took 2.5–2.9 s and two to five later frames a visit took 133–358 ms; after, two of the three visits had one frame over 100 ms, of 249 and 286 ms. Later visits showed the same single frame then, in four of five visits before and five of five after, with nothing compiling. Chrome's trace has its GPU process waiting 250–310 ms for Metal to schedule the frame's commands, with the page's script idle. This change does not remove that frame.
 - **Later visits.** With the shaders kept from an earlier visit, the first frame comes 0.1–0.4 s before the lift on both builds, and the longest frame from the lift until the map was in was 50–66 ms before and 46–66 ms after, three visits each.
 - **WebGL 2.** Its backend makes these pipelines aside the same way. Its first visits lifted after 4.4–4.8 s before and 4.1–4.6 s after, and still had frames over 100 ms while the regions streamed in: four to eight of 106–556 ms a visit before, two of 109–365 ms after, three visits each.
 
