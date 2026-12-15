@@ -1,6 +1,6 @@
 import { test } from "@playwright/test";
 
-/** What each of the new renderer's two backends adds to a page's address. */
+/** What each of the renderer's two backends adds to a page's address. */
 export const BACKENDS = { webgpu: "", webgl: "&backend=webgl" };
 
 /** The page's errors and warnings from here on. */

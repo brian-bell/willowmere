@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import * as THREE from "three";
 import { createPlayerVisibility } from "../src/visibility.js";
 
-test("tree variants have finite, bounded geometry and stable wind shadows", async ({
+test("tree variants have finite, bounded, repeatable geometry", async ({
   page,
 }) => {
   const errors = [];
@@ -21,8 +21,7 @@ test("tree variants have finite, bounded geometry and stable wind shadows", asyn
     ];
     let finite = true,
       bounded = true,
-      triangles = 0,
-      sharedWind = true;
+      triangles = 0;
     const snapshots = [];
     for (const placement of variants) {
       const trees = createTrees([placement]);
@@ -55,22 +54,6 @@ test("tree variants have finite, bounded geometry and stable wind shadows", asyn
           bounded &&= trees.canopyBounds[0].containsPoint(point);
         }
       }
-      const visibleShader = {
-        uniforms: {},
-        vertexShader: "#include <begin_vertex>",
-      };
-      const shadowShader = {
-        uniforms: {},
-        vertexShader: "#include <begin_vertex>",
-      };
-      leaves.material.onBeforeCompile(visibleShader);
-      leaves.customDepthMaterial.onBeforeCompile(shadowShader);
-      trees.update(8.5);
-      sharedWind &&=
-        visibleShader.uniforms.uTreeTime === shadowShader.uniforms.uTreeTime &&
-        shadowShader.uniforms.uTreeTime.value === 8.5;
-      trees.update(0);
-      sharedWind &&= visibleShader.uniforms.uTreeTime.value === 0;
       snapshots.push(Array.from(leaves.instanceMatrix.array));
     }
     const repeat = createTrees([variants[0]]).group.getObjectByName(
@@ -79,11 +62,10 @@ test("tree variants have finite, bounded geometry and stable wind shadows", asyn
     const deterministic = repeat.instanceMatrix.array.every(
       (v, i) => v === snapshots[0][i],
     );
-    return { finite, bounded, triangles, sharedWind, deterministic };
+    return { finite, bounded, triangles, deterministic };
   });
   expect(result.finite).toBe(true);
   expect(result.bounded).toBe(true);
-  expect(result.sharedWind).toBe(true);
   expect(result.deterministic).toBe(true);
   // Three fully detailed specimens, with roots and ground dressing, stay
   // within a practical geometry budget before the shadow pass.
@@ -157,13 +139,11 @@ test("distant trees can be culled independently while sharing materials", async 
       batches: trees.group.children.length,
       visible: visible.length,
       sharedLeaves: leaves[0].material === leaves[1].material,
-      sharedShadows:
-        leaves[0].customDepthMaterial === leaves[1].customDepthMaterial,
     };
   });
   expect(result.batches).toBe(8);
   expect(result.visible).toBe(4);
-  expect(result.sharedLeaves && result.sharedShadows).toBe(true);
+  expect(result.sharedLeaves).toBe(true);
 });
 
 test("distant canopies draw every other leaf as a coarser blade", async ({

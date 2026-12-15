@@ -3,10 +3,10 @@ import { distance, skipWithoutWebGPU } from "./backends.js";
 import { PAGES, blocks, frames } from "./pages.js";
 
 // A browser takes a page's graphics away when the computer wakes or its driver
-// restarts, and gives them back a moment later, empty. The village and a room on
-// each page, the pub study and the water and tree studies then look as they did
-// before, without a reload (docs/architecture.md, "When the browser takes the
-// graphics away").
+// restarts, and gives them back a moment later, empty. The village, a room, the
+// pub study and the water and tree studies then look as they did before, without
+// a reload, on either of the renderer's backends (docs/architecture.md, "When
+// the browser takes the graphics away").
 
 const inRoom = () => window.__willowmere?.getInterior().active,
   // The whole map, the regions' included, has streamed in.
@@ -19,30 +19,32 @@ const OVERLAYS = "canvas ~ *, #bakery-view",
   TREE_OVERLAYS = "header, nav, footer";
 
 const PLACES = {
-  "a room in the game": { ready: inRoom, address: `${PAGES.game}interior=bakery&resolution=fixed` },
-  "a room on the new page with webgpu": {
+  "a room with webgpu": {
     on: "webgpu",
     ready: inRoom,
     address: `${PAGES.webgpu}interior=bakery&resolution=fixed`,
   },
-  "a room on the new page with webgl": {
+  "a room with webgl": {
     ready: inRoom,
     address: `${PAGES.webgl}interior=bakery&resolution=fixed`,
   },
-  "the pub study": { ready: () => window.__pubStudy, address: "/pub-study.html" },
-  // Over the brook and the fountain, whose water copies the scene it stands in.
-  "the village in the game": {
-    ready: outside,
-    address: `${PAGES.game}resolution=fixed`,
-    over: [5, 8],
+  "the pub study with webgpu": {
+    on: "webgpu",
+    ready: () => window.__pubStudy,
+    address: "/pub-study.html",
   },
-  "the village on the new page with webgpu": {
+  "the pub study with webgl": {
+    ready: () => window.__pubStudy,
+    address: "/pub-study.html?backend=webgl",
+  },
+  // Over the brook and the fountain, whose water copies the scene it stands in.
+  "the village with webgpu": {
     on: "webgpu",
     ready: outside,
     address: `${PAGES.webgpu}resolution=fixed`,
     over: [5, 8],
   },
-  "the village on the new page with webgl": {
+  "the village with webgl": {
     ready: outside,
     address: `${PAGES.webgl}resolution=fixed`,
     over: [5, 8],
@@ -106,7 +108,7 @@ for (const [place, { on, ready, address, over, hide = OVERLAYS }] of Object.entr
       await cdp.send("Browser.crashGpuProcess");
       await page.waitForFunction(() => window.graphics.framesSince > 60);
       expect(await page.evaluate(() => window.graphics.lost)).toBe(1);
-      // The new page compiles what it shows again before it draws it.
+      // The page compiles what it shows again before it draws it.
       await expect
         .poll(async () => distance(before, await look()).mean, { timeout: 30000 })
         .toBeLessThan(3);

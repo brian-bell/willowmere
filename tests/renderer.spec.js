@@ -1,13 +1,15 @@
+import { readFileSync } from "node:fs";
 import { test, expect } from "@playwright/test";
-import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
+import { STORAGE } from "../src/game/save.js";
+import { BACKENDS, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { showCameraControls } from "./camera-controls.js";
-import { PAGES, blocks, frames, watchCompiling } from "./pages.js";
+import { PAGES, frames, testOnEach, watchCompiling } from "./pages.js";
 
-// /next.html plays the whole game on WebGPURenderer, on WebGPU or on its WebGL 2
-// backend, and shows the world the game shows (docs/architecture.md, "The new
-// renderer"). The game's own tests play it there too (testOnEach in pages.js).
+// The game plays on WebGPURenderer, on WebGPU or on its WebGL 2 backend
+// (docs/architecture.md, "The renderer"). Its own tests play it on both
+// (testOnEach in pages.js).
 
-/** Where the two renderers' pictures are compared, with no people in view. */
+/** Places with light, shade, leaves, water and sky in view, and no people. */
 const PLACES = {
   // Beside a lamp on the way to the kitchen garden: light, shade, leaves and
   // sky by day, and the lamps at blue hour.
@@ -21,7 +23,7 @@ const PLACES = {
 
 const diagnostics = (page) => page.evaluate(() => window.__willowmere.getDiagnostics());
 
-/** Opens one of the pages with the whole map in and nothing moving by itself. */
+/** Opens the game on `on`, one of the backends, with the whole map in and nothing moving by itself. */
 async function openStill(page, on) {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto(`${PAGES[on]}resolution=fixed`);
@@ -147,59 +149,6 @@ for (const backend of Object.keys(BACKENDS)) {
       expect(aside).toBeGreaterThan(30);
     });
 
-  test(`${backend} draws the same picture as the game`, async ({ page }) => {
-    await skipWithoutWebGPU(page, backend);
-    const shoot = async () => {
-      const pictures = {},
-        visit = async (hour) => {
-          for (const [place, pose] of Object.entries(PLACES)) {
-            await page.evaluate((pose) => window.__willowmere.moveTo(...pose), pose);
-            await page.waitForTimeout(500);
-            pictures[`${place} by ${hour}`] = await blocks(page);
-          }
-        };
-      await page.locator("#view-toggle").click();
-      await visit("day");
-      await page.locator("#settings").click();
-      await page.locator("#day-select").selectOption("dusk");
-      await page.locator("#settings-dialog .close-modal").click();
-      // The light eases over; after six seconds a ten-thousandth of it is left.
-      await page.waitForTimeout(6000);
-      await visit("dusk");
-      return pictures;
-    };
-    await openStill(page, backend);
-    const next = await shoot();
-    // In daylight and from above again.
-    await page.evaluate(() => localStorage.clear());
-    await openStill(page, "game");
-    const game = await shoot();
-    for (const [view, colours] of Object.entries(game)) {
-      const { mean, most } = distance(colours, next[view]);
-      // Measured: two thirds of a level, and 23 in the block where some of the
-      // game's wildflowers stand.
-      expect(mean, view).toBeLessThan(1);
-      expect(most, view).toBeLessThan(40);
-    }
-  });
-
-  test(`${backend} draws each of the village's, the regions' and the rooms' own materials as the game does`, async ({ page }) => {
-    await skipWithoutWebGPU(page, backend);
-    // Any page on the dev server will do; the fixture brings its own renderers.
-    await page.goto("/package.json");
-    const [game, next] = await page.evaluate(async (backend) => {
-      const { drawSpecimens } = await import("/tests/next-materials-fixture.js");
-      return [await drawSpecimens("game"), await drawSpecimens(backend)];
-    }, backend);
-    for (const [specimen, colours] of Object.entries(game)) {
-      const { mean, most } = distance(colours, next[specimen]);
-      // Measured: no difference on WebGL 2; on WebGPU up to nine tenths of a
-      // level, and 22 where the two smooth a thin blade's edge differently.
-      expect(mean, specimen).toBeLessThan(1.1);
-      expect(most, specimen).toBeLessThan(30);
-    }
-  });
-
   test(`the tree study draws on ${backend}, and its breeze moves the leaves`, async ({ page }) => {
     await skipWithoutWebGPU(page, backend);
     const complaints = watchConsole(page);
@@ -218,60 +167,34 @@ for (const backend of Object.keys(BACKENDS)) {
   });
 }
 
-// The engine plan: both pages read the same save.
-test("what is done on either page is there on the other", async ({ page }) => {
-  const state = () => page.evaluate(() => window.__willowmere.getState()),
-    play = async (on) => {
-      await openStill(page, on);
-      return state();
-    };
-  const fresh = await play("game");
-  expect(fresh.quests.mabel).toBe(false);
-  // Mabel's quest on the game's page…
-  await page.evaluate(() => window.__willowmere.moveTo(-5, 2));
-  await expect(page.locator("#interaction")).toContainText("Mabel");
-  await page.keyboard.press("e");
-  await page.locator("#dialogue-next").click();
-  const met = await state();
-  expect(met.quests.mabel).toBe(true);
-  // …counts on the new one, and the view taken there is the game's next.
-  expect(await play("webgl")).toEqual(met);
-  await page.locator("#view-toggle").click();
-  const left = await state();
-  expect(left.viewMode).toBe("first-person");
-  expect(await play("game")).toEqual(left);
-});
-
-test("the new page's scenery is the game's, object for object", async ({ page }) => {
-  const print = async () => {
-    // What shows follows the zoom, and the lamps' lights go where the view is,
-    // so both must have eased to the same height and place. A jump takes the
-    // view straight there.
-    await page.evaluate(() => window.__willowmere.moveTo(-2.8, 6.2));
-    await frames(page, 2);
-    await expect
-      .poll(async () => (await diagnostics(page)).camera.viewHeight)
-      .toBeCloseTo(18, 2);
-    return page.evaluate(() => window.__willowmere.getSceneryFingerprint());
-  };
-  await openStill(page, "webgl");
-  const next = await print();
-  await openStill(page, "game");
-  const game = await print();
-  // 299 objects once the ground's contact shadows drew as one; an empty list
-  // would equal another.
-  expect(game.length).toBeGreaterThan(250);
-  expect(next).toEqual(game);
+// A save made on the game while WebGLRenderer drew it, by a visitor who met
+// Mabel, gathered three wildflowers, planted and watered a seed, and walked down
+// to the river in first person at blue hour. It loads as it was saved.
+testOnEach("a save from before the game drew with WebGPURenderer loads as it was", async ({
+  page,
+  address,
+}) => {
+  const saved = readFileSync(new URL("saves/before-webgpu.json", import.meta.url), "utf8"),
+    complaints = watchConsole(page);
+  await page.addInitScript(([key, saved]) => localStorage.setItem(key, saved), [STORAGE, saved]);
+  await page.goto(`${address}resolution=fixed`);
+  await expect(page.locator("#loading")).toHaveClass(/loaded/, { timeout: 60000 });
+  expect(await page.evaluate(() => window.__willowmere.getState())).toEqual(JSON.parse(saved));
+  // Straight back into the game, in first person, with the welcome done.
+  await expect(page.locator("#game")).toHaveClass(/playing/);
+  expect((await page.evaluate(() => window.__willowmere.getView())).mode).toBe("first-person");
+  await expect(page.locator(".quest-card")).toBeHidden();
+  await expect(page.locator("#coin-count")).toHaveText("200");
+  await expect(page.locator("#inventory-flower")).toHaveText("3");
+  await expect(page.locator("#inventory-seed")).toHaveText("4");
+  expect(complaints).toEqual([]);
 });
 
 // The engine plan: the regions' hooks and shader materials move to the
-// material library, since the new renderer draws such a material plain.
-test("the whole map, the regions' included, draws through the new page's own materials", async ({ page }) => {
+// material library, since WebGPURenderer draws such a material plain.
+test("the whole map, the regions' included, draws through the renderer's own materials", async ({ page }) => {
   await openStill(page, "webgl");
   expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toEqual([]);
-  await openStill(page, "game");
-  // The game's own reeds in the marsh sway by a hook, so the list above could hold them.
-  expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toContain("Cattail heads · 0:6");
 });
 
 test("the sun's map is drawn again only when something in it may have changed", async ({ page }) => {

@@ -78,8 +78,8 @@ test("a view spanning a half turn or more has no wedge", { tag: "@logic" }, () =
   expect(viewWedge({ x: 0, z: 0 }, { x: 0, z: -1 }, rays, 0.05, 0.5)).toEqual([]);
 });
 
-// With decorative motion off the new renderer keeps the sun's map until what
-// casts in it changes (docs/architecture.md, "The new renderer").
+// With decorative motion off the renderer keeps the sun's map until what casts
+// in it changes (docs/architecture.md, "The renderer").
 test("a still world's casters are known to have changed when one comes, goes or moves", { tag: "@logic" }, () => {
   const scene = new Scene(),
     visitor = new Group(),

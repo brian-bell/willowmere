@@ -1,16 +1,10 @@
 import { test, expect } from "@playwright/test";
 import { build } from "vite";
 
-// While the game and /next.html are both on the site, each page downloads only
-// the renderer it draws with (docs/architecture.md, "The new renderer").
+// Every page draws with WebGPURenderer, and none downloads WebGLRenderer as
+// well (docs/architecture.md, "The renderer").
 
-const PAGES = {
-  "index.html": "WebGLRenderer",
-  "water-study.html": "WebGPURenderer",
-  "pub-study.html": "WebGLRenderer",
-  "next.html": "WebGPURenderer",
-  "tree-study.html": "WebGPURenderer",
-};
+const PAGES = ["index.html", "water-study.html", "pub-study.html", "tree-study.html"];
 // A module only each renderer is made from.
 const MADE_FROM = {
   WebGLRenderer: "/three/build/three.module.js",
@@ -33,13 +27,15 @@ function modulesOf(page, chunks) {
   return [...modules];
 }
 
-test("each page of the build downloads only its own renderer", { tag: "@logic" }, async () => {
+test("each page of the build downloads WebGPURenderer alone", { tag: "@logic" }, async () => {
   const { output } = await build({ logLevel: "silent", build: { write: false, minify: false } }),
     chunks = output.filter(({ type }) => type === "chunk");
-  for (const [page, renderer] of Object.entries(PAGES)) {
+  for (const page of PAGES) {
     const modules = modulesOf(page, chunks),
       has = (path) => modules.some((id) => id.includes(path));
-    expect(Object.keys(MADE_FROM).filter((name) => has(MADE_FROM[name])), page).toEqual([renderer]);
+    expect(Object.keys(MADE_FROM).filter((name) => has(MADE_FROM[name])), page).toEqual([
+      "WebGPURenderer",
+    ]);
     // Three's Inspector is for development alone.
     expect(has("/jsm/inspector/"), page).toBe(false);
   }

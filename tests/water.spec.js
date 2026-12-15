@@ -7,15 +7,14 @@ import {
   WebGLCoordinateSystem,
   WebGPUCoordinateSystem,
 } from "three";
-import { sampleWaterField, waterTimeStep } from "../src/water.js";
+import { waterTimeStep } from "../src/water-bodies.js";
+import { sampleWaterField } from "../src/water-field.js";
 import { clipUnder } from "../src/water-mirror.js";
-import { BACKENDS, distance, skipWithoutWebGPU, watchConsole } from "./backends.js";
+import { BACKENDS, skipWithoutWebGPU, watchConsole } from "./backends.js";
 import { testOnEach } from "./pages.js";
 
-// docs/water.md says what the water does. The game's (src/water.js) and the new
-// renderer's (src/render/water.js) must both do it, and look the same.
-
-const DRAWN_BY = ["game", ...Object.keys(BACKENDS)];
+// docs/water.md says what the water does (src/render/water.js), on either of
+// the renderer's backends.
 
 /** Calls one of tests/water-probe.js's experiments, which bring their own renderers. */
 async function probe(page, experiment, ...args) {
@@ -99,13 +98,13 @@ test("a mirrored camera leaves out what lies under the water", { tag: "@logic" }
     }
 });
 
-for (const drawnBy of DRAWN_BY) {
-  test(`GPU ripples propagate, dissipate, keep dry cells dry and restore renderer state (${drawnBy})`, async ({
+for (const backend of Object.keys(BACKENDS)) {
+  test(`GPU ripples propagate, dissipate, keep dry cells dry and restore renderer state (${backend})`, async ({
     page,
   }) => {
-    await skipWithoutWebGPU(page, drawnBy);
+    await skipWithoutWebGPU(page, backend);
     const errors = watchConsole(page),
-      result = await probe(page, "probeWater", drawnBy);
+      result = await probe(page, "probeWater", backend);
     expect(result.rest.energy).toBe(0);
     expect(result.accepted && result.dryRejected && result.invalidRejected).toBe(true);
     expect(result.impact.maxHeight).toBeGreaterThan(0.005);
@@ -121,12 +120,12 @@ for (const drawnBy of DRAWN_BY) {
     expect(errors).toEqual([]);
   });
 
-  test(`a frame captures little, leaves excluded scenery out and shows it again (${drawnBy})`, async ({
+  test(`a frame captures little, leaves excluded scenery out and shows it again (${backend})`, async ({
     page,
   }) => {
-    await skipWithoutWebGPU(page, drawnBy);
+    await skipWithoutWebGPU(page, backend);
     const errors = watchConsole(page),
-      result = await probe(page, "probeCaptures", drawnBy);
+      result = await probe(page, "probeCaptures", backend);
     // With two pools in view, each reflection draws the kept box once, and the
     // picture itself draws it and the excluded one.
     expect(result.captures).toBe(2);
@@ -134,47 +133,13 @@ for (const drawnBy of DRAWN_BY) {
     expect(result.excluded).toBe(1);
     expect(result.hidden).toBe(0);
     expect(result.visible).toBe(true);
-    // However many pools there are, the new water takes one copy of the
-    // picture, its colour, whose alpha holds the height of what it shows. Each
-    // copy ends the scene's pass and starts it again.
-    if (drawnBy !== "game") expect(result.copies).toBe(1);
+    // However many pools there are, the water takes one copy of the picture,
+    // its colour, whose alpha holds the height of what it shows. Each copy ends
+    // the scene's pass and starts it again.
+    expect(result.copies).toBe(1);
     expect(errors).toEqual([]);
   });
 }
-
-for (const backend of Object.keys(BACKENDS))
-  test(`the world's six waters move and look on ${backend} as they do in the game`, async ({
-    page,
-  }) => {
-    await skipWithoutWebGPU(page, backend);
-    const errors = watchConsole(page),
-      game = await probe(page, "drawWaters", "game"),
-      next = await probe(page, "drawWaters", backend);
-    for (const [view, { colours, dry, fields, reflected }] of Object.entries(game)) {
-      for (const [id, field] of Object.entries(fields)) {
-        const moved = next[view].fields[id];
-        expect(moved.finite, `${id} is finite`).toBe(true);
-        expect(moved.dryError, `${id} outside its banks`).toBe(0);
-        // Measured: within half a percent.
-        for (const measure of ["maxHeight", "maxVelocity", "foam", "energy"]) {
-          const ratio = moved[measure] / field[measure];
-          expect(ratio, `${id}: ${measure}`).toBeGreaterThan(0.98);
-          expect(ratio, `${id}: ${measure}`).toBeLessThan(1.02);
-        }
-      }
-      // Each reflection draws the part of its picture that the surface can show.
-      expect(next[view].reflected, view).toEqual(reflected);
-      const wet = (_, i) => Math.abs(colours[i] - dry[i]) > 4,
-        surface = colours.filter(wet);
-      expect(surface.length, view).toBeGreaterThan(100);
-      const { mean, most } = distance(surface, next[view].colours.filter(wet));
-      // Measured: one level and 32 on WebGPU, whose smoothing of an edge
-      // differs; a third of one and 5 on WebGL 2.
-      expect(mean, view).toBeLessThan(1.5);
-      expect(most, view).toBeLessThan(45);
-    }
-    expect(errors).toEqual([]);
-  });
 
 const getWater = (page) => page.evaluate(() => window.__willowmere.getWater());
 
@@ -226,7 +191,6 @@ async function exercisePools(page, initial) {
 
 testOnEach("every village pool shares the model across quality, lighting and paused motion", async ({
   page,
-  on,
   address,
 }) => {
   const errors = watchConsole(page);
@@ -235,19 +199,7 @@ testOnEach("every village pool shares the model across quality, lighting and pau
   await reflected(page, "high");
   await page.locator("#start").click();
   const initial = await getWater(page);
-  if (on === "game") {
-    // Refraction comes from the composer's own scene pass, not a second scene render.
-    expect(initial.refractionSource).toBe("main pass");
-    // It resolves the parts of the screen the surfaces cover, not the whole frame.
-    expect(initial.refractionResolved).toBeGreaterThan(0);
-    expect(initial.refractionResolved).toBeLessThan(1);
-  }
   await exercisePools(page, initial);
-  if (on === "game") {
-    const last = await getWater(page);
-    expect(last.refraction).toEqual([700, 950]);
-    expect(last.refractionSource).toBe("main pass");
-  }
   // Every pool still holds a fluid, moving inside its banks on its new grid.
   for (const id of ["river", "fountain-lower", "fountain-upper"]) {
     const field = await page.evaluate((id) => window.__willowmere.inspectWater(id), id);
@@ -287,26 +239,6 @@ for (const [backend, query] of Object.entries(BACKENDS))
     await page.screenshot({ path: `output/water-blue-hour-${backend}.png` });
     expect(errors).toEqual([]);
   });
-
-test("the game's water retains its optical model without float color attachments", async ({
-  page,
-}) => {
-  const errors = watchConsole(page),
-    state = await probe(page, "probeFallback");
-  expect(state.simulation).toBe("analytic fallback");
-  expect(state.refractionSource).toBe("scene capture");
-  expect(state.steps).toBe(0);
-  expect(state.time).toBeGreaterThan(0);
-  expect(state.bodies.map((b) => b.reflectionReady)).toEqual([true]);
-  // Three.js reports the deliberately withheld extension once; no rendering errors
-  // or other warnings are expected from the analytical fallback.
-  expect(
-    errors.filter(
-      (message) =>
-        message !== "THREE.WebGLRenderer: EXT_color_buffer_float extension not supported.",
-    ),
-  ).toEqual([]);
-});
 
 testOnEach("first person's reflections draw only where each surface lies, in the same texture", async ({
   page,

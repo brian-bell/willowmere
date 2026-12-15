@@ -1,7 +1,7 @@
 import * as THREE from "three";
 import { defaultState } from "../src/game/save.js";
 import { createInteriorWalker } from "../src/interior-movement.js";
-import { glslRoomShading } from "../src/room-shading.js";
+import { tslRoomShading } from "../src/render/room-shading.js";
 import { ROOMS } from "../src/rooms.js";
 import { PUB } from "../src/pub/layout.js";
 import { INN } from "../src/thistledown/layout.js";
@@ -99,7 +99,7 @@ const lookShader = /* glsl */ `
 /** Builds a room as its door would, with the game's shading, and a walker for it. */
 export async function openRoom(id) {
   const create = await ROOMS[id].load();
-  const room = create({ state: defaultState(), save() {}, shading: glslRoomShading });
+  const room = create({ state: defaultState(), save() {}, shading: tslRoomShading });
   room.enter?.();
   return { room, walker: createInteriorWalker(room.layout) };
 }

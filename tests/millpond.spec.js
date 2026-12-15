@@ -10,7 +10,7 @@ import {
   pondShore,
 } from "../src/regions/millpond-layout.js";
 import { createFishing, FISH } from "../src/fishing.js";
-import { sampleWaterField } from "../src/water.js";
+import { sampleWaterField } from "../src/water-field.js";
 import { collides as blockedBy } from "../src/game/navigation.js";
 import { testOnEach } from "./pages.js";
 

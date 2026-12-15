@@ -125,7 +125,7 @@ testOnEach("the hall leads to the living room, bedroom, kitchen and garden, and 
   await page.waitForFunction(() => window.__willowmere.getInterior().bark.z < -4.5, null, { timeout: 15000 });
 });
 
-testOnEach("fetch, dig, feed the fish, fit a piece and nap", async ({ page, on, address }) => {
+testOnEach("fetch, dig, feed the fish, fit a piece and nap", async ({ page, address }) => {
   await enter(page, address);
   const state = () => page.evaluate(() => window.__willowmere.getState());
   const before = await state();
@@ -147,8 +147,7 @@ testOnEach("fetch, dig, feed the fish, fit a piece and nap", async ({ page, on, 
   await page.waitForFunction(() => window.__willowmere.getState().rosewood.treasures.length === 1, null, { timeout: 20000 });
   await expect(page.locator("#bakery-note")).toContainText("brass button");
   expect((await state()).coins).toBe(before.coins + 3);
-  // The purse is not on the new page yet.
-  if (on === "game") await expect(page.locator("#coin-count")).toHaveText(`${before.coins + 3}`);
+  await expect(page.locator("#coin-count")).toHaveText(`${before.coins + 3}`);
   // The fish, the jigsaw and a nap.
   await stand(page, -2.45, 3.6, -2.45, 5.5, -0.3);
   await expect(page.locator("#bakery-interact")).toContainText("Feed the fish");
