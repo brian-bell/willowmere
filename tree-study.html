@@ -143,14 +143,24 @@
       const scene = new T.Scene();
       scene.background = daySky.clone();
       scene.fog = new T.Fog(daySky, 18, 38);
-      const renderer = await createRenderer({ antialias: true });
-      renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
-      renderer.toneMappingExposure = 1.1;
-      renderer.domElement.setAttribute(
+      const canvas = document.createElement("canvas");
+      canvas.setAttribute(
         "aria-label",
         "Interactive 3D tree model. Drag to rotate and scroll to zoom.",
       );
-      document.body.appendChild(renderer.domElement);
+      document.body.appendChild(canvas);
+      let renderer = await createRenderer(
+        { canvas, antialias: true },
+        {
+          onRemade(next) {
+            renderer = next;
+            startDrawing();
+          },
+          onGone(error) {
+            console.error("The graphics did not come back", error);
+          },
+        },
+      );
       const camera = new T.PerspectiveCamera(33, 1, 0.1, 100);
       camera.position.set(7.1, 5.2, 9);
       const controls = new OrbitControls(camera, renderer.domElement);
@@ -235,19 +245,32 @@
         camera.updateProjectionMatrix();
       }
       addEventListener("resize", resize);
-      resize();
       let last = performance.now(),
         elapsed = 0;
       function draw(now) {
-        requestAnimationFrame(draw);
         if (breeze) elapsed += Math.min((now - last) / 1000, 0.045);
         last = now;
         for (const tree of specimens.values()) tree.update(elapsed);
         controls.update();
         renderer.render(scene, camera);
       }
-      requestAnimationFrame(draw);
-      window.__treeStudy = { scene, camera, renderer, controls, specimens };
+      // Takes up the page's renderer: the first, or one made after a lost context.
+      function startDrawing() {
+        renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75));
+        renderer.toneMappingExposure = 1.1;
+        resize();
+        renderer.setAnimationLoop(draw);
+      }
+      startDrawing();
+      window.__treeStudy = {
+        scene,
+        camera,
+        get renderer() {
+          return renderer;
+        },
+        controls,
+        specimens,
+      };
     </script>
   </body>
 </html>

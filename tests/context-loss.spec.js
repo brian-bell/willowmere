@@ -3,33 +3,60 @@ import { distance, skipWithoutWebGPU } from "./backends.js";
 import { PAGES, blocks, frames } from "./pages.js";
 
 // A browser takes a page's graphics away when the computer wakes or its driver
-// restarts, and gives them back a moment later, empty. A room, the pub study and
-// the new page's village then look as they did before, without a reload
-// (docs/architecture.md, "When the browser takes the graphics away").
+// restarts, and gives them back a moment later, empty. A room, the pub study, the
+// new page's village and the water and tree studies then look as they did
+// before, without a reload (docs/architecture.md, "When the browser takes the
+// graphics away").
+
+const inRoom = () => window.__willowmere?.getInterior().active,
+  outside = () => document.querySelector("#loading").classList.contains("loaded"),
+  waterStudy = () => window.__waterStudy?.diagnostics().frame > 8,
+  treeStudy = () => window.__treeStudy;
+// What lies over a page's canvas, which its picture leaves out. The tree study
+// puts its canvas after the words that lie over it.
+const OVERLAYS = "canvas ~ *, #bakery-view",
+  TREE_OVERLAYS = "header, nav, footer";
 
 const PLACES = {
-  "a room in the game": { address: `${PAGES.game}interior=bakery&resolution=fixed` },
+  "a room in the game": { ready: inRoom, address: `${PAGES.game}interior=bakery&resolution=fixed` },
   "a room on the new page with webgpu": {
     on: "webgpu",
+    ready: inRoom,
     address: `${PAGES.webgpu}interior=bakery&resolution=fixed`,
   },
   "a room on the new page with webgl": {
+    ready: inRoom,
     address: `${PAGES.webgl}interior=bakery&resolution=fixed`,
   },
-  "the pub study": { address: "/pub-study.html" },
+  "the pub study": { ready: () => window.__pubStudy, address: "/pub-study.html" },
   // Over the brook and the fountain, whose water copies the scene it stands in.
   "the village on the new page with webgpu": {
     on: "webgpu",
+    ready: outside,
     address: `${PAGES.webgpu}resolution=fixed`,
     over: [5, 8],
   },
   "the village on the new page with webgl": {
+    ready: outside,
     address: `${PAGES.webgl}resolution=fixed`,
     over: [5, 8],
   },
+  "the water study with webgpu": { on: "webgpu", ready: waterStudy, address: "/water-study.html" },
+  "the water study with webgl": { ready: waterStudy, address: "/water-study.html?backend=webgl" },
+  "the tree study with webgpu": {
+    on: "webgpu",
+    ready: treeStudy,
+    address: "/tree-study.html",
+    hide: TREE_OVERLAYS,
+  },
+  "the tree study with webgl": {
+    ready: treeStudy,
+    address: "/tree-study.html?backend=webgl",
+    hide: TREE_OVERLAYS,
+  },
 };
 
-for (const [place, { on, address, over }] of Object.entries(PLACES))
+for (const [place, { on, ready, address, over, hide = OVERLAYS }] of Object.entries(PLACES))
   test(`${place} looks the same once its graphics are back`, async ({
     playwright,
     launchOptions,
@@ -64,17 +91,10 @@ for (const [place, { on, address, over }] of Object.entries(PLACES))
           };
       });
       await page.goto(address);
-      await page.waitForFunction(
-        (outside) =>
-          outside
-            ? document.querySelector("#loading").classList.contains("loaded")
-            : window.__willowmere?.getInterior().active || window.__pubStudy,
-        !!over,
-      );
+      await page.waitForFunction(ready);
       if (over) await page.evaluate((over) => window.__willowmere.moveTo(...over), over);
       await frames(page, 60);
-      const look = () =>
-          blocks(page, { style: "canvas ~ *, #bakery-view { visibility: hidden }" }),
+      const look = () => blocks(page, { style: `${hide} { visibility: hidden }` }),
         before = await look();
       const cdp = await browser.newBrowserCDPSession();
       await cdp.send("Browser.crashGpuProcess");
