@@ -265,16 +265,25 @@ test("the sun's map is drawn again only when something in it may have changed", 
 test("what stands behind the eye sits the sun's map out", async ({ page }) => {
   await openStill(page, "webgl");
   await page.locator("#view-toggle").click();
-  // What the map draws at the grove's edge, looking one way or the other.
-  const casters = async (heading) => {
-    const draws = async (motion) => {
-      await setMotion(page, motion);
-      await frames(page, 4);
-      return (await diagnostics(page)).drawCalls;
-    };
-    await page.evaluate((heading) => window.__willowmere.moveTo(-14, 12, heading), heading);
-    return (await draws(true)) - (await draws(false));
-  };
+  // What the map draws at the grove's edge, looking one way or the other: the
+  // draws of a frame that turns the eye a hair, and so draws the map, less
+  // those of the frame before it, which does not. With motion off the
+  // village's people stand still meanwhile, and their shadows with them.
+  const casters = (heading) =>
+    page.evaluate(async (heading) => {
+      const { getDiagnostics, moveTo } = window.__willowmere,
+        frame = () => new Promise(requestAnimationFrame);
+      moveTo(-14, 12, heading);
+      for (let i = 0; i < 4; i++) await frame();
+      const before = getDiagnostics().shadow.maps;
+      await frame();
+      const still = getDiagnostics();
+      moveTo(-14, 12, heading + 0.001);
+      await frame();
+      const turned = getDiagnostics();
+      if (still.shadow.maps !== before || turned.shadow.maps !== before + 1) return NaN;
+      return turned.drawCalls - still.drawCalls;
+    }, heading);
   const outward = await casters(0),
     overTheVillage = await casters(Math.PI / 2);
   // The map covers the same ground around the eye either way.
