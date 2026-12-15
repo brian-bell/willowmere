@@ -102,6 +102,7 @@ The game is moving from `WebGLRenderer` to Three's `WebGPURenderer`, which draws
 - A pass that draws the scene into another target draws with what the scene compiled, as long as its target has the scene's format, samples, depth and stencil and its camera is of a kind the scene compiled for. Three compiles every material again for anything else. The water's reflections take four samples for this reason alone (`SAMPLES` in `src/render/pipeline.js`). A pass that cannot match needs `renderer.compileAsync(scene, camera)` with its target set and `renderer.depth` as the target has it.
 - A compute pass needs `renderer.compileComputeAsync`.
 - Await one such call before the next: in Three 0.187 they share their state, and two at once fail. While one runs it also leaves its target set, so a frame drawn meanwhile must set its own first.
+- Give each texture slot of a material a texture of its own, such as a bump map that is a `clone()` of the map, which shares its picture. Three 0.187 gives two slots that hold the same texture one sampler. It judges that while it writes the shader, from a reference that all materials share and that each frame drawn during a paused compile sets again. So such a material comes out as one shader or another, and the other compiles again later.
 
 ### When the browser takes the graphics away
 

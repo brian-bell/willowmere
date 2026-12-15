@@ -145,7 +145,8 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
   const woodMaterial = new T.MeshStandardMaterial({
     color: "#ffffff",
     map: bark,
-    bumpMap: bark,
+    // Its own texture in each slot (docs/architecture.md, "Compiling ahead").
+    bumpMap: bark.clone(),
     bumpScale: 0.035,
     vertexColors: true,
     roughness: 0.94,
