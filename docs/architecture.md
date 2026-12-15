@@ -239,8 +239,8 @@ Browser tests drive the game through `window.__willowmere` (`src/game/debug-api.
 | `smoke` | the village loads, draws and starts without errors (CI) |
 | `engine` | the engine (logic): the same inputs give the same positions at any frame rate, each change of state, what each key means in each state, the collider grid and the events |
 | `rooms`, `build` | the build gives each room a chunk of its own, and no page `WebGLRenderer` (logic) |
-| `renderer` | what [the renderer](#the-renderer) adds to the game's own tests, on both backends: a clean console in every view and quality, the map's materials, that nothing compiles once it is seen, a save from before the switch to `WebGPURenderer`, when the sun's map is drawn and what casts in it, the wind, and the tree study |
-| `renderer-rooms` | the eight rooms, on both backends: in and out of each, a clean console, and nothing compiled after a room opens |
+| `renderer` | what [the renderer](#the-renderer) adds to the game's own tests, on both backends: a clean console in every view and quality, the map's materials, that nothing compiles once it is seen, a save from before the switch to `WebGPURenderer`, when the sun's map is drawn and what casts in it, the wind, and the tree study; that WebGPU draws the village and each of its materials as WebGL 2 does; and that a browser without WebGPU opens on WebGL 2 with a clean console |
+| `renderer-rooms` | the eight rooms, on both backends: in and out of each, a clean console, and nothing compiled after a room opens; and that WebGPU draws each room and its contact shade as WebGL 2 does |
 | `context-loss` | the village, a room, the pub study, and the water and tree studies on both backends look the same after [the browser takes the graphics away](#when-the-browser-takes-the-graphics-away) |
 | `village` | the welcome quest, interactions, garden, journal, photo mode and saved progress |
 | `journal`, `save` | the journal's entries; saving, loading, old saves and blocked storage |
@@ -251,7 +251,7 @@ Browser tests drive the game through `window.__willowmere` (`src/game/debug-api.
 | `cats`, `puppy`, `trees` | wildlife, Lily and Pip, and tree geometry, culling and detail levels |
 | `deer` | the doe and fawn's range, roaming, fleeing and following (logic), and their skinned models standing on the ground |
 | `people` | that residents batch tightly wherever they come from, feet stay on the ground standing and walking, and each resident's far copy keeps their shape |
-| `water` | the water solver, captures and refraction on both backends, and the study (see [Water](water.md#verification)) |
+| `water` | the water solver, captures and refraction on both backends, the world's six waters on WebGPU against WebGL 2, and the study (see [Water](water.md#verification)) |
 | `interior` | the walkable bakery and its rendering settings |
 | `room-surfaces` | the eight rooms, looked at all round from every place a visitor can stand on every storey: no two surfaces that look different lie in one plane |
 | `rosewood` | Rosewood's rules (logic), its front door, rooms, Bark's following, fetch, dig and the other activities, and its draw budget |

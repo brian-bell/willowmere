@@ -80,7 +80,7 @@ The world already calls `water.update(dt)`. Immediately before the main scene re
 
 ## Verification
 
-`npx playwright test tests/water.spec.js` checks boundary constraints, CFL scaling and the mirrored camera's cut at the water without a browser. On both of the renderer's backends it checks a real GPU impulse's propagation and decay, dry-cell isolation, renderer-state restoration, what a frame's captures draw and leave out, every registered village pool, quality changes, paused motion, resize, perspective views and blue-hour rendering. The WebGPU tests skip themselves where the browser has no WebGPU. `npm test` also exercises the existing village, bridge, trees, puppy, and bakery flows.
+`npx playwright test tests/water.spec.js` checks boundary constraints, CFL scaling and the mirrored camera's cut at the water without a browser. On both of the renderer's backends it checks a real GPU impulse's propagation and decay, dry-cell isolation, renderer-state restoration, what a frame's captures draw and leave out, every registered village pool, quality changes, paused motion, resize, perspective views and blue-hour rendering. It strikes each of the world's six waters once and checks that it moves and looks the same on WebGPU as on WebGL 2, inside its banks, and changes the picture where it lies. The WebGPU tests skip themselves where the browser has no WebGPU. `npm test` also exercises the existing village, bridge, trees, puppy, and bakery flows.
 
 The study exposes `window.__waterStudy.diagnostics()` and `inspect(id)` for explicit numerical checks. The village exposes `window.__willowmere.getWater()` without reading back the GPU, and `inspectWater(id)`, which does.
 
