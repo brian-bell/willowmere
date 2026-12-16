@@ -235,25 +235,31 @@ export function buildGround(kit) {
     transparent: true,
     depthWrite: false,
   });
-  // A reflection sees the ground from below, so these never show in one: the
-  // world leaves them out of the water's captures.
-  const contacts = [];
+  // Every patch is the same colour, so where two overlap they blend alike in
+  // either order, and all of them draw as one mesh: each draw costs the
+  // renderer the same whatever its size. `layContacts` makes that mesh from
+  // the patches laid so far. Drawn first of the see-through things, as it lies
+  // on the ground under them.
+  const laid = [];
   function contact(x, z, w, d) {
-    const m = mesh(
-      new T.PlaneGeometry(w, d),
-      contactMat,
-      x,
-      terrainHeight(x, z) + 0.13,
-      z,
+    laid.push(
+      new T.PlaneGeometry(w, d)
+        .rotateX(-Math.PI / 2)
+        .translate(x, terrainHeight(x, z) + 0.13, z),
     );
-    m.rotation.x = -Math.PI / 2;
+  }
+  function layContacts() {
+    const m = mesh(mergeGeometries(laid), contactMat);
+    m.name = "Ground contact shadows";
     m.castShadow = false;
     m.receiveShadow = false;
-    contacts.push(m);
+    m.renderOrder = -1;
+    laid.forEach((g) => g.dispose());
+    laid.length = 0;
     return m;
   }
   const palette = ["#66834b", "#739153", "#789957", "#89a361", "#668654"].map(
     (v) => mat(v),
   );
-  return { flat, fieldGround, contact, contacts };
+  return { flat, fieldGround, contact, layContacts };
 }
