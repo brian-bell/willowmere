@@ -257,8 +257,6 @@ export function createReedBuilder(
       slots[i].push(geometry);
     }
   }
-  // One draw call's state for every batch of a material, and each batch still
-  // left out of the views and shadows that miss it.
   function build(geometries, slot) {
     if (!geometries.length) return;
     const mesh = batchPieces(T, geometries, slot ? headMaterial : foliageMaterial);
