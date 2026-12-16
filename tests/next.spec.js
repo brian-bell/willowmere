@@ -271,7 +271,7 @@ test("the whole map, the regions' included, draws through the new page's own mat
   expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toEqual([]);
   await openStill(page, "game");
   // The game's own reeds in the marsh sway by a hook, so the list above could hold them.
-  expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toContain("Cattail heads");
+  expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toContain("Cattail heads · Marsh reeds");
 });
 
 test("the sun's map is drawn again only when something in it may have changed", async ({ page }) => {

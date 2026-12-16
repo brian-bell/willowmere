@@ -734,6 +734,7 @@ function reedPlacements(range) {
 function reedBuilder(placements, shading) {
   // Seen from further off than the village's, they make do with fewer segments.
   const reeds = createReedBuilder((x, z) => marshGround(x, z) - 0.02, {
+    name: "Marsh reeds",
     blade: 8,
     stem: [6, 4],
     head: 6,
@@ -748,7 +749,6 @@ function reedBuilder(placements, shading) {
       if (performance.now() > deadline) return null;
     }
     if (!reeds.merge(deadline)) return null;
-    reeds.group.name = "Marsh reeds";
     reeds.group.userData.update = reeds.update;
     return [reeds.group];
   };

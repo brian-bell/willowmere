@@ -46,14 +46,15 @@ export function createReeds(placements, bedHeight, shading = glslShading) {
  * segments along each blade, around and along each stem, and round each
  * seed head: the village's reeds, seen close, keep the defaults. `cell`, in
  * metres, batches the plants by square instead of the village's bands.
- * `shading` makes them sway (src/scenery-shading.js).
+ * `shading` makes them sway (src/scenery-shading.js). `name` names the group
+ * and ends each mesh's name.
  */
 export function createReedBuilder(
   bedHeight,
-  { blade = 16, stem = [9, 6], head = 10, cell = null, shading = glslShading } = {},
+  { name = "Riverbank reeds", blade = 16, stem = [9, 6], head = 10, cell = null, shading = glslShading } = {},
 ) {
   const group = new T.Group();
-  group.name = "Riverbank reeds";
+  group.name = name;
   group.userData.dynamic = true;
   const time = { value: 0 },
     grain = seedTexture();
@@ -261,7 +262,7 @@ export function createReedBuilder(
   function build(geometries, slot) {
     if (!geometries.length) return;
     const mesh = batchPieces(T, geometries, slot ? headMaterial : foliageMaterial);
-    mesh.name = slot ? "Cattail heads" : "Reed leaves and stems";
+    mesh.name = `${slot ? "Cattail heads" : "Reed leaves and stems"} · ${name}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.customDepthMaterial = depthMaterial;

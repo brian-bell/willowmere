@@ -622,13 +622,12 @@ function* reeds(range, shading) {
         });
     }
   yield;
-  const reedBeds = createReedBuilder((x, z) => millpondGround(x, z) - 0.02, { shading });
+  const reedBeds = createReedBuilder((x, z) => millpondGround(x, z) - 0.02, { name: "Millpond reeds", shading });
   for (const [i, placement] of placements.entries()) {
     reedBeds.add(placement);
     if (i % 4 === 3) yield;
   }
   while (!reedBeds.merge(0)) yield;
-  reedBeds.group.name = "Millpond reeds";
   reedBeds.group.userData.update = reedBeds.update;
   return reedBeds.group;
 }
