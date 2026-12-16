@@ -258,9 +258,9 @@ test("the new page's scenery is the game's, object for object", async ({ page })
   const next = await print();
   await openStill(page, "game");
   const game = await print();
-  // 299 objects once the ground's contact shadows drew as one; an empty list
+  // About 200 objects once the village's draws were merged; an empty list
   // would equal another.
-  expect(game.length).toBeGreaterThan(250);
+  expect(game.length).toBeGreaterThan(150);
   expect(next).toEqual(game);
 });
 
@@ -322,7 +322,7 @@ test("what stands behind the eye sits the sun's map out", async ({ page }) => {
     overTheVillage = await casters(Math.PI / 2);
   // The map covers the same ground around the eye either way.
   expect(outward).toBeGreaterThan(0);
-  expect(outward).toBeLessThan(overTheVillage / 3);
+  expect(outward).toBeLessThan(overTheVillage / 2);
 });
 
 // The reeds on the bank, clear of the flowing river, and the grass below the

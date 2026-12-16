@@ -13,10 +13,22 @@ export function createCasters(scene) {
     // their shadows on and off as the view zooms.
     meshes = new Set(),
     held = [],
+    // A batch and the id of a piece of it, in turn.
+    pieces = [],
     known = [];
   scene.addEventListener("childremoved", ({ child }) =>
     child.traverse((object) => meshes.delete(object)),
   );
+  // A batch's pieces are never moved, so each one's bounds are its geometry's.
+  function holdPieces(batch, reaches) {
+    for (let id = 0; id < batch.instanceCount; id++) {
+      if (!batch.getVisibleAt(id)) continue;
+      batch.getBoundingSphereAt(batch.getGeometryIdAt(id), sphere).applyMatrix4(batch.matrixWorld);
+      if (reaches(sphere)) continue;
+      batch.setVisibleAt(id, false);
+      pieces.push(batch, id);
+    }
+  }
   return {
     /** A mesh never added always casts. */
     add: (mesh) => meshes.add(mesh),
@@ -26,14 +38,17 @@ export function createCasters(scene) {
         if (!object.castShadow || !object.frustumCulled || !shown(object)) continue;
         const bounds = object.boundingSphere === undefined ? object.geometry : object;
         if (!bounds.boundingSphere) bounds.computeBoundingSphere();
-        if (reaches(sphere.copy(bounds.boundingSphere).applyMatrix4(object.matrixWorld))) continue;
-        object.castShadow = false;
-        held.push(object);
+        if (!reaches(sphere.copy(bounds.boundingSphere).applyMatrix4(object.matrixWorld))) {
+          object.castShadow = false;
+          held.push(object);
+        } else if (object.isBatchedMesh) holdPieces(object, reaches);
       }
     },
     release() {
       for (const object of held) object.castShadow = true;
       held.length = 0;
+      for (let i = 0; i < pieces.length; i += 2) pieces[i].setVisibleAt(pieces[i + 1], true);
+      pieces.length = 0;
     },
     /** Whether a caster has come, gone, moved or changed shape since this was last asked. */
     changed() {
@@ -49,6 +64,7 @@ export function createCasters(scene) {
         note(object.geometry.id);
         note(object.count ?? 1);
         note(object.instanceMatrix?.version ?? 0);
+        if (object.isBatchedMesh) for (let i = 0; i < object.instanceCount; i++) note(object.getVisibleAt(i));
         for (const element of object.matrixWorld.elements) note(element);
       }
       if (known.length !== at) different = true;

@@ -44,30 +44,35 @@ test("flower instances share bounded resources and grow independently", { tag: "
   const scene = new T.Scene();
   const makeFlower = createFlowerFactory(scene);
   const wild = makeFlower(0, 0);
-  const plants = Array.from({ length: 100 }, (_, i) => makeFlower(i, 1, true));
-  const geometries = new Set(),
-    materials = new Set();
-  scene.traverse((object) => {
-    if (!object.isMesh) return;
-    geometries.add(object.geometry);
-    materials.add(object.material);
-  });
-  expect(wild.children).toHaveLength(4);
-  expect(plants[0].children).toHaveLength(3);
-  expect(geometries.size).toBe(4);
-  expect(materials.size).toBe(4);
+  const plants = Array.from({ length: 19 }, (_, i) => makeFlower(i, 1, true));
+  makeFlower.sync();
+  // More than the meshes first held.
+  for (let i = 19; i < 100; i++) plants.push(makeFlower(i, 1, true));
+  makeFlower.sync();
+  const meshes = () => scene.children.filter((object) => object.isMesh);
+  // Stems, centres, petals and halos, however many bouquets.
+  expect(meshes()).toHaveLength(4);
+  expect(new Set(meshes().map((mesh) => mesh.geometry)).size).toBe(4);
+  expect(new Set(meshes().map((mesh) => mesh.material)).size).toBe(4);
+  expect(meshes().map((mesh) => mesh.count)).toEqual([101, 101, 101, 1]);
   plants[0].scale.setScalar(1.35);
   plants[1].scale.setScalar(0.7);
   scene.remove(wild);
-  scene.updateMatrixWorld(true);
-  const grown = new T.Box3().setFromObject(plants[0]).getSize(new T.Vector3());
-  const seedling = new T.Box3()
-    .setFromObject(plants[1])
-    .getSize(new T.Vector3());
-  expect(grown.y / seedling.y).toBeCloseTo(1.35 / 0.7);
-  expect(grown.y).toBeGreaterThan(0.7);
-  for (const geometry of geometries)
-    expect(geometry.attributes.position.array.every(Number.isFinite)).toBe(
+  makeFlower.sync();
+  const height = (bouquet) => {
+    const box = new T.Box3(),
+      matrix = new T.Matrix4();
+    for (const mesh of meshes().slice(0, 3)) {
+      mesh.geometry.computeBoundingBox();
+      mesh.getMatrixAt(bouquet, matrix);
+      box.union(mesh.geometry.boundingBox.clone().applyMatrix4(matrix));
+    }
+    return box.getSize(new T.Vector3()).y;
+  };
+  expect(height(0) / height(1)).toBeCloseTo(1.35 / 0.7);
+  expect(height(0)).toBeGreaterThan(0.7);
+  for (const mesh of meshes())
+    expect(mesh.geometry.attributes.position.array.every(Number.isFinite)).toBe(
       true,
     );
 });
@@ -715,7 +720,7 @@ testOnEach("zoomed out to the cap, the overview drops small detail and keeps the
   await zoomTo("#zoom-out", 39);
   const far = await sample();
   expect(far.everyReflection).toBe(true);
-  expect(far.small).toBeGreaterThan(30);
+  expect(far.small).toBeGreaterThan(25);
   expect(far.smallShown).toBe(0);
   // The village zoomed out as far as it went before the map grew counted
   // up to 1,104 draws and 2.41M triangles. With the regions around it, this

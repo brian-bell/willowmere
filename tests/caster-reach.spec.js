@@ -1,6 +1,7 @@
 import { test, expect } from "@playwright/test";
-import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, Scene } from "three";
+import { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, Scene } from "three";
 import { casterReachesView, viewWedge } from "../src/game/caster-reach.js";
+import { batchPieces } from "../src/batched.js";
 import { createCasters } from "../src/game/casters.js";
 
 const FLOOR = -1.4;
@@ -114,4 +115,24 @@ test("a still world's casters are known to have changed when one comes, goes or 
     false,
     false,
   ]);
+});
+
+// The village's reeds and tree wood are batches that span it, so their shadows
+// are left out a piece at a time.
+test("a batch's pieces sit out a map their shadows miss, and come back", { tag: "@logic" }, () => {
+  const scene = new Scene(),
+    batch = batchPieces([new BoxGeometry(), new BoxGeometry().translate(20, 0, 0)], new MeshStandardMaterial()),
+    casters = createCasters(scene);
+  batch.castShadow = true;
+  scene.add(batch);
+  casters.add(batch);
+  const shown = () => [batch.getVisibleAt(0), batch.getVisibleAt(1)];
+  casters.changed();
+  casters.hold((sphere) => sphere.center.x - sphere.radius < 5);
+  expect([batch.castShadow, shown()]).toEqual([true, [true, false]]);
+  casters.release();
+  expect(shown()).toEqual([true, true]);
+  expect(casters.changed(), "nothing is different once released").toBe(false);
+  batch.setVisibleAt(1, false);
+  expect(casters.changed(), "a piece was hidden").toBe(true);
 });

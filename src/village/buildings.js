@@ -69,7 +69,12 @@ export function buildBuildings(kit, { contact }) {
       still = new T.Quaternion(),
       placed = new T.Matrix4();
     chimneys.forEach(([x, y, z], chimney) => {
+      let drifted;
       const drift = (t) => {
+        // A still picture calls with the same time every frame, and a touched
+        // matrix has the sun's map drawn again.
+        if (t === drifted) return;
+        drifted = t;
         puffs.forEach((mesh, i) => {
           at.set(
             x + i * 0.12 + (t === null ? 0 : Math.sin(t * 0.45 + i) * 0.14),

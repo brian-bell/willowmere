@@ -259,7 +259,7 @@ export function createReedBuilder(
   }
   function build(geometries, slot) {
     if (!geometries.length) return;
-    const mesh = batchPieces(T, geometries, slot ? headMaterial : foliageMaterial);
+    const mesh = batchPieces(geometries, slot ? headMaterial : foliageMaterial);
     mesh.name = `${slot ? "Cattail heads" : "Reed leaves and stems"} · ${name}`;
     mesh.castShadow = true;
     mesh.receiveShadow = true;

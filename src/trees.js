@@ -741,7 +741,7 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
   }
   function batch(geometries, material, name) {
     if (!geometries.length) return;
-    const mesh = batchPieces(T, geometries, material);
+    const mesh = batchPieces(geometries, material);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
     group.add(mesh);
@@ -876,6 +876,7 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
     setGroundDetail(shown) {
       if (shown === groundDetailShown) return;
       groundDetailShown = shown;
+      if (hollowMesh) hollowMesh.visible = shown;
       for (const lod of lods) show(lod);
     },
     /** Shows or hides every canopy (leaves and crowns), for measuring them. */
