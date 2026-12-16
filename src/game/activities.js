@@ -132,6 +132,7 @@ export function createActivities({
     g.scale.setScalar(p.watered ? 1.35 : 0.7);
     plantedGroups.set(p.id, g);
   });
+  makeFlower.sync();
   function openGrass(x, z) {
     return (
       world.isPlantable(x, z) &&
@@ -527,6 +528,7 @@ export function createActivities({
     /** Draws a picture `dt` seconds after the last, at `time`, with the visitor drawn at `pose`. */
     draw(dt, time, pose) {
       grow(dt);
+      makeFlower.sync();
       rodTip
         .set(Math.sin(pose.heading) * 0.45, 1.25, Math.cos(pose.heading) * 0.45)
         .add(pose);

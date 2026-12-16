@@ -35,6 +35,7 @@ export function buildBuildings(kit, { contact }) {
     cyl,
     orb,
     animate,
+    mergeByMaterial,
     colliders,
     label,
     interactables,
@@ -512,6 +513,7 @@ export function buildBuildings(kit, { contact }) {
     );
   }
   cyl(darkWood, 0, 0, 0, 0.18, 1.2, wheel);
+  mergeByMaterial(wheel);
   // Turn around the local axle after the wheel has been mounted vertically.
   // The wheel is shared with the mill's inside (src/mill/wheel.js): the sluice
   // lever in there stills it out here. Out of view it simply waits.

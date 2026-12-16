@@ -5,6 +5,7 @@
 // and resets it (the brook does). `shading` draws what moves in the wind and
 // what the water wets (src/scenery-shading.js).
 
+import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createPaper } from "../paper.js";
 
 export function createVillageKit(T, scene, { water, shading, colliders, interactables, animate, animated }) {
@@ -144,6 +145,21 @@ export function createVillageKit(T, scene, { water, shading, colliders, interact
     );
     return o;
   }
+  // For a group that moves as one: the bake leaves its parts alone, and each
+  // would be a draw of its own.
+  function mergeByMaterial(group) {
+    const looks = new Map();
+    for (const part of group.children) {
+      part.updateMatrix();
+      if (!looks.has(part.material)) looks.set(part.material, []);
+      looks.get(part.material).push(part.geometry.clone().applyMatrix4(part.matrix));
+    }
+    group.clear();
+    for (const [material, parts] of looks) {
+      mesh(mergeGeometries(parts), material, 0, 0, 0, 1, 1, 1, group);
+      for (const part of parts) part.dispose();
+    }
+  }
   function label(text, color = "#4d5745", size = 55) {
     const c = createPaper(512, 128);
     const q = c.getContext("2d");
@@ -162,6 +178,7 @@ export function createVillageKit(T, scene, { water, shading, colliders, interact
     return new T.MeshStandardMaterial({ map: tx, roughness: 1 });
   }
   return {
+    mergeByMaterial,
     T, scene, water, shading, colliders, interactables, animate, animated,
     get seed() {
       return seed;
