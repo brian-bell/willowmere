@@ -1,16 +1,12 @@
 import * as THREE from "three";
 import { Pass, FullScreenQuad } from "three/addons/postprocessing/Pass.js";
+import { LEVELS, SIGMAS, blurWeights, levelFactors } from "./bloom-shape.js";
 
 // Bloom with the response of UnrealBloomPass (strength, radius, threshold), but
-// every pass runs at quarter resolution or below. The result is not blended
-// back into the scene target: BloomOutputPass adds it while tone mapping, so no
-// full-resolution pass touches the multisampled scene buffer a second time.
-const LEVELS = 5;
-// Blur sigma per level, in that level's texels. Level 0 is a quarter of the
-// drawing buffer; with the halving between levels these widths match
-// UnrealBloomPass's five half-resolution-based mips.
-const SIGMAS = [0.8, 1.1, 1.6, 2.2, 2.7];
-const BLOOM_FACTORS = [1.0, 0.8, 0.6, 0.4, 0.2];
+// every pass runs at quarter resolution or below (src/bloom-shape.js). The
+// result is not blended back into the scene target: BloomOutputPass adds it
+// while tone mapping, so no full-resolution pass touches the multisampled scene
+// buffer a second time.
 
 const vertexShader = /* glsl */ `
   varying vec2 vUv;
@@ -30,17 +26,13 @@ function target(name) {
 }
 
 function blurMaterial(sigma) {
-  const radius = Math.ceil(sigma * 2.5);
-  const weights = Array.from({ length: radius + 1 }, (_, i) =>
-    Math.exp((-0.5 * i * i) / (sigma * sigma)),
-  );
-  const sum = weights.reduce((a, w, i) => a + (i ? 2 * w : w), 0);
+  const weights = blurWeights(sigma);
   return new THREE.ShaderMaterial({
-    defines: { RADIUS: radius },
+    defines: { RADIUS: weights.length - 1 },
     uniforms: {
       tInput: { value: null },
       step: { value: new THREE.Vector2() },
-      weights: { value: weights.map((w) => w / sum) },
+      weights: { value: weights },
     },
     vertexShader,
     fragmentShader: /* glsl */ `
@@ -176,18 +168,7 @@ export class SoftBloomPass extends Pass {
       input = this.vertical[i];
     }
     const factors = this.compositeMaterial.uniforms.factors.value;
-    for (let i = 0; i < LEVELS; i++)
-      factors[i] =
-        this.strength *
-        THREE.MathUtils.lerp(
-          BLOOM_FACTORS[i],
-          1.2 - BLOOM_FACTORS[i],
-          this.radius,
-        );
-    // UnrealBloomPass blends its composite with SRC_ALPHA, and that alpha is
-    // the sum of these factors. Apply it too so the strength keeps its look.
-    const alpha = factors.reduce((a, b) => a + b, 0);
-    for (let i = 0; i < LEVELS; i++) factors[i] *= alpha;
+    levelFactors(this.strength, this.radius).forEach((f, i) => (factors[i] = f));
     this.draw(renderer, this.compositeMaterial, this.result);
   }
 

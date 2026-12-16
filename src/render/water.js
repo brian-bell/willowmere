@@ -6,7 +6,7 @@
 import { HalfFloatType, Matrix4, QuadMesh, RenderTarget, RendererUtils, Vector2 } from "three/webgpu";
 import { STEP_IMPULSES, createWaterBodies } from "../water-bodies.js";
 import { clipUnder, createMirror } from "../water-mirror.js";
-import { SAMPLES } from "./pipeline.js";
+import { SAMPLES, SCENE_OUTPUTS } from "./pipeline.js";
 import { createSolverNodes, createSurfaceNodes } from "./water-nodes.js";
 
 // From the [-1, 1] square to a picture's own coordinates, which start at the top left.
@@ -20,8 +20,8 @@ const TO_PICTURE = /*@__PURE__*/ new Matrix4().set(
 /**
  * Water for `scene`, lit by `sun`. Each frame, after `update` has moved it on,
  * `render` steps the solver; the scene's own pass then draws the surfaces last
- * of everything opaque, and the first of them takes the finished picture and
- * its depth for refraction.
+ * of everything opaque, and the first of them takes the finished picture for
+ * refraction, the height of what it shows in its alpha.
  */
 export function createWaterSystem(scene, { quality = "high", sun }) {
   const solver = createSolverNodes(),
@@ -54,11 +54,13 @@ export function createWaterSystem(scene, { quality = "high", sun }) {
     const body = pools.addBody(options),
       { reflection } = pools.settings;
     // Three compiles a material anew for a target of another format or number of
-    // samples; with the scene's own, a reflection draws with what the scene does.
+    // samples, or for other outputs; with the scene's own, a reflection draws
+    // with what the scene does. The scene's outputs find their texture by name.
     body.reflection = new RenderTarget(reflection, reflection, {
       type: HalfFloatType,
       samples: SAMPLES,
     });
+    body.reflection.texture.name = "output";
     body.toReflection = new Matrix4();
     body.reflectionScale = new Vector2(1, 1);
     body.passes = [new QuadMesh(solver.momentum), new QuadMesh(solver.continuity)];
@@ -123,6 +125,7 @@ export function createWaterSystem(scene, { quality = "high", sun }) {
     rendererState = RendererUtils.resetRendererState(renderer, rendererState);
     scene.matrixWorldAutoUpdate = sun.shadow.autoUpdate = false;
     renderer.setRenderTarget(reflection);
+    renderer.setMRT(SCENE_OUTPUTS);
     renderer.render(scene, view.camera);
     RendererUtils.restoreRendererState(renderer, rendererState);
     scene.matrixWorldAutoUpdate = matrixWorldAutoUpdate;

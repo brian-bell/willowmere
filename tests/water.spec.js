@@ -134,9 +134,10 @@ for (const drawnBy of DRAWN_BY) {
     expect(result.excluded).toBe(1);
     expect(result.hidden).toBe(0);
     expect(result.visible).toBe(true);
-    // However many pools there are, the new water takes the picture's colour
-    // and its depth once each.
-    if (drawnBy !== "game") expect(result.copies).toBe(2);
+    // However many pools there are, the new water takes one copy of the
+    // picture, its colour, whose alpha holds the height of what it shows. Each
+    // copy ends the scene's pass and starts it again.
+    if (drawnBy !== "game") expect(result.copies).toBe(1);
     expect(errors).toEqual([]);
   });
 }

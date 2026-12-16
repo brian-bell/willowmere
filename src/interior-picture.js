@@ -6,6 +6,7 @@ import * as T from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
+import { ROOM_BLOOM } from "./bloom-shape.js";
 import { InteriorAO } from "./interior-ao.js";
 import { createRoomEnvironment } from "./room-environment.js";
 import { glslRoomShading } from "./room-shading.js";
@@ -26,7 +27,7 @@ export function createInteriorPicture(renderer, camera) {
   ao.minDistance = 0.001;
   ao.maxDistance = 0.035;
   composer.addPass(ao);
-  const bloom = new SoftBloomPass(0.13, 0.4, 1.3);
+  const bloom = new SoftBloomPass(ROOM_BLOOM.strength, ROOM_BLOOM.radius, ROOM_BLOOM.threshold);
   composer.addPass(bloom);
   composer.addPass(new BloomOutputPass(bloom));
 

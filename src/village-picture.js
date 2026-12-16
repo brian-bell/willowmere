@@ -6,6 +6,7 @@ import * as THREE from "three";
 import { EffectComposer } from "three/addons/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/addons/postprocessing/RenderPass.js";
 import { SoftBloomPass, BloomOutputPass } from "./bloom.js";
+import { BLOOM } from "./bloom-shape.js";
 import { createShadowPass } from "./game/shadow-pass.js";
 import { sceneTargetOptions } from "./scene-target.js";
 import { glslShading } from "./scenery-shading.js";
@@ -35,7 +36,7 @@ export function createVillagePicture({ canvas, scene, cameras }) {
       }),
     ),
     scenePass = new RenderPass(scene, cameras[0]),
-    bloom = new SoftBloomPass(0.19, 0.65, 1.15),
+    bloom = new SoftBloomPass(BLOOM.strength, BLOOM.radius, BLOOM.threshold),
     parallel = renderer.extensions.has("KHR_parallel_shader_compile");
   composer.addPass(scenePass);
   composer.addPass(bloom);
