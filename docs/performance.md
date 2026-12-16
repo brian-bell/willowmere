@@ -164,7 +164,7 @@ A cache would render static casters once and composite moving casters (character
 - A full-screen copy that restores both the packed RGBA depth and the depth buffer (`gl_FragDepth` from the unpacked value).
 - A shadow pass for the moving casters without the clear that `WebGLShadowMap.render()` always performs. That means suppressing `renderer.clear()` around the call, plus toggling `castShadow` on the static meshes every frame.
 
-It does not pay off here:
+It does not pay off here, nor on the new page, where one was [built and measured](#three-ways-to-cut-the-new-renderers-script-none-of-which-paid-2026-12-16). The reasons on the game's page:
 
 - The fitted frustum moves whenever the overview follows the player, which invalidates the cache. Re-rendering it on those frames would bring back the uneven per-frame workload that alternate-frame updates caused.
 - Only about 513,000 of 1,058,000 caster triangles are static (baked buildings, shrubs, tree bark, rocks). The 422,000 triangles of wind-animated tree leaves must render every frame.
@@ -304,6 +304,34 @@ These tests assert rendering work and behaviour instead of a machine-dependent F
 ## Change history
 
 Measurements recorded as each change landed, newest first, each against the `main` it was merged into. Several were taken while other benchmarks shared the GPU and say so; use them for the shape of each change and for its draw and triangle deltas, and use [Where the time goes](#where-the-time-goes-2026-10-30) for the combined baseline. Entries counted in the cloud container ran on SwiftShader, so they give draw calls and triangles but no timings.
+
+### Three ways to cut the new renderer's script, none of which paid (2026-12-16)
+
+Three changes meant to bring `/next.html` level with the game were built and measured. None made a frame faster by more than the runs' noise, so none is in the code.
+
+Built pages (`vite preview`) on an Apple M5 in headless Chrome, 1600 × 1000, uncapped, each page in a browser of its own and the pages taking turns while the others wait paused. Other work loaded the computer. Over the standard benchmark's 24 views, three 1.5 s windows each, `main`'s new page took this much of the game's frame time (geometric mean of the views' ratios):
+
+| Device scale factor | WebGPU | WebGL 2 |
+| --- | --- | --- |
+| 1 | 1.18 | 1.27 |
+| 2 | 1.19 | 1.27 |
+
+**A sun map kept for what holds still.** Once the sun's camera had held for three frames, the casters that had not moved were drawn once into a map of their own, and each frame copied it and drew only what moves on top. The pictures matched `main`'s. It took up to about 90 draws from a frame, but not time:
+
+| Frame time against `main`'s new page | WebGPU | WebGL 2 |
+| --- | --- | --- |
+| 24 views, scale 1 / 2 | 1.06 / 0.98 | 1.04 / 1.07 |
+| The 12 views from above among them, scale 1 / 2 | 1.02 / 0.97 | 0.99 / 1.02 |
+| The 12 views in first person, scale 1 / 2 | 1.12 / 0.99 | 1.13 / 1.13 |
+| 8 views from above again, eight windows each, scale 1 | 1.01 | 0.99 |
+
+The likely reason is that copying the map and starting a second shadow pass cost about what the skipped draws saved. In first person the map is 4096 and holds few casters in some views, where WebGL 2 took up to half again as long.
+
+**Trimming Three's per-draw work** in a patched copy of `three.webgpu.js`: no per-draw-buffer blend calls where every output takes the material's blending, a number in place of a string as the key of a uniform buffer binding, and the render object's dynamic cache key kept until its parts change. Over six views WebGL 2 took 1.01 of the unpatched page's frame time (ten windows each), and WebGPU stood where it was (six windows). Chrome's profiler shows Three's script spread over many small functions (`_renderObjectDirect`, `project`, `RenderObjects.get`, the bindings update, `needsRefresh`), with no one of them large.
+
+**Render bundles,** which Three 0.187 records on WebGPU alone. The baked scenery, a `BundleGroup` a chunk (33 meshes), took 1.01–1.09 of `main`'s frame time over four views. Every opaque mesh in cells of 24 m (203 meshes) took 1.08 of it over six: a bundle is drawn whole, so what the view cannot see is updated and drawn too, and Three still runs each object's updates when it replays one. A bundle also kept the shadow map's old texture after the map changed size, and WebGPU refused those frames.
+
+The new page's frame-locked pictures differ a little from one run of `main` to another, so compare a change with several runs.
 
 ### Fewer draws and passes for the new renderer (2026-12-15)
 
