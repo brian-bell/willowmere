@@ -1,4 +1,5 @@
 import * as T from "three";
+import { batchPieces } from "./batched.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glslShading } from "./scenery-shading.js";
 
@@ -259,25 +260,11 @@ export function createReedBuilder(
   // left out of the views and shadows that miss it.
   function build(geometries, slot) {
     if (!geometries.length) return;
-    let vertices = 0,
-      indices = 0;
-    for (const geometry of geometries) {
-      vertices += geometry.attributes.position.count;
-      indices += geometry.index.count;
-    }
-    const mesh = new T.BatchedMesh(geometries.length, vertices, indices, slot ? headMaterial : foliageMaterial);
-    for (const geometry of geometries) {
-      mesh.addInstance(mesh.addGeometry(geometry));
-      geometry.dispose();
-    }
-    // Nothing here is see-through, so the order they draw in does not show.
-    mesh.sortObjects = false;
-    mesh.computeBoundingSphere();
+    const mesh = batchPieces(T, geometries, slot ? headMaterial : foliageMaterial);
     mesh.name = slot ? "Cattail heads" : "Reed leaves and stems";
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     mesh.customDepthMaterial = depthMaterial;
-    mesh.matrixAutoUpdate = false;
     group.add(mesh);
   }
 

@@ -1,6 +1,7 @@
 import * as T from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createPaper } from "./paper.js";
+import { batchPieces } from "./batched.js";
 import { glslShading } from "./scenery-shading.js";
 
 const TAU = Math.PI * 2;
@@ -730,14 +731,19 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
     });
   }
 
-  function batch(parts, material, name) {
+  // Every tree's wood, and its hollows, each as one mesh over all the trees.
+  const wood = [],
+    hollows = [];
+  function collect(parts, list) {
     const geometry = mergeGeometries(parts, false);
     for (const part of parts) part.dispose();
-    if (!geometry) return;
-    const mesh = new T.Mesh(geometry, material);
+    return geometry ? list.push(geometry) - 1 : -1;
+  }
+  function batch(geometries, material, name) {
+    if (!geometries.length) return;
+    const mesh = batchPieces(T, geometries, material);
     mesh.name = name;
     mesh.castShadow = mesh.receiveShadow = true;
-    mesh.matrixAutoUpdate = false;
     group.add(mesh);
     return mesh;
   }
@@ -775,20 +781,13 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
     return mesh;
   }
   const litterMaterial = stillLeaf.clone();
+  const hollowsShown = [];
   for (const specimen of specimens) {
-    if (specimen.wood.length)
-      batch(
-        specimen.wood,
-        woodMaterial,
-        "Fluted bark, roots and branching twigs",
-      );
-    const details = specimen.details.length
-      ? batch(
-          specimen.details,
-          detailMaterial,
-          "Tree hollows, moss and woodland details",
-        )
-      : null;
+    if (specimen.wood.length) collect(specimen.wood, wood);
+    const piece = specimen.details.length ? collect(specimen.details, hollows) : -1;
+    hollowsShown.push(
+      piece < 0 ? null : { set visible(shown) { hollowMesh.setVisibleAt(piece, shown); } },
+    );
     const mesh = instances(
       specimen.leaves,
       leafMaterial,
@@ -808,12 +807,14 @@ export function createTrees(placements, groundHeight = () => 0, shading = glslSh
       coarse: coarseBlade,
       crown: specimen.crown,
       // Small things at the tree's foot, hidden along with the leaves.
-      underneath: [details, litter].filter(Boolean),
+      underneath: [hollowsShown[lods.length], litter].filter(Boolean),
       center: canopyBounds[lods.length].getCenter(new T.Vector3()),
       far: 0.5,
       level: 0,
     });
   }
+  batch(wood, woodMaterial, "Fluted bark, roots and branching twigs");
+  const hollowMesh = batch(hollows, detailMaterial, "Tree hollows, moss and woodland details");
   for (const geometry of [
     ringGeometry,
     scarGeometry,
