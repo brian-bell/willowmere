@@ -18,15 +18,19 @@ test("character batches retain detailed geometry and moving joints", { tag: "@lo
     meshes++;
     triangles += object.geometry.index.count / 3;
   });
-  expect(meshes).toBeLessThan(165);
+  // Each figure is skinned: two or three meshes and a contact shadow, where
+  // every joint drew its own before (149 meshes).
+  expect(meshes).toBeLessThan(40);
   // Batching reduces submissions, not the character models' detail.
   expect(triangles).toBeGreaterThan(65000);
   expect(triangles).toBeLessThan(80000);
   scene.updateMatrixWorld(true);
-  const parts = [];
+  // The joints are the skeleton's bones, and the walk poses them.
+  const joints = new Set();
   life.player.traverse((object) => {
-    if (object.isMesh) parts.push([object, object.matrixWorld.clone()]);
+    if (object.isSkinnedMesh) for (const bone of object.skeleton.bones) joints.add(bone);
   });
+  const parts = [...joints].map((joint) => [joint, joint.matrixWorld.clone()]);
   life.setPlayerMotion(3, 0);
   for (let i = 0; i < 20; i++) life.update(1 / 60, i / 60, true);
   scene.updateMatrixWorld(true);

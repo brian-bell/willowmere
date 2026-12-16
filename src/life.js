@@ -1,5 +1,6 @@
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createCat } from "./cats.js";
+import { PosedSkeleton } from "./posed-skeleton.js";
 import { glslShading } from "./scenery-shading.js";
 import { animatePerson, coarseShape, createPeople } from "./people/index.js";
 
@@ -25,7 +26,7 @@ export function createLife(
   };
   let casters = null,
     castsShadows = true;
-  // The plain colours batchParts may bake into vertex colours.
+  // The plain colours skinParts may bake into vertex colours.
   const palette = new Set();
   const materials = new Map();
   const mat = (color, roughness = 0.86) => {
@@ -307,13 +308,20 @@ export function createLife(
   m(pipHat, "cylinder", 0xe3c27a, 0, 0, 0, 0.2, 0.018, 0.2);
   m(pipHat, "cylinder", 0xe8c983, 0, 0.055, 0, 0.12, 0.1, 0.12);
   m(pipHat, "cylinder", 0xb5584a, 0, 0.03, 0, 0.123, 0.032, 0.123);
+  // Shown or hidden as well as drawn or not: its parts draw with Pip's.
+  function setPipHat(on) {
+    pipHat.visible = on;
+    pipHat.scale.setScalar(on ? 1 : 0);
+  }
 
   const leash = new THREE.Group();
   leash.name = "Lily and Pip leash";
   addFigure(leash);
   const leashGeometry = new THREE.CylinderGeometry(0.019, 0.019, 1, 6);
+  // Each length of the leash is a joint, which update() lays between its ends.
   for (let i = 0; i < 12; i++) {
-    const segment = new THREE.Mesh(leashGeometry, mat(0x735671));
+    const segment = new THREE.Object3D();
+    segment.add(new THREE.Mesh(leashGeometry, mat(0x735671)));
     leash.add(segment);
   }
   const route = new THREE.CatmullRomCurve3(
@@ -542,58 +550,142 @@ export function createLife(
   const motes = shading.points(moteGeometry, moteMaterial);
   scene.add(motes);
 
-  // Bake only rigid siblings from our plain-color palette. The groups remain
-  // independent joints, so gait, ears, tails, scarf and leash anchors still move.
-  const batchMaterials = new Map();
-  function batchParts(group) {
-    const batches = new Map();
-    for (const child of [...group.children]) {
-      if (child.isGroup) batchParts(child);
-      if (!child.isMesh || !palette.has(child.material)) continue;
-      child.updateMatrix();
-      child.matrixAutoUpdate = false;
-      const key = `${child.material.roughness}/${child.castShadow}/${child.receiveShadow}`;
-      if (!batches.has(key)) batches.set(key, []);
-      batches.get(key).push(child);
+  // Three builds a skinned shader for its skeleton's number of bones, so a
+  // figure with a number of its own would have shaders of its own, and the one
+  // for its reflection is made only once it is first reflected, within that
+  // frame. Every skeleton here has the same number, the spare bones standing
+  // still, so that all the figures share one shader per finish.
+  const SKELETON_BONES = 24;
+
+  // Each joint that holds parts is a bone of one skeleton per figure, and its
+  // parts bind rigidly to it, as the deer's and the school children's do. The
+  // renderer pays about the same for each draw whatever it holds, and more for
+  // one that moved, so a figure draws once per finish and shadow role instead
+  // of once per joint. The joints stay where they were, so gait, ears, tails,
+  // blinks and the leash's anchors still move. The meshes go under `holder`,
+  // and hide with it; `sphere`, in the holder's frame, is what culling tests,
+  // and by default the parts' own grown by `reach` for the joints' swing.
+  const skinMaterials = new Map(),
+    toHolder = new THREE.Matrix4(),
+    toPart = new THREE.Matrix4();
+  function skinParts(roots, holder, { take = (mesh) => palette.has(mesh.material), sphere = null, reach = 0.15 } = {}) {
+    holder.updateWorldMatrix(true, false);
+    for (const root of roots) root.updateWorldMatrix(true, true);
+    const meshes = [];
+    for (const root of roots)
+      root.traverse((o) => o.isMesh && !o.isSkinnedMesh && take(o) && meshes.push(o));
+    const bones = [...new Set(meshes.map((mesh) => mesh.parent))],
+      boneIndex = new Map(bones.map((bone, i) => [bone, i])),
+      finishes = new Map();
+    toHolder.copy(holder.matrixWorld).invert();
+    for (const mesh of meshes) {
+      const { material } = mesh,
+        key = [material.roughness, material.metalness, material.side, mesh.castShadow, mesh.receiveShadow].join("/");
+      toPart.multiplyMatrices(toHolder, mesh.matrixWorld);
+      const part = new THREE.BufferGeometry().copy(mesh.geometry).applyMatrix4(toPart),
+        count = part.attributes.position.count;
+      if (!part.index) part.setIndex([...Array(count).keys()]);
+      // A mirrored part would turn inside out once baked: wind it back.
+      if (toPart.determinant() < 0) {
+        const index = part.index.array;
+        for (let i = 0; i < index.length; i += 3) [index[i + 1], index[i + 2]] = [index[i + 2], index[i + 1]];
+      }
+      const colors = new Float32Array(count * 3),
+        skinIndex = new Uint16Array(count * 4),
+        skinWeight = new Float32Array(count * 4),
+        { r, g, b } = material.color,
+        tone = part.attributes.tone,
+        bone = boneIndex.get(mesh.parent);
+      for (let i = 0; i < count; i++) {
+        const k = tone ? tone.getX(i) : 1;
+        colors[i * 3] = r * k;
+        colors[i * 3 + 1] = g * k;
+        colors[i * 3 + 2] = b * k;
+        skinIndex[i * 4] = bone;
+        skinWeight[i * 4] = 1;
+      }
+      for (const name of Object.keys(part.attributes))
+        if (name !== "position" && name !== "normal") part.deleteAttribute(name);
+      part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
+      part.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(skinIndex, 4));
+      part.setAttribute("skinWeight", new THREE.BufferAttribute(skinWeight, 4));
+      if (!finishes.has(key)) finishes.set(key, { source: mesh, parts: [] });
+      finishes.get(key).parts.push(part);
     }
-    for (const [key, meshes] of batches) {
-      if (meshes.length < 2) continue;
-      if (!batchMaterials.has(key)) {
-        const material = meshes[0].material.clone();
+    const joints = [...bones];
+    while (joints.length % SKELETON_BONES) joints.push(new THREE.Bone());
+    const skeleton = new PosedSkeleton(joints);
+    for (const [key, { source, parts }] of finishes) {
+      if (!skinMaterials.has(key)) {
+        const material = source.material.clone();
         material.color.set(0xffffff);
         material.vertexColors = true;
-        batchMaterials.set(key, material);
+        skinMaterials.set(key, material);
       }
-      const parts = meshes.map((mesh) => {
-        const part = new THREE.BufferGeometry()
-          .copy(mesh.geometry)
-          .applyMatrix4(mesh.matrix);
-        const colors = new Float32Array(part.attributes.position.count * 3);
-        const { r, g, b } = mesh.material.color,
-          tone = part.attributes.tone;
-        for (let i = 0; i < colors.length; i += 3) {
-          const k = tone ? tone.getX(i / 3) : 1;
-          colors[i] = r * k;
-          colors[i + 1] = g * k;
-          colors[i + 2] = b * k;
-        }
-        part.setAttribute("color", new THREE.BufferAttribute(colors, 3));
-        part.deleteAttribute("tone");
-        part.deleteAttribute("uv");
-        return part;
-      });
       const geometry = mergeGeometries(parts);
       parts.forEach((part) => part.dispose());
-      const mesh = new THREE.Mesh(geometry, batchMaterials.get(key));
-      mesh.castShadow = meshes[0].castShadow;
-      mesh.receiveShadow = meshes[0].receiveShadow;
-      mesh.matrixAutoUpdate = false;
-      meshes.forEach((part) => part.removeFromParent());
-      group.add(mesh);
+      const mesh = new THREE.SkinnedMesh(geometry, skinMaterials.get(key));
+      mesh.name = `${roots[0].name || holder.name} (skinned)`;
+      mesh.castShadow = source.castShadow;
+      mesh.receiveShadow = source.receiveShadow;
+      holder.add(mesh);
+      mesh.bind(skeleton);
+      geometry.computeBoundingSphere();
+      mesh.boundingSphere = (sphere ?? geometry.boundingSphere).clone();
+      if (!sphere) mesh.boundingSphere.radius += reach;
     }
+    for (const mesh of meshes) mesh.removeFromParent();
   }
-  for (const root of [player, girl.root, puppy, ...cats.map((cat) => cat.root)])
-    batchParts(root);
+  // A sphere round `points` (x, z pairs) from the ground under them to
+  // `height` above it, grown by `pad`.
+  function pathSphere(points, height, pad) {
+    const box = new THREE.Box3(),
+      point = new THREE.Vector3();
+    for (const [x, z] of points) {
+      const ground = groundHeight(x, z);
+      box.expandByPoint(point.set(x, ground, z));
+      box.expandByPoint(point.set(x, ground + height, z));
+    }
+    return box.expandByScalar(pad).getBoundingSphere(new THREE.Sphere());
+  }
+  const lap = (n, at) => Array.from({ length: n }, (_, i) => at((i / n) * Math.PI * 2));
+  skinParts([traveler.body], traveler.body);
+  skinParts([girl.body], girl.body);
+  // The hat binds where it sits, then hides by shrinking its joint to nothing.
+  skinParts([puppyBody], puppyBody);
+  setPipHat(false);
+  for (const cat of cats) skinParts([cat.body], cat.body);
+  // The leash, butterflies and birds draw from holders that stay put, round
+  // the ground they cover.
+  const leashCord = new THREE.Group();
+  leashCord.name = "Lily and Pip leash cord";
+  addFigure(leashCord);
+  skinParts([leash], leashCord, {
+    sphere: pathSphere(lap(24, (a) => [6.3 + Math.cos(a) * 1.4, 3 + Math.sin(a) * 0.65]), 1, 1.1),
+  });
+  const flutter = new THREE.Group();
+  flutter.name = "Butterflies";
+  addFigure(flutter);
+  skinParts(
+    butterflies.map(({ root }) => root),
+    flutter,
+    {
+      take: () => true,
+      sphere: pathSphere(
+        butterflyLocations.flatMap(([x, z]) => lap(16, (a) => [x + Math.sin(a) * 0.9, z + Math.cos(a) * 0.65])),
+        1.25,
+        0.35,
+      ),
+    },
+  );
+  const flock = new THREE.Group();
+  flock.name = "Birds";
+  addFigure(flock);
+  skinParts(
+    birds.map(({ root }) => root),
+    flock,
+    { sphere: pathSphere(lap(64, (a) => [Math.cos(a) * 14, Math.sin(a) * 9 - 1]), 6.95, 0.5) },
+  );
 
   let velocityX = 0,
     velocityZ = 0,
@@ -789,7 +881,7 @@ export function createLife(
   /** Cuts a resident's far copy from its parts, then merges them. */
   function finishResident(npc) {
     farFigures.push(farFigure(npc.figure));
-    batchParts(npc.group);
+    skinParts([npc.figure.body], npc.figure.body);
   }
   residents.forEach(finishResident);
   const npcs = [
@@ -849,8 +941,6 @@ export function createLife(
       for (const mesh of casters.meshes) mesh.castShadow = on;
     },
     /** Shows or hides Pip's straw hat. */
-    setPipHat(on) {
-      pipHat.visible = on;
-    },
+    setPipHat,
   };
 }
