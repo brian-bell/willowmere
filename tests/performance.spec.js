@@ -71,6 +71,8 @@ test("flower instances share bounded resources and grow independently", { tag: "
   };
   expect(height(0) / height(1)).toBeCloseTo(1.35 / 0.7);
   expect(height(0)).toBeGreaterThan(0.7);
+  // The last one planted, past the first capacity, draws at full size.
+  expect(height(99)).toBeCloseTo(height(1) / 0.7);
   for (const mesh of meshes())
     expect(mesh.geometry.attributes.position.array.every(Number.isFinite)).toBe(
       true,
