@@ -258,9 +258,9 @@ test("the new page's scenery is the game's, object for object", async ({ page })
   const next = await print();
   await openStill(page, "game");
   const game = await print();
-  // About 200 objects once the village's draws were merged; an empty list
+  // 299 objects once the ground's contact shadows drew as one; an empty list
   // would equal another.
-  expect(game.length).toBeGreaterThan(150);
+  expect(game.length).toBeGreaterThan(250);
   expect(next).toEqual(game);
 });
 
@@ -271,7 +271,7 @@ test("the whole map, the regions' included, draws through the new page's own mat
   expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toEqual([]);
   await openStill(page, "game");
   // The game's own reeds in the marsh sway by a hook, so the list above could hold them.
-  expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toContain("Cattail heads · Marsh reeds");
+  expect(await page.evaluate(() => window.__willowmere.getShaderHooks())).toContain("Cattail heads · 0:6");
 });
 
 test("the sun's map is drawn again only when something in it may have changed", async ({ page }) => {
@@ -322,7 +322,7 @@ test("what stands behind the eye sits the sun's map out", async ({ page }) => {
     overTheVillage = await casters(Math.PI / 2);
   // The map covers the same ground around the eye either way.
   expect(outward).toBeGreaterThan(0);
-  expect(outward).toBeLessThan(overTheVillage / 2);
+  expect(outward).toBeLessThan(overTheVillage / 3);
 });
 
 // The reeds on the bank, clear of the flowing river, and the grass below the

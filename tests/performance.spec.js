@@ -722,7 +722,7 @@ testOnEach("zoomed out to the cap, the overview drops small detail and keeps the
   await zoomTo("#zoom-out", 39);
   const far = await sample();
   expect(far.everyReflection).toBe(true);
-  expect(far.small).toBeGreaterThan(25);
+  expect(far.small).toBeGreaterThan(30);
   expect(far.smallShown).toBe(0);
   // The village zoomed out as far as it went before the map grew counted
   // up to 1,104 draws and 2.41M triangles. With the regions around it, this

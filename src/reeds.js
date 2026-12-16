@@ -1,5 +1,4 @@
 import * as T from "three";
-import { batchPieces } from "./batched.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { glslShading } from "./scenery-shading.js";
 
@@ -40,21 +39,19 @@ export function createReeds(placements, bedHeight, shading = glslShading) {
 /**
  * Reeds built a plant at a time, for a builder that streams them in slices:
  * `add(placement)` grows one plant, `merge(deadline)` batches what was added
- * a batch at a time until performance.now() passes `deadline`, then puts the
- * batches into one mesh per material in the group, and returns true once that
- * is done. `detail` sets the
+ * into the group's meshes, a batch at a time until performance.now() passes
+ * `deadline`, and returns true once every batch is merged. `detail` sets the
  * segments along each blade, around and along each stem, and round each
  * seed head: the village's reeds, seen close, keep the defaults. `cell`, in
  * metres, batches the plants by square instead of the village's bands.
- * `shading` makes them sway (src/scenery-shading.js). `name` names the group
- * and ends each mesh's name.
+ * `shading` makes them sway (src/scenery-shading.js).
  */
 export function createReedBuilder(
   bedHeight,
-  { name = "Riverbank reeds", blade = 16, stem = [9, 6], head = 10, cell = null, shading = glslShading } = {},
+  { blade = 16, stem = [9, 6], head = 10, cell = null, shading = glslShading } = {},
 ) {
   const group = new T.Group();
-  group.name = name;
+  group.name = "Riverbank reeds";
   group.userData.dynamic = true;
   const time = { value: 0 },
     grain = seedTexture();
@@ -225,10 +222,7 @@ export function createReedBuilder(
     finish(tip, () => straw);
   }
 
-  const merged = new Set(),
-    // Foliage and seed heads: each batch's merged geometry, until all are in.
-    slots = [[], []];
-  let built = false;
+  const merged = new Set();
   function merge(deadline = Infinity) {
     let worked = false;
     for (const [key, parts] of batches) {
@@ -236,16 +230,11 @@ export function createReedBuilder(
       if (worked && performance.now() > deadline) return false;
       worked = true;
       merged.add(key);
-      mergeBatch(parts);
-    }
-    if (!built) {
-      if (worked && performance.now() > deadline) return false;
-      built = true;
-      slots.forEach(build);
+      mergeBatch(key, parts);
     }
     return true;
   }
-  function mergeBatch(parts) {
+  function mergeBatch(key, parts) {
     for (let i = 0; i < parts.length; i++) {
       if (!parts[i].length) continue;
       const geometry = mergeGeometries(parts[i]);
@@ -254,17 +243,14 @@ export function createReedBuilder(
       geometry.boundingBox.expandByScalar(0.25);
       geometry.computeBoundingSphere();
       geometry.boundingSphere.radius += 0.25;
-      slots[i].push(geometry);
+      const mesh = new T.Mesh(geometry, i ? headMaterial : foliageMaterial);
+      mesh.name = `${i ? "Cattail heads" : "Reed leaves and stems"} · ${key}`;
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      mesh.customDepthMaterial = depthMaterial;
+      mesh.matrixAutoUpdate = false;
+      group.add(mesh);
     }
-  }
-  function build(geometries, slot) {
-    if (!geometries.length) return;
-    const mesh = batchPieces(geometries, slot ? headMaterial : foliageMaterial);
-    mesh.name = `${slot ? "Cattail heads" : "Reed leaves and stems"} · ${name}`;
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    mesh.customDepthMaterial = depthMaterial;
-    group.add(mesh);
   }
 
   return {

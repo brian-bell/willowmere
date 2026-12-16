@@ -150,34 +150,19 @@ test("distant trees can be culled independently while sharing materials", async 
     const visible = trees.group.children.filter((mesh) =>
       frustum.intersectsObject(mesh),
     );
-    // Both trees' wood is one batch, which draws the pieces the view meets.
-    const wood = trees.group.children.find((mesh) => mesh.isBatchedMesh),
-      renderer = new T.WebGLRenderer(),
-      alone = new T.Scene(),
-      count = trees.group.children.length;
-    const nearTriangles = wood.getGeometryRangeAt(0).count / 3;
-    alone.add(wood);
-    renderer.render(alone, camera);
-    const woodTriangles = renderer.info.render.triangles;
-    trees.group.add(wood);
-    renderer.dispose();
     const leaves = trees.group.children.filter(
       (mesh) => mesh.name === "Living folded leaves",
     );
     return {
-      batches: count,
+      batches: trees.group.children.length,
       visible: visible.length,
-      woodTriangles,
-      nearTriangles,
       sharedLeaves: leaves[0].material === leaves[1].material,
       sharedShadows:
         leaves[0].customDepthMaterial === leaves[1].customDepthMaterial,
     };
   });
-  // Leaves and litter for each tree, then all the wood and all the hollows.
-  expect(result.batches).toBe(6);
+  expect(result.batches).toBe(8);
   expect(result.visible).toBe(4);
-  expect(result.woodTriangles).toBe(result.nearTriangles);
   expect(result.sharedLeaves && result.sharedShadows).toBe(true);
 });
 

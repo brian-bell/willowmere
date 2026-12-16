@@ -1,6 +1,5 @@
 import { test, expect } from "@playwright/test";
 import * as THREE from "three";
-import { batchPieces } from "../src/batched.js";
 import { createFlowerFactory } from "../src/flowers.js";
 
 // Intent: merging the village's draws keeps every picture as it is.
@@ -36,24 +35,4 @@ test("bouquets draw where they stand, at their size, until gathered", { tag: "@l
   make.sync();
   const left = [[-4, 0.7, 5]];
   expect(drawn(scene)).toEqual([left, left, left]);
-});
-
-test("a batch draws every piece's triangles, and hides a piece by its place in the list", { tag: "@logic" }, () => {
-  // Merged tree and bank parts arrive non-indexed, reeds indexed.
-  const pieces = [new THREE.BoxGeometry(1, 1, 1).toNonIndexed(), new THREE.BoxGeometry(2, 2, 2).translate(10, 0, 0)];
-  const mesh = batchPieces(pieces, new THREE.MeshStandardMaterial());
-  const corner = new THREE.Vector3();
-  const reach = (piece) => {
-    const { start, count } = mesh.getGeometryRangeAt(piece);
-    let furthest = 0;
-    for (let i = start; i < start + count; i++)
-      furthest = Math.max(furthest, corner.fromBufferAttribute(mesh.geometry.attributes.position, mesh.geometry.index.getX(i)).x);
-    return [count, furthest];
-  };
-  expect([reach(0), reach(1)]).toEqual([
-    [36, 0.5],
-    [36, 11],
-  ]);
-  mesh.setVisibleAt(1, false);
-  expect([mesh.getVisibleAt(0), mesh.getVisibleAt(1)]).toEqual([true, false]);
 });

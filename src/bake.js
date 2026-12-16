@@ -43,7 +43,7 @@ export function createChunks(T) {
   }
   const center = new T.Vector3();
   const chunkOf = (node) => {
-    if (node.isInstancedMesh || node.isBatchedMesh) {
+    if (node.isInstancedMesh) {
       node.computeBoundingSphere();
       center.copy(node.boundingSphere.center);
     } else {
@@ -314,7 +314,7 @@ export function createDetail(chunks, fieldGround, casterRoots = []) {
     ],
     detailParts = [];
   function addDetail(mesh, field = false, far = FAR_HIDDEN.some((name) => mesh.name.startsWith(name))) {
-    const sphere = (mesh.boundingSphere ?? mesh.geometry.boundingSphere)
+    const sphere = (mesh.isInstancedMesh ? mesh.boundingSphere : mesh.geometry.boundingSphere)
       .clone()
       .applyMatrix4(mesh.matrixWorld);
     detailParts.push({ mesh, sphere, field, far });
