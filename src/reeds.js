@@ -39,8 +39,9 @@ export function createReeds(placements, bedHeight, shading = glslShading) {
 /**
  * Reeds built a plant at a time, for a builder that streams them in slices:
  * `add(placement)` grows one plant, `merge(deadline)` batches what was added
- * into the group's meshes, a batch at a time until performance.now() passes
- * `deadline`, and returns true once every batch is merged. `detail` sets the
+ * a batch at a time until performance.now() passes `deadline`, then puts the
+ * batches into one mesh per material in the group, and returns true once that
+ * is done. `detail` sets the
  * segments along each blade, around and along each stem, and round each
  * seed head: the village's reeds, seen close, keep the defaults. `cell`, in
  * metres, batches the plants by square instead of the village's bands.
@@ -222,7 +223,10 @@ export function createReedBuilder(
     finish(tip, () => straw);
   }
 
-  const merged = new Set();
+  const merged = new Set(),
+    // Foliage and seed heads: each batch's merged geometry, until all are in.
+    slots = [[], []];
+  let built = false;
   function merge(deadline = Infinity) {
     let worked = false;
     for (const [key, parts] of batches) {
@@ -230,11 +234,16 @@ export function createReedBuilder(
       if (worked && performance.now() > deadline) return false;
       worked = true;
       merged.add(key);
-      mergeBatch(key, parts);
+      mergeBatch(parts);
+    }
+    if (!built) {
+      if (worked && performance.now() > deadline) return false;
+      built = true;
+      slots.forEach(build);
     }
     return true;
   }
-  function mergeBatch(key, parts) {
+  function mergeBatch(parts) {
     for (let i = 0; i < parts.length; i++) {
       if (!parts[i].length) continue;
       const geometry = mergeGeometries(parts[i]);
@@ -243,14 +252,33 @@ export function createReedBuilder(
       geometry.boundingBox.expandByScalar(0.25);
       geometry.computeBoundingSphere();
       geometry.boundingSphere.radius += 0.25;
-      const mesh = new T.Mesh(geometry, i ? headMaterial : foliageMaterial);
-      mesh.name = `${i ? "Cattail heads" : "Reed leaves and stems"} · ${key}`;
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.customDepthMaterial = depthMaterial;
-      mesh.matrixAutoUpdate = false;
-      group.add(mesh);
+      slots[i].push(geometry);
     }
+  }
+  // One draw call's state for every batch of a material, and each batch still
+  // left out of the views and shadows that miss it.
+  function build(geometries, slot) {
+    if (!geometries.length) return;
+    let vertices = 0,
+      indices = 0;
+    for (const geometry of geometries) {
+      vertices += geometry.attributes.position.count;
+      indices += geometry.index.count;
+    }
+    const mesh = new T.BatchedMesh(geometries.length, vertices, indices, slot ? headMaterial : foliageMaterial);
+    for (const geometry of geometries) {
+      mesh.addInstance(mesh.addGeometry(geometry));
+      geometry.dispose();
+    }
+    // Nothing here is see-through, so the order they draw in does not show.
+    mesh.sortObjects = false;
+    mesh.computeBoundingSphere();
+    mesh.name = slot ? "Cattail heads" : "Reed leaves and stems";
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.customDepthMaterial = depthMaterial;
+    mesh.matrixAutoUpdate = false;
+    group.add(mesh);
   }
 
   return {

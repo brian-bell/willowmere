@@ -43,7 +43,7 @@ export function createChunks(T) {
   }
   const center = new T.Vector3();
   const chunkOf = (node) => {
-    if (node.isInstancedMesh) {
+    if (node.isInstancedMesh || node.isBatchedMesh) {
       node.computeBoundingSphere();
       center.copy(node.boundingSphere.center);
     } else {
