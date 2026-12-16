@@ -179,6 +179,7 @@ export function createVillageKit(T, scene, { water, shading, colliders, interact
   }
   return {
     mergeByMaterial,
+    sphereG,
     T, scene, water, shading, colliders, interactables, animate, animated,
     get seed() {
       return seed;

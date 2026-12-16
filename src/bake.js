@@ -212,7 +212,8 @@ export function bakeScenery(T, scene, { chunkAt, chunkOf }, { skip, selfCulled }
       glowMaterials.add(node.material);
     }
     if (node.isInstancedMesh) {
-      instanced.push(node);
+      // A few instances that move are not worth a draw per chunk.
+      if (!node.userData.whole) instanced.push(node);
       return;
     }
     if (

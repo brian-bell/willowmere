@@ -34,6 +34,7 @@ export function buildBuildings(kit, { contact }) {
     beam,
     cyl,
     orb,
+    sphereG,
     animate,
     mergeByMaterial,
     colliders,
@@ -42,6 +43,53 @@ export function buildBuildings(kit, { contact }) {
     roofRust,
   } = kit;
   const roofVariants = new Map();
+  const chimneys = [];
+  // Each chimney's four puffs thin as they rise; one instanced draw per height
+  // serves every chimney.
+  function chimneySmoke() {
+    const puffs = [0, 1, 2, 3].map((i) => {
+      const mesh = new T.InstancedMesh(
+        sphereG,
+        new T.MeshStandardMaterial({
+          color: "#d4d3be",
+          transparent: true,
+          opacity: 0.17 - i * 0.022,
+          depthWrite: false,
+        }),
+        chimneys.length,
+      );
+      mesh.name = "Chimney smoke";
+      mesh.userData.whole = true;
+      mesh.castShadow = mesh.receiveShadow = true;
+      scene.add(mesh);
+      return mesh;
+    });
+    const at = new T.Vector3(),
+      size = new T.Vector3(),
+      still = new T.Quaternion(),
+      placed = new T.Matrix4();
+    chimneys.forEach(([x, y, z], chimney) => {
+      const drift = (t) => {
+        puffs.forEach((mesh, i) => {
+          at.set(
+            x + i * 0.12 + (t === null ? 0 : Math.sin(t * 0.45 + i) * 0.14),
+            y + 1.35 + i * 0.47 + (t === null ? 0 : Math.sin(t * 0.6 + i) * 0.09),
+            z,
+          );
+          size.set(0.26 + i * 0.12, 0.4 + i * 0.12, 0.26 + i * 0.12);
+          mesh.setMatrixAt(chimney, placed.compose(at, still, size));
+          mesh.instanceMatrix.needsUpdate = true;
+        });
+      };
+      drift(null);
+      animate(x, z, (dt, t) => drift(t));
+    });
+    for (const mesh of puffs) {
+      mesh.computeBoundingSphere();
+      // Room for the drift.
+      mesh.boundingSphere.radius += 0.2;
+    }
+  }
   function roof(x, z, w, d, base, height, ma, p) {
     if (ma === ivory) {
       const shape = new T.Shape();
@@ -317,26 +365,7 @@ export function buildBuildings(kit, { contact }) {
       );
     }
     box(stone, cx, cy + 0.93, cz, 0.83, 0.15, 0.79, p);
-    for (let i = 0; i < 4; i++) {
-      const puff = orb(
-        new T.MeshStandardMaterial({
-          color: "#d4d3be",
-          transparent: true,
-          opacity: 0.17 - i * 0.022,
-          depthWrite: false,
-        }),
-        x + cx + i * 0.12,
-        cy + 1.35 + i * 0.47,
-        z + cz,
-        0.26 + i * 0.12,
-        0.4 + i * 0.12,
-        0.26 + i * 0.12,
-      );
-      animate(x + cx, z + cz, (dt, t) => {
-        puff.position.x = x + cx + i * 0.12 + Math.sin(t * 0.45 + i) * 0.14;
-        puff.position.y = cy + 1.35 + i * 0.47 + Math.sin(t * 0.6 + i) * 0.09;
-      });
-    }
+    chimneys.push([x + cx, cy, z + cz]);
     const dz = d / 2 + 0.13;
     box(darkWood, 0, 1.25, dz, 0.97, 1.8, 0.1, p);
     box(wood, 0, 1.22, dz + 0.075, 0.79, 1.64, 0.08, p);
@@ -438,6 +467,7 @@ export function buildBuildings(kit, { contact }) {
   }
   for (const { x, z, w, d, h, roof: r, sign, id } of HOUSES)
     house(x, z, w, d, h, r === "blue" ? roofBlue : roofRust, sign, id);
+  chimneySmoke();
   // Bakery's flour store has a lower shed roof and working delivery hatch.
   box(stone, 4.33, 0.18, -8.2, 1.6, 0.3, 3.15);
   box(ivory, 4.3, 1.13, -8.2, 1.6, 1.85, 3.1);
