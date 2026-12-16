@@ -141,7 +141,8 @@ export function createRoomPicture(renderer, camera) {
 
 // Three's PMREMGenerator draws the room's surroundings with whatever outputs
 // the renderer has, and a compile of the village leaves the scene's set while
-// it waits (src/render/whole.js): into a cube without them, its shaders failed.
+// it waits (src/render/whole.js). Drawn into a cube, which has no texture of
+// theirs, they make shaders that write nothing.
 function surroundings(renderer) {
   const outputs = renderer.getMRT();
   renderer.setMRT(null);
