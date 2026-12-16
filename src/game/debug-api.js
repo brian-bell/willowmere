@@ -167,7 +167,7 @@ export function createDebugApi(g) {
         glow: chunk.glow.size,
         meshes: chunk.meshes.map((mesh) => {
           sphere
-            .copy(mesh.isInstancedMesh ? mesh.boundingSphere : mesh.geometry.boundingSphere)
+            .copy(mesh.boundingSphere ?? mesh.geometry.boundingSphere)
             .applyMatrix4(mesh.matrixWorld);
           return {
             name: mesh.name,
