@@ -306,6 +306,23 @@ These tests assert rendering work and behaviour instead of a machine-dependent F
 
 Measurements recorded as each change landed, newest first, each against the `main` it was merged into. Several were taken while other benchmarks shared the GPU and say so; use them for the shape of each change and for its draw and triangle deltas, and use [Where the time goes](#where-the-time-goes-2026-10-30) for the combined baseline. Entries counted in the cloud container ran on SwiftShader, so they give draw calls and triangles but no timings.
 
+### Smoke, mill wheel and bouquets as fewer draws (2026-12-16)
+
+The chimney smoke is one instanced mesh per height, the mill wheel one mesh per material, and every bouquet's parts one instanced mesh per look. Averaged over 120 frame-locked frames at seven views, both pages draw about 60 fewer draws a frame (12%): 756 to 636 at the market in first person, 539 to 500 from above. The pictures match the previous revision within the differences between two runs of it.
+
+Frame time did not move by more than the run's noise. Production builds, all 24 views of the standard benchmark, every page open at once and sampled in turn, on an Apple M5 that other work also loaded. Each figure is the geometric mean of the page's frame time over the game's before this change:
+
+| | The game | WebGPU, before | WebGPU, after | WebGL 2, before | WebGL 2, after |
+| --- | --- | --- | --- | --- | --- |
+| Device scale 1 | 0.99 | 1.36 | 1.34 | 1.41 | 1.34 |
+| Device scale 2 | 1.00 | 1.24 | 1.26 | 1.35 | 1.36 |
+
+- **Not level.** The new page still takes about a quarter to a third longer than the game. It is at or under the game's time in at most 2 of the 24 views.
+- **The bakery.** Unchanged by this. Over three cycles of `node scripts/benchmark-interior.mjs`, on high WebGPU takes 1.14 (scale 1) and 1.08 (scale 2) of the game's frame time and WebGL 2 1.02 and 1.08; on balanced and performance both are at or under it.
+- **Batches that did not pay.** `THREE.BatchedMesh` for the reeds' squares and for the village trees' wood and hollows saved more draws but took about 12% more frame time on the game and 3 to 5% more on the new page, so neither is used.
+- **What remains.** The largest groups left are the baked scenery (about 80 draws over 25 materials; batching it across chunks gained nothing), the skinned figures, the tree leaves and the water with its jets. Most of the difference is Three's script for each draw and pass.
+- **Compare builds, not servers.** Development servers serving two copies of the same code differed by up to twofold in frame time here, so these numbers come from `vite build` and `vite preview`.
+
 ### Fewer draws and passes for the new renderer (2026-12-15)
 
 The new page spent its extra time in the script Three runs for each draw and each pass: uncapped, the page's script was busy through the whole of each frame. At the millpond, by Chrome's profiler, Three's own script took 1.6 ms of the game's frame and the browser's WebGL calls 1.4 ms more; on the new page Three's script took 2.5 ms on WebGPU and 3.1 ms on WebGL 2, for the same draws. A full-screen pass costs the new renderer tens of microseconds of script, the game's a few. So this change cuts draws and passes, on both pages where the code is shared:
