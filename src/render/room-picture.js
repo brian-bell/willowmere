@@ -97,7 +97,7 @@ export function createRoomPicture(
       colorAt = (at) => drawn.sample(at).rgb.mul(smooth.sample(at).r);
     }
     if (glowing) {
-      // Of the shaded picture, as the game's.
+      // The glow takes the picture after its contact shade, so the shade dims it too.
       const glow = softBloom(colorAt, ROOM_BLOOM);
       owned.push(glow);
       output = output.add(glow);

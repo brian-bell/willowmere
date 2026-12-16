@@ -1,12 +1,11 @@
-// The village's glow for WebGPURenderer, drawn as the game draws it
-// (src/bloom.js, src/bloom-shape.js): every pass at a quarter of the picture's
-// resolution or below. Three's own BloomNode starts at half resolution, which is
-// four times the pixels, and points one blur material at another texture
-// between passes, which makes its bindings anew every frame; here each pass has
-// a material of its own. Each pass costs this renderer tens of microseconds on
-// the CPU, many times what the game's does, and at these sizes far more than its
-// taps cost the GPU, so a level blurs both ways in one pass where the game's
-// takes two, across and then down, to the same sum.
+// The village's and the rooms' glow, in the shape src/bloom-shape.js gives it:
+// every pass at a quarter of the picture's resolution or below. Three's own
+// BloomNode starts at half resolution, which is four times the pixels, and
+// points one blur material at another texture between passes, which makes its
+// bindings anew every frame; here each pass has a material of its own. Each pass
+// costs the renderer tens of microseconds on the CPU, at these sizes far more
+// than its taps cost the GPU, so a level blurs both ways in one pass rather than
+// in two, across and then down, to the same sum.
 
 import {
   HalfFloatType,
