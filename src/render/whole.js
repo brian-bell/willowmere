@@ -32,22 +32,16 @@ function inTurn(renderer, compile) {
 
 /**
  * Compiles what draws each object of `scenePass`'s scene from `camera`, in view
- * or not, so that no frame stops to compile what it is the first to show. Three
- * takes its list of objects before its first wait, and whether there is depth
- * from the renderer, which has none, instead of the pass's target. Until the
- * last wait is over it leaves that target set, so a frame drawn meanwhile has to
- * set its own first.
+ * or not, so that no frame stops to compile what it is the first to show.
  */
 export const compileWhole = (renderer, scenePass, camera = scenePass.camera) =>
   inTurn(renderer, () => {
-    const { camera: shown, scene } = scenePass,
+    const { scene } = scenePass,
       restore = showWhole(scene);
     // A mirrored mesh takes a pipeline of its own, told by its matrix. The game
     // brings the matrices up to date itself, with each frame, so three does not.
     scene.updateMatrixWorld();
-    scenePass.camera = camera;
-    const compiled = takingDepth(renderer, () => scenePass.compileAsync(renderer));
-    scenePass.camera = shown;
+    const compiled = intoPass(renderer, scenePass, () => renderer.compileAsync(scene, camera));
     restore();
     return compiled;
   });
@@ -59,22 +53,37 @@ export const compileJoining = (renderer, scenePass, camera, objects) =>
       restore = objects.map(showWhole);
     // Children without a parent, so that nothing hears of them joining it.
     joining.children = objects;
-    const compiled = takingDepth(renderer, () => {
-      renderer.setRenderTarget(scenePass.renderTarget);
-      return renderer.compileAsync(joining, camera, scenePass.scene);
-    });
+    const compiled = intoPass(renderer, scenePass, () =>
+      renderer.compileAsync(joining, camera, scenePass.scene),
+    );
     for (const each of restore) each();
     return compiled;
   });
 
-function takingDepth(renderer, compile) {
+// Has `compile` start with what `scenePass` draws into, its outputs and depth,
+// which are part of each pipeline. Three takes them, and its list of objects,
+// before its first wait, so the renderer's own go back at once. Three sets the
+// pass's target and outputs again between its waits, though, and leaves them
+// set once done, so they go back then too. A frame drawn meanwhile sets none
+// first (village-picture.js), as does a room's surroundings (room-picture.js):
+// the scene's outputs, in a target without them, make a shader that writes
+// nothing.
+function intoPass(renderer, scenePass, compile) {
   const { depth } = renderer,
-    target = renderer.getRenderTarget();
+    target = renderer.getRenderTarget(),
+    outputs = renderer.getMRT();
+  // The renderer has no depth of its own; the pass's target has.
   renderer.depth = true;
+  renderer.setRenderTarget(scenePass.renderTarget);
+  renderer.setMRT(scenePass.getMRT());
   const compiled = compile();
   renderer.setRenderTarget(target);
+  renderer.setMRT(outputs);
   renderer.depth = depth;
-  return compiled;
+  return compiled.finally(() => {
+    renderer.setRenderTarget(target);
+    renderer.setMRT(outputs);
+  });
 }
 
 // Per backend, the pipeline maker it came with and whoever has its pipelines

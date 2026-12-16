@@ -144,8 +144,10 @@ export function createSky(T, sun) {
       sky.assign(mix(sky, nearColor, layer(elevation, near, edge)));
     });
 
-    // Break up gradient banding once the frame is quantized to 8 bits.
-    return vec4(sky.add(hash(screenCoordinate.xy).sub(0.5).div(255)), 1);
+    // Break up gradient banding once the frame is quantized to 8 bits. The
+    // alpha is a height, as for every opaque surface (src/render/pipeline.js),
+    // far above anything the water could show beneath it.
+    return vec4(sky.add(hash(screenCoordinate.xy).sub(0.5).div(255)), 1e4);
   });
 
   const material = new NodeMaterial();

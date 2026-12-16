@@ -11,21 +11,18 @@ import {
   UnsignedByteType,
 } from "three/webgpu";
 import { Fn, float, normalView, pass, rtt, textureSize, uv, vec2, vec4 } from "three/tsl";
-import { bloom } from "three/addons/tsl/display/BloomNode.js";
 import GTAONode from "three/addons/tsl/display/GTAONode.js";
+import { ROOM_BLOOM } from "../bloom-shape.js";
 import { createRoomEnvironment } from "../room-environment.js";
+import { softBloom } from "./bloom.js";
 import { backendOf } from "./renderer.js";
 import { tslRoomShading } from "./room-shading.js";
 import { rebindShadows } from "./shadows.js";
 import { compileWhole } from "./whole.js";
 
-// The live game's bloom (src/bloom.js) scales its levels by their own sum as
-// well as by its strength, and its blurs are narrower: this strength lights a
-// room as much as its 0.13 does.
-const BLOOM = { strength: 0.04, radius: 0.4, threshold: 1.3 },
-  // How far a thing shades what it meets, in metres: the reach that darkens the
-  // rooms as much, on the whole, as the live game's shade does.
-  REACH = 0.6;
+// How far a thing shades what it meets, in metres: the reach that darkens the
+// rooms as much, on the whole, as the live game's shade does.
+const REACH = 0.6;
 
 /** GTAO drawn at `size` of the picture's size, the size of the shapes it reads. */
 class ContactShadeNode extends GTAONode {
@@ -74,7 +71,9 @@ export function createRoomPicture(renderer, camera) {
     const picture = pass(scene, camera, { samples }).setResolutionScale(scale);
     passes = [picture];
     owned = [picture];
-    let output = picture;
+    const drawn = picture.getTextureNode();
+    let output = picture,
+      colorAt = (at) => drawn.sample(at);
     if (ao) {
       // Glass, steam and firelight take no shade and give none.
       const shapes = pass(scene, camera, { samples: 0 }).setResolutionScale(scale * aoScale),
@@ -87,9 +86,11 @@ export function createRoomPicture(renderer, camera) {
       passes.push(shapes);
       owned.push(shapes, shade, smooth);
       output = vec4(picture.rgb.mul(smooth.r), 1);
+      colorAt = (at) => drawn.sample(at).rgb.mul(smooth.sample(at).r);
     }
     if (glowing) {
-      const glow = bloom(output, BLOOM.strength, BLOOM.radius, BLOOM.threshold);
+      // Of the shaded picture, as the game's.
+      const glow = softBloom(colorAt, ROOM_BLOOM);
       owned.push(glow);
       output = output.add(glow);
     }
@@ -99,7 +100,7 @@ export function createRoomPicture(renderer, camera) {
 
   return {
     shading: tslRoomShading,
-    environment: createRoomEnvironment(new PMREMGenerator(renderer)),
+    environment: surroundings(renderer),
     show(next) {
       scene = next;
       for (const each of passes) each.scene = scene;
@@ -136,4 +137,16 @@ export function createRoomPicture(renderer, camera) {
       },
     }),
   };
+}
+
+// Three's PMREMGenerator draws the room's surroundings with whatever outputs
+// the renderer has, and a compile of the village leaves the scene's set while
+// it waits (src/render/whole.js). Drawn into a cube, which has no texture of
+// theirs, they make shaders that write nothing.
+function surroundings(renderer) {
+  const outputs = renderer.getMRT();
+  renderer.setMRT(null);
+  const texture = createRoomEnvironment(new PMREMGenerator(renderer));
+  renderer.setMRT(outputs);
+  return texture;
 }

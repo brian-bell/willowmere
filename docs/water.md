@@ -14,7 +14,7 @@ While the game moves to a new renderer ([the code map](architecture.md#the-new-r
 | Shaders | `src/water-shaders.js` (GLSL) | `src/render/water-nodes.js` (TSL, for WebGPU and WebGL 2 alike) |
 | Surface materials | one per body, sharing a program | one for all bodies, loaded with each body's values as it is drawn |
 | Reflection | before the main pass, cut at the water by a clipping plane | within the main pass, as the surface is drawn, cut at the water by the mirrored camera's near plane |
-| Refraction | [resolved from the main pass](#refraction-from-the-main-pass) | Three's `viewportSharedTexture` and `viewportDepthTexture` |
+| Refraction | [resolved from the main pass](#refraction-from-the-main-pass) | Three's `viewportSharedTexture`, whose alpha holds each pixel's height |
 | Without half-float targets | a byte-colour fallback | none, since the scene itself is drawn into one |
 
 Both take their pools, clock, impacts, quality levels, reflection turns and grids from `src/water-bodies.js`, and their reflections' cameras from `src/water-mirror.js`. A new constant, pool option or rule belongs there. A change to a look belongs in both shader files; `tests/water.spec.js` draws all six waters both ways and compares their numbers and pictures.
@@ -22,6 +22,7 @@ Both take their pools, clock, impacts, quality levels, reflection turns and grid
 Three things on the new renderer are easy to undo by accident:
 
 - **One material.** Three copies the finished scene for refraction once per material and frame. With a material for each body, every surface in view would copy the whole screen again, and take the surfaces drawn before it for part of its bed. The shader also asks for the copy once: each `viewportSharedTexture` or `sample()` of it takes a copy of its own.
+- **The scene's alpha is a height.** The main pass writes the world height of each opaque surface into its colour's alpha (`src/render/pipeline.js`; the sky writes one far above), so the one copy of the colour serves for depth as well. Each copy ends the multisampled pass and starts it again. A material with a fragment of its own that draws before the water must write a height there too; materials that blend keep their alpha and draw after it.
 - **The reflection's target** has the scene's own format and samples, so that it draws with what the scene compiled ([Compiling ahead](architecture.md#the-new-renderer)).
 - **The reflection is drawn inside the main pass**, after the sun's shadow map. Drawn earlier it would be the first to need the map, and the map would then miss the leaves that reflections leave out.
 
@@ -38,7 +39,7 @@ This is a linearized shallow-water simulation around a prescribed steady current
 - Seven directional gravity waves use physical dispersion, augmented by short capillary detail. Height displaces the tessellated surface; analytical derivatives and the simulated height gradient produce normals.
 - Two-phase flow mapping carries fine surface detail along the local current without accumulating texture stretching. Pixel derivatives fade detail that would alias at a distance.
 - Planar scene reflections use the same camera type as the caller, including the village's orthographic camera. Geometry below each water plane is left out. Each body owns its reflection matrix and cached texture.
-- A shared linear scene-color and depth texture supplies refraction. It comes from the main scene pass rather than a separate render (see [Refraction from the main pass](#refraction-from-the-main-pass)). World positions reconstructed from depth determine optical path length. Foreground samples are rejected to keep banks and bridge rails from bleeding into the water.
+- A shared linear scene-color and depth texture supplies refraction. It comes from the main scene pass rather than a separate render (see [Refraction from the main pass](#refraction-from-the-main-pass)). World positions reconstructed from depth (on the new renderer, from the height in the color's alpha) determine optical path length. Foreground samples are rejected to keep banks and bridge rails from bleeding into the water.
 - Beer–Lambert absorption creates depth-dependent color. Schlick Fresnel uses water's 1.333 index of refraction, and GGX sunlight uses normal derivatives to reduce sparkling aliasing. The material receives the village's shadows and fog and follows its lighting changes.
 - Animated procedural caustics approximate light concentration on submerged surfaces. They are not photon-traced caustics. Advected foam accumulates at impacts and compression, with sparse contact foam along the depth field's edges.
 
@@ -64,7 +65,7 @@ Turning off decorative motion freezes fluid time and jet motion while allowing c
 
 ## Refraction from the main pass
 
-The water shader needs the opaque scene behind each surface: its linear color and depth. Rendering the scene a second time for this doubled the village's geometry work, so both renderers share the main pass instead. The new one does it with Three's own nodes: every surface has a very high `renderOrder`, so when the first of them is drawn the opaque scene is finished, and `viewportSharedTexture` and `viewportDepthTexture` copy its whole color and depth then, once a frame. The copy splits the multisampled pass in two. The game does it by hand:
+The water shader needs the opaque scene behind each surface: its linear color and depth. Rendering the scene a second time for this doubled the village's geometry work, so both renderers share the main pass instead. The new one does it with Three's own nodes: every surface has a very high `renderOrder`, so when the first of them is drawn the opaque scene is finished, and `viewportSharedTexture` copies its whole color then, once a frame. The copy splits the multisampled pass in two. The color's alpha holds the world height of the surface each pixel shows, written by every opaque material through the pass's output (`mrt` in `src/render/pipeline.js`), and the shader finds the point behind the water where the view ray reaches that height. A copy of the depth as well would split the pass a second time. The game does it by hand:
 
 1. `src/game.js` passes the picture's `target`, the composer's scene target (`composer.readBuffer`, which `RenderPass` draws into), to `water.render`. Water arms a one-shot resolve for that target and camera, and skips its own scene capture.
 2. Each surface has a very high `renderOrder`, so Three.js draws the surfaces after every other opaque object in the same `renderer.render` call.

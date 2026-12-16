@@ -47,6 +47,7 @@ import {
   fwidth,
   getViewPosition,
   int,
+  ivec2,
   length,
   materialOpacity,
   max,
@@ -64,13 +65,13 @@ import {
   sin,
   smoothstep,
   texture,
+  textureLoad,
   uniform,
   uniformArray,
   uv,
   vec2,
   vec3,
   vec4,
-  viewportDepthTexture,
   viewportSharedTexture,
 } from "three/tsl";
 import { GRAVITY, STEP_IMPULSES } from "../water-bodies.js";
@@ -268,8 +269,7 @@ export function createSurfaceNodes(sun, before) {
     // Three's own reflector draws the whole scene at full size for every
     // surface in every frame, with a clip plane for perspective views alone.
     // This one's picture comes from `before`.
-    reflection = reflector({ defaultTexture: stillState(), reflector: new BeforeSurface(before) }),
-    depth = viewportDepthTexture();
+    reflection = reflector({ defaultTexture: stillState(), reflector: new BeforeSurface(before) });
   let opaqueScene;
 
   // Height and slope, by gravity-wave dispersion.
@@ -308,11 +308,19 @@ export function createSurfaceNodes(sun, before) {
       sin(p.x.mul(43).add(p.y.mul(17)).add(sin(p.y.mul(11)))),
       cos(p.y.mul(37).sub(p.x.mul(21)).add(sin(p.x.mul(9)))),
     );
-  /** The point in the world that the opaque scene shows at `at` on the screen. */
-  const behindAt = (at) =>
-    cameraWorldMatrix.mul(
-      vec4(getViewPosition(at, depth.sample(at).r, cameraProjectionMatrixInverse), 1),
-    ).xyz;
+  // The opaque scene's alpha is the height of the surface it shows at each pixel
+  // (src/render/pipeline.js); `scene` is the copy of it the surfaces read.
+  const shownHeight = (scene, at) => textureLoad(scene, ivec2(at.mul(screenSize)), int(0)).a;
+  /** The point at `height` that the opaque scene shows at `at` on the screen. */
+  const behindAt = (at, height) => {
+    const onRay = (depth) =>
+        cameraWorldMatrix.mul(vec4(getViewPosition(at, depth, cameraProjectionMatrixInverse), 1)).xyz,
+      near = onRay(0.25).toVar(),
+      along = onRay(0.75).sub(near).toVar(),
+      // A level ray meets every height nowhere, or everywhere.
+      rise = select(along.y.greaterThanEqual(0), max(along.y, 1e-6), min(along.y, -1e-6));
+    return near.add(along.mul(height.sub(near.y).div(rise)));
+  };
 
   const paint = Fn(() => {
     const still = field.sample(uv()).level(0).toVar();
@@ -349,31 +357,33 @@ export function createSurfaceNodes(sun, before) {
       ).toVar(),
       NoV = max(dot(N, V), 0.05).toVar();
 
-    const at = screenUV.toVar(),
-      behind = behindAt(at).toVar(),
-      verticalDepth = clamp(positionWorld.y.sub(behind.y), 0, 3),
+    // The opaque scene as drawn so far. Every surface shares this material, so a
+    // frame copies it once, at the first surface; but each node of this kind
+    // takes a copy, and sample() would make it two. The rest read its texture.
+    const refractedAt = screenUV.toVar(),
+      opaque = viewportSharedTexture(refractedAt, int(0)),
+      scene = opaque.value,
+      at = screenUV,
+      behind = shownHeight(scene, at).toVar(),
+      verticalDepth = clamp(positionWorld.y.sub(behind), 0, 3),
       bend = cameraViewMatrix.mul(vec4(N, 0)).xy.mul(vec2(1, -1)),
       offset = bend.mul(0.014).mul(min(verticalDepth, 1)),
-      pixel = vec2(1).div(screenSize),
-      refractedAt = clamp(at.add(offset), pixel, pixel.oneMinus()).toVar(),
-      refracted = behindAt(refractedAt).toVar();
+      pixel = vec2(1).div(screenSize);
+    refractedAt.assign(clamp(at.add(offset), pixel, pixel.oneMinus()));
+    const refracted = shownHeight(scene, refractedAt).toVar();
     // Reject foreground samples: a bank or bridge must never smear into the water.
-    If(refracted.y.greaterThan(positionWorld.y.sub(0.012)), () => {
+    If(refracted.greaterThan(positionWorld.y.sub(0.012)), () => {
       refractedAt.assign(at);
       refracted.assign(behind);
     });
     const thickness = clamp(
-        positionWorld.y.sub(refracted.y).div(max(V.y, 0.25)),
+        positionWorld.y.sub(refracted).div(max(V.y, 0.25)),
         0,
         4,
       ).toVar(),
       transmission = exp(absorption.negate().mul(thickness)).toVar(),
       shade = float(nodeObject(sun.shadow.shadowNode)).toVar(),
-      focus = caustic(refracted.xz.add(slope.mul(min(thickness, 0.8)))),
-      // The opaque scene as drawn so far. Every surface shares this material, so
-      // a frame copies that and its depth once, at the first surface; but each
-      // node of this kind takes a copy, and sample() would make it two.
-      opaque = viewportSharedTexture(refractedAt, int(0)),
+      focus = caustic(behindAt(refractedAt, refracted).xz.add(slope.mul(min(thickness, 0.8)))),
       bed = opaque.rgb
         .mul(
           focus
@@ -387,7 +397,7 @@ export function createSurfaceNodes(sun, before) {
         .mul(transmission)
         .add(scatter.mul(transmission.oneMinus()).mul(shade.mul(0.45).add(0.55)));
 
-    opaqueScene = opaque.value;
+    opaqueScene = scene;
     opaqueScene.minFilter = opaqueScene.magFilter = LinearFilter;
 
     const mirrored = toReflection.mul(vec4(positionWorld, 1)).toVar();

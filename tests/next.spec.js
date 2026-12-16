@@ -258,8 +258,9 @@ test("the new page's scenery is the game's, object for object", async ({ page })
   const next = await print();
   await openStill(page, "game");
   const game = await print();
-  // 374 objects when this was written; an empty list would equal another.
-  expect(game.length).toBeGreaterThan(300);
+  // 299 objects once the ground's contact shadows drew as one; an empty list
+  // would equal another.
+  expect(game.length).toBeGreaterThan(250);
   expect(next).toEqual(game);
 });
 

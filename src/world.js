@@ -56,7 +56,7 @@ export function createWorld(
       animated,
     }),
     { grass, path, glass } = kit;
-  const { flat, fieldGround, contact, contacts } = buildGround(kit);
+  const { flat, fieldGround, contact, layContacts } = buildGround(kit);
   buildPaths(kit, { flat });
   const { riverConfig, dum } = buildBrook(kit, { flat });
   // The brook blocks walking along its whole length; the bridges' spans are
@@ -111,6 +111,9 @@ export function createWorld(
   // houses, draw no random numbers. Their small detail stays out of the bake
   // so that it can hide zoomed far out (village/fine.js).
   const fine = [...buildRosewoodYard(kit, { fence, contact }), ...buildRears(kit, { contact })];
+  // A reflection sees the ground from below, so the contact shadows never
+  // show in one: the water's captures leave them out.
+  const contacts = layContacts();
   // Bake the village into its chunks, and let first person hide small
   // detail far from the eye (see bake.js).
   const glowMaterials = bakeScenery(T, scene, grid, {
@@ -150,7 +153,7 @@ export function createWorld(
     if (field) detail.addField(mesh);
   }
   for (const mesh of fine) addStreamed(mesh, { far: true });
-  water.excludeFromCaptures(...fine, ...contacts);
+  water.excludeFromCaptures(...fine, contacts);
   // Zoomed far out, the meadow's grass and blossoms reflect as a pixel or two.
   water.excludeFromFarCaptures(...detail.grassAndBlossoms());
   let clock = 0,

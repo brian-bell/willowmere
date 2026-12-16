@@ -72,8 +72,10 @@ export async function createVillagePicture({ canvas, scene, cameras }) {
       readyBy = performance.now() + READYING_AT_MOST;
     }
     renderer.setAnimationLoop((now) => {
-      // A compile in flight leaves its own target set (src/render/whole.js).
+      // A compile in flight sets the scene's target and outputs again between
+      // its waits (src/render/whole.js).
       renderer.setRenderTarget(null);
+      renderer.setMRT(null);
       running.frame(now);
     });
   }
